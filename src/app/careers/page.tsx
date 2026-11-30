@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: "Careers | EVUDDY",
   description:
     "Join EVUDDY and help build India's next-generation EV mobility ecosystem through B2B, B2C and Rent-to-Own.",
+  alternates: { canonical: "/careers" },
 };
 
 export default function Page() {

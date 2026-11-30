@@ -1,4 +1,10 @@
+import type { Metadata } from "next";
 import { LegalPage } from "@/app/components/Legal/LegalPage";
+
+export const metadata: Metadata = {
+  title: "Terms and Conditions | EVUDDY",
+  alternates: { canonical: "/terms-and-conditions" },
+};
 
 export default function TermsPage() {
   return (

@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: "Leadership | EVUDDY",
   description:
     "Meet EVUDDY leadership: Chairman Anjali Mishra, Founder and CEO Sunil Pathak, General Manager Bindu Singh, Operations Incharge Anoop Pathak, the Marketing Team, and Software Development Engineer Anand Dhar Dwivedi.",
+  alternates: { canonical: "/Leadership" },
 };
 
 export default function LeadershipPage() {

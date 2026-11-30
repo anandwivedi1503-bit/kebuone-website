@@ -1,4 +1,10 @@
+import type { Metadata } from "next";
 import { LegalPage } from "@/app/components/Legal/LegalPage";
+
+export const metadata: Metadata = {
+  title: "Privacy Policy | EVUDDY",
+  alternates: { canonical: "/privacy-policy" },
+};
 
 export default function PrivacyPolicyPage() {
   return (

@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: "About Us | EVUDDY",
   description:
     "EVUDDY is building India's next-generation EV mobility ecosystem through B2B, B2C and Rent-to-Own solutions.",
+  alternates: { canonical: "/about" },
 };
 
 export default function Page() {
