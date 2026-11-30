@@ -1,4 +1,10 @@
+import type { Metadata } from "next";
 import { LegalPage } from "@/app/components/Legal/LegalPage";
+
+export const metadata: Metadata = {
+  title: "Refund Policy | EVUDDY",
+  alternates: { canonical: "/refund-policy" },
+};
 
 export default function RefundPolicyPage() {
   return (

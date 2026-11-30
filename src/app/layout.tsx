@@ -33,6 +33,7 @@ const notoDeva = Noto_Sans_Devanagari({
 
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://www.evuddy.com"),
   applicationName: "EVUDDY",
   title: "EVUDDY | Electric Scooter Rentals",
   description:

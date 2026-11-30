@@ -8,6 +8,16 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "10mb",
     },
   },
+  async redirects() {
+    const legacyHosts = ["kebuone.in", "www.kebuone.in", "evuddy.com"];
+
+    return legacyHosts.map((host) => ({
+      source: "/:path*",
+      has: [{ type: "host" as const, value: host }],
+      destination: "https://www.evuddy.com/:path*",
+      permanent: true,
+    }));
+  },
   async headers() {
     return [
       {

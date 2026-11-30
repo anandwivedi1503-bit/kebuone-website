@@ -1,4 +1,5 @@
 import dynamic from "next/dynamic";
+import type { Metadata } from "next";
 
 import Navbar from "./Navbar/Navbar";
 import AnchorScroll from "./components/AnchorScroll/AnchorScroll";
@@ -16,6 +17,10 @@ const HomeFilm = dynamic(() => import("./components/HomeFilm/HomeFilm"), {
 const EvuddyNetwork = dynamic(() => import("./components/EvuddyNetwork/EvuddyNetwork"));
 const Services = dynamic(() => import("./components/Services/Services"));
 const WhyKebu = dynamic(() => import("./components/WhyKebu/WhyKebu"));
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 const HowItWorks = dynamic(() => import("./components/HowItWorks/HowItWorks"));
 const RiderReviews = dynamic(() => import("./components/RiderReviews/RiderReviews"));
 

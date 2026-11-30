@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: "Vision | EVUDDY",
   description:
     "EVUDDY's mission is affordable, accessible, asset-building electric mobility. Our vision is a future where every ride can lead to ownership.",
+  alternates: { canonical: "/vision" },
 };
 
 export default function Page() {
