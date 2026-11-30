@@ -16,6 +16,12 @@ export type AdminSessionInfo = {
   dashboards: string[];
   sessionVersion?: number;
   hubs?: string[];
+  displayName?: string;
+  phone?: string;
+  email?: string;
+  department?: string;
+  jobTitle?: string;
+  reportingManagerEmail?: string;
 };
 
 function getSessionSecret() {
@@ -145,9 +151,15 @@ export async function getAdminSession(): Promise<AdminSessionInfo | null> {
       username: parsed.username,
       isActive: true,
     })
-      .select("username dashboards isActive sessionVersion hubs staffRole")
+      .select("username displayName phone email department jobTitle reportingManagerEmail dashboards isActive sessionVersion hubs staffRole")
       .lean()) as {
       username?: string;
+      displayName?: string;
+      phone?: string;
+      email?: string;
+      department?: string;
+      jobTitle?: string;
+      reportingManagerEmail?: string;
       dashboards?: string[];
       sessionVersion?: number;
       hubs?: string[];
@@ -161,6 +173,12 @@ export async function getAdminSession(): Promise<AdminSessionInfo | null> {
     return {
       role: namedSuper ? "super" : "staff",
       username: String(staff.username),
+      displayName: String(staff.displayName || ""),
+      phone: String(staff.phone || ""),
+      email: String(staff.email || ""),
+      department: String(staff.department || ""),
+      jobTitle: String(staff.jobTitle || ""),
+      reportingManagerEmail: String(staff.reportingManagerEmail || ""),
       dashboards: namedSuper
         ? [...ALL_DASHBOARDS]
         : Array.isArray(staff.dashboards)

@@ -11,11 +11,30 @@ type StaffRow = {
   _id: string;
   username: string;
   displayName?: string;
+  phone?: string;
+  email?: string;
+  department?: string;
+  jobTitle?: string;
+  workArea?: string;
+  reportingManagerEmail?: string;
+  reportCcEmails?: string[];
   dashboards: string[];
   hubs?: string[];
   staffRole?: string;
   totpEnabled?: boolean;
   isActive: boolean;
+};
+type StaffProfileDraft = {
+  _id: string;
+  username: string;
+  displayName: string;
+  phone: string;
+  email: string;
+  department: string;
+  jobTitle: string;
+  workArea: string;
+  reportingManagerEmail: string;
+  reportCcEmails: string;
 };
 
 const jsonHeaders = { "Content-Type": "application/json" };
@@ -25,6 +44,13 @@ export default function TeamAccess() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [department, setDepartment] = useState("");
+  const [jobTitle, setJobTitle] = useState("");
+  const [workArea, setWorkArea] = useState("");
+  const [reportingManagerEmail, setReportingManagerEmail] = useState("");
+  const [reportCcEmails, setReportCcEmails] = useState("");
   const [dashboards, setDashboards] = useState<string[]>(["bookings"]);
   const [hubs, setHubs] = useState("");
   const [namedSuper, setNamedSuper] = useState(false);
@@ -32,6 +58,8 @@ export default function TeamAccess() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [editingStaff, setEditingStaff] = useState<StaffProfileDraft | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
 
   const load = async () => {
     try {
@@ -85,6 +113,13 @@ export default function TeamAccess() {
           username,
           password,
           displayName,
+          phone,
+          email,
+          department,
+          jobTitle,
+          workArea,
+          reportingManagerEmail,
+          reportCcEmails,
           dashboards,
           hubs,
           staffRole: namedSuper ? "super" : "staff",
@@ -98,6 +133,13 @@ export default function TeamAccess() {
       setUsername("");
       setPassword("");
       setDisplayName("");
+      setPhone("");
+      setEmail("");
+      setDepartment("");
+      setJobTitle("");
+      setWorkArea("");
+      setReportingManagerEmail("");
+      setReportCcEmails("");
       setDashboards(["bookings"]);
       setHubs("");
       setNamedSuper(false);
@@ -157,6 +199,41 @@ export default function TeamAccess() {
     await load();
   };
 
+  const saveProfile = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!editingStaff) return;
+    setSavingProfile(true);
+    setError("");
+    setMessage("");
+    try {
+      const res = await fetch(`/api/admin/staff/${editingStaff._id}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: jsonHeaders,
+        body: JSON.stringify({
+          displayName: editingStaff.displayName,
+          phone: editingStaff.phone,
+          email: editingStaff.email,
+          department: editingStaff.department,
+          jobTitle: editingStaff.jobTitle,
+          workArea: editingStaff.workArea,
+          reportingManagerEmail: editingStaff.reportingManagerEmail,
+          reportCcEmails: editingStaff.reportCcEmails.split(/[;,\n]/).map((value) => value.trim()).filter(Boolean),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setError(data.message || "Could not update the staff profile.");
+        return;
+      }
+      setEditingStaff(null);
+      setMessage("Staff profile updated.");
+      await load();
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
   return (
     <PageContainer>
       <DashboardHeader
@@ -165,7 +242,7 @@ export default function TeamAccess() {
       />
       <DashboardCard>
         <form onSubmit={submit} className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <input
               required
               value={username}
@@ -188,6 +265,36 @@ export default function TeamAccess() {
               placeholder="Display name"
               className="h-12 rounded-2xl border border-slate-200 px-4"
             />
+            <input
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              inputMode="numeric"
+              maxLength={10}
+              placeholder="Mobile number (for click to call)"
+              className="h-12 rounded-2xl border border-slate-200 px-4"
+            />
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Employee email"
+              className="h-12 rounded-2xl border border-slate-200 px-4"
+            />
+            <input
+              value={department}
+              onChange={(e) => setDepartment(e.target.value)}
+              placeholder="Department (Sales, IT, Design, etc.)"
+              className="h-12 rounded-2xl border border-slate-200 px-4"
+            />
+            <input
+              value={jobTitle}
+              onChange={(e) => setJobTitle(e.target.value)}
+              placeholder="Job title (optional)"
+              className="h-12 rounded-2xl border border-slate-200 px-4"
+            />
+            <input value={workArea} onChange={(e) => setWorkArea(e.target.value)} placeholder="Assigned work area (Sales)" className="h-12 rounded-2xl border border-slate-200 px-4" />
+            <input type="email" value={reportingManagerEmail} onChange={(e) => setReportingManagerEmail(e.target.value)} placeholder="Reporting manager email" className="h-12 rounded-2xl border border-slate-200 px-4" />
+            <input value={reportCcEmails} onChange={(e) => setReportCcEmails(e.target.value)} placeholder="Report CC emails (comma-separated)" className="h-12 rounded-2xl border border-slate-200 px-4" />
           </div>
           <input
             value={hubs}
@@ -217,6 +324,13 @@ export default function TeamAccess() {
               onClick={() => setDashboards(["bookings"])}
             >
               Bookings only
+            </button>
+            <button
+              type="button"
+              className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold"
+              onClick={() => setDashboards(["staffops"])}
+            >
+              Staff &amp; Sales Ops only
             </button>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
@@ -264,6 +378,8 @@ export default function TeamAccess() {
                 <div className="min-w-0">
                   <p className="font-semibold text-[#0A1134]">{row.displayName || row.username}</p>
                   <p className="text-xs text-slate-400">{row.username}</p>
+                  <p className="mt-1 text-xs text-slate-500">{[row.department, row.jobTitle].filter(Boolean).join(" · ")}</p>
+                  {row.phone ? <a className="mt-1 inline-block text-sm font-semibold text-[#18B368]" href={`tel:${row.phone}`}>{row.phone}</a> : null}
                 </div>
                 <span
                   className={`rounded-full px-3 py-1 text-xs font-semibold ${
@@ -307,6 +423,24 @@ export default function TeamAccess() {
                 </div>
               )}
               <div className="mt-4 flex flex-wrap gap-3 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  className="font-bold text-[#18B368]"
+                  onClick={() => setEditingStaff({
+                    _id: row._id,
+                    username: row.username,
+                    displayName: row.displayName || "",
+                    phone: row.phone || "",
+                    email: row.email || "",
+                    department: row.department || "",
+                    jobTitle: row.jobTitle || "",
+                    workArea: row.workArea || "",
+                    reportingManagerEmail: row.reportingManagerEmail || "",
+                    reportCcEmails: (row.reportCcEmails || []).join(", "),
+                  })}
+                >
+                  Edit profile
+                </button>
                 <button
                   type="button"
                   className="font-bold text-[#18B368]"
@@ -359,6 +493,8 @@ export default function TeamAccess() {
                   <td className="px-4 py-3 font-semibold">
                     {row.displayName || row.username}
                     <div className="text-xs text-slate-400">{row.username}</div>
+                    <div className="mt-1 text-xs font-normal text-slate-500">{[row.department, row.jobTitle].filter(Boolean).join(" · ")}</div>
+                    {row.phone ? <a className="mt-1 inline-block text-xs text-[#18B368]" href={`tel:${row.phone}`}>{row.phone}</a> : null}
                   </td>
                   <td className="px-4 py-3">
                     {row.staffRole === "super" ? (
@@ -390,6 +526,20 @@ export default function TeamAccess() {
                   </td>
                   <td className="px-4 py-3">{row.isActive ? "Active" : "Off"}</td>
                   <td className="px-4 py-3">
+                    <button className="mr-3 font-bold text-[#18B368]" onClick={() => setEditingStaff({
+                      _id: row._id,
+                      username: row.username,
+                      displayName: row.displayName || "",
+                      phone: row.phone || "",
+                      email: row.email || "",
+                      department: row.department || "",
+                      jobTitle: row.jobTitle || "",
+                      workArea: row.workArea || "",
+                      reportingManagerEmail: row.reportingManagerEmail || "",
+                      reportCcEmails: (row.reportCcEmails || []).join(", "),
+                    })}>
+                      Edit profile
+                    </button>
                     <button className="mr-3 font-bold text-[#18B368]" onClick={() => void toggleActive(row)}>
                       {row.isActive ? "Disable" : "Enable"}
                     </button>
@@ -403,6 +553,22 @@ export default function TeamAccess() {
           </tbody>
         </table>
       </div>
+      {editingStaff ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingStaff(null); }}>
+          <form onSubmit={saveProfile} className="w-full max-w-lg space-y-4 rounded-3xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="edit-staff-profile-title">
+            <div><h2 id="edit-staff-profile-title" className="text-xl font-bold text-[#0A1134]">Edit staff profile</h2><p className="mt-1 text-sm text-slate-500">Login: {editingStaff.username}</p></div>
+            <input required maxLength={80} value={editingStaff.displayName} onChange={(event) => setEditingStaff({ ...editingStaff, displayName: event.target.value })} placeholder="Display name" className="h-11 w-full rounded-xl border border-slate-200 px-3" />
+            <input inputMode="numeric" maxLength={10} value={editingStaff.phone} onChange={(event) => setEditingStaff({ ...editingStaff, phone: event.target.value })} placeholder="10-digit mobile number" className="h-11 w-full rounded-xl border border-slate-200 px-3" />
+            <input type="email" value={editingStaff.email} onChange={(event) => setEditingStaff({ ...editingStaff, email: event.target.value })} placeholder="Employee email" className="h-11 w-full rounded-xl border border-slate-200 px-3" />
+            <input maxLength={60} value={editingStaff.department} onChange={(event) => setEditingStaff({ ...editingStaff, department: event.target.value })} placeholder="Department (Sales, IT, Design, etc.)" className="h-11 w-full rounded-xl border border-slate-200 px-3" />
+            <input maxLength={80} value={editingStaff.jobTitle} onChange={(event) => setEditingStaff({ ...editingStaff, jobTitle: event.target.value })} placeholder="Job title" className="h-11 w-full rounded-xl border border-slate-200 px-3" />
+            <input maxLength={120} value={editingStaff.workArea} onChange={(event) => setEditingStaff({ ...editingStaff, workArea: event.target.value })} placeholder="Assigned work area" className="h-11 w-full rounded-xl border border-slate-200 px-3" />
+            <input type="email" value={editingStaff.reportingManagerEmail} onChange={(event) => setEditingStaff({ ...editingStaff, reportingManagerEmail: event.target.value })} placeholder="Reporting manager email" className="h-11 w-full rounded-xl border border-slate-200 px-3" />
+            <input value={editingStaff.reportCcEmails} onChange={(event) => setEditingStaff({ ...editingStaff, reportCcEmails: event.target.value })} placeholder="Report CC emails (comma-separated)" className="h-11 w-full rounded-xl border border-slate-200 px-3" />
+            <div className="flex justify-end gap-3"><button type="button" onClick={() => setEditingStaff(null)} className="rounded-full border border-slate-200 px-5 py-2 font-semibold text-slate-700">Cancel</button><button disabled={savingProfile} className="rounded-full bg-[#18B368] px-5 py-2 font-bold text-white disabled:opacity-60">{savingProfile ? "Saving…" : "Save profile"}</button></div>
+          </form>
+        </div>
+      ) : null}
     </PageContainer>
   );
 }

@@ -10,6 +10,7 @@ import { STAFF_DASHBOARDS } from "@/lib/adminRoles";
 import { connectDB } from "@/lib/mongodb";
 import { normalizeHubCodes } from "@/lib/staffHubScope";
 import AdminStaff from "@/models/AdminStaff";
+import { normalizedStaffCc, normalizedStaffEmail } from "@/lib/staffReportEmail";
 
 export async function PATCH(
   req: Request,
@@ -31,6 +32,38 @@ export async function PATCH(
 
   if (typeof body.displayName === "string") {
     update.displayName = body.displayName.trim().slice(0, 80);
+  }
+  if (typeof body.phone === "string") {
+    const phone = body.phone.replace(/\D/g, "");
+    if (phone && !/^[6-9]\d{9}$/.test(phone)) {
+      return NextResponse.json(
+        { success: false, message: "Enter a valid 10-digit Indian mobile number." },
+        { status: 400 }
+      );
+    }
+    update.phone = phone;
+  }
+  if (typeof body.department === "string") {
+    update.department = body.department.trim().slice(0, 60);
+  }
+  if (typeof body.jobTitle === "string") {
+    update.jobTitle = body.jobTitle.trim().slice(0, 80);
+  }
+  if (typeof body.email === "string") {
+    const email = body.email.trim().toLowerCase();
+    if (email && !normalizedStaffEmail(email)) return NextResponse.json({ success: false, message: "Enter a valid email address." }, { status: 400 });
+    update.email = email;
+  }
+  if (typeof body.workArea === "string") update.workArea = body.workArea.trim().slice(0, 120);
+  if (typeof body.reportingManagerEmail === "string") {
+    const email = body.reportingManagerEmail.trim().toLowerCase();
+    if (email && !normalizedStaffEmail(email)) return NextResponse.json({ success: false, message: "Enter a valid reporting manager email." }, { status: 400 });
+    update.reportingManagerEmail = email;
+  }
+  if (body.reportCcEmails !== undefined) {
+    const cc = normalizedStaffCc(body.reportCcEmails);
+    if (String(body.reportCcEmails || "").trim() && !cc.length) return NextResponse.json({ success: false, message: "Enter valid CC emails separated by commas." }, { status: 400 });
+    update.reportCcEmails = cc;
   }
   if (typeof body.isActive === "boolean") {
     update.isActive = body.isActive;

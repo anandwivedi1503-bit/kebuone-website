@@ -22,6 +22,7 @@ export const ALL_DASHBOARDS = [
   "reviews",
   "audit",
   "team",
+  "staffops",
 ] as const;
 
 export type DashboardId = (typeof ALL_DASHBOARDS)[number];
@@ -50,6 +51,7 @@ export const DASHBOARD_LABELS: Record<string, string> = {
   reviews: "Reviews",
   audit: "Audit logs",
   team: "Team access",
+  staffops: "Staff & Sales Operations",
 };
 
 export const STAFF_DASHBOARDS: string[] = ALL_DASHBOARDS.filter(

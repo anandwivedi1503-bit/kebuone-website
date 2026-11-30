@@ -65,6 +65,7 @@ const menus = [
   { id: "reviews", name: "Reviews", icon: Star },
   { id: "audit", name: "Audit Logs", icon: BarChart3 },
   { id: "team", name: "Team Access", icon: Shield },
+  { id: "staffops", name: "Staff & Sales Ops", icon: Users },
   { id: "brandcalendar", name: "Brand Calendar", icon: Megaphone },
 ];
 

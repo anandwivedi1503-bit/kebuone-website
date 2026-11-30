@@ -1,0 +1,24 @@
+name: Expire staff location snapshots
+
+on:
+  schedule:
+    - cron: "0 21 * * *"
+  workflow_dispatch:
+
+jobs:
+  expire:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove staff location snapshots older than 30 days
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET is not set; location cleanup was not run."
+            exit 1
+          fi
+          BASE="${SITE_URL:-https://www.evuddy.com}"
+          curl -fsS -X POST "$BASE/api/jobs/expire-staff-location" \
+            -H "x-cron-secret: $CRON_SECRET" \
+            -H "Content-Type: application/json"
