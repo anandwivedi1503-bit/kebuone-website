@@ -3,10 +3,12 @@ import mongoose from "mongoose";
 
 import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
-import { canManageStaffOperations } from "@/lib/staffOpsAccess";
+import { canManageStaffOperations, isSalesStaff, isStaffReportRecipient } from "@/lib/staffOpsAccess";
 import StaffReport from "@/models/StaffReport";
 import AdminStaff from "@/models/AdminStaff";
 import { sendStaffReportEmail } from "@/lib/staffReportEmail";
+import { buildStaffReportLeadsPdf } from "@/lib/staffReportLeadsPdf";
+import { deleteStaffReportPdf, readStaffReportPdf, storeStaffReportPdf } from "@/lib/staffReportAttachment";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const gate = await requireAdminDashboards("staffops");
@@ -14,52 +16,120 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (!gate.session) return unauthorizedResponse();
   const { id } = await params;
   if (!mongoose.isValidObjectId(id)) return NextResponse.json({ success: false, message: "Report not found." }, { status: 404 });
-  const parsedBody = await req.json().catch(() => ({}));
-  const body = parsedBody && typeof parsedBody === "object" && !Array.isArray(parsedBody)
-    ? parsedBody as Record<string, unknown>
-    : {};
+  const contentType = req.headers.get("content-type") || "";
+  let body: Record<string, unknown> = {};
+  let reportFile: File | null = null;
+  if (contentType.includes("multipart/form-data")) {
+    const form = await req.formData().catch(() => null);
+    if (!form) return NextResponse.json({ success: false, message: "Could not read the report form." }, { status: 400 });
+    body = Object.fromEntries([...form.entries()].filter(([, value]) => typeof value === "string")) as Record<string, unknown>;
+    const file = form.get("reportPdf");
+    if (file && !(file instanceof File)) return NextResponse.json({ success: false, message: "Report attachment must be a PDF file." }, { status: 400 });
+    if (file instanceof File && file.size > 0) reportFile = file;
+  } else {
+    const parsedBody = await req.json().catch(() => ({}));
+    body = parsedBody && typeof parsedBody === "object" && !Array.isArray(parsedBody)
+      ? parsedBody as Record<string, unknown>
+      : {};
+  }
   await connectDB();
   const isReviewAction = typeof body.reviewStatus === "string";
-  const canReview = canManageStaffOperations(gate.session);
-  if (isReviewAction && !canReview) {
-    return NextResponse.json({ success: false, message: "Only the admin or Helpdesk team can review employee reports." }, { status: 403 });
+  const currentReport = await StaffReport.findById(id).lean() as { username: string } | null;
+  if (!currentReport) return NextResponse.json({ success: false, message: "Report not found." }, { status: 404 });
+  const author = await AdminStaff.findOne({ username: currentReport.username }).select("displayName department reportingManagerEmail reportCcEmails").lean() as {
+    displayName?: string; department?: string; reportingManagerEmail?: string; reportCcEmails?: string[];
+  } | null;
+  const isRecipient = isStaffReportRecipient(gate.session, author);
+  if (isReviewAction && (currentReport.username === gate.session.username || (!canManageStaffOperations(gate.session) && !isRecipient))) {
+    return NextResponse.json({ success: false, message: "Only Helpdesk, HR, or a reporting manager/CC recipient can review this report." }, { status: 403 });
   }
   if (!isReviewAction) {
     const summary = String(body.summary || "").trim().slice(0, 5000);
     if (!summary) {
       return NextResponse.json({ success: false, message: "Enter an updated work summary." }, { status: 400 });
     }
-    const report = await StaffReport.findOneAndUpdate(
-      { _id: id, username: gate.session.username, reviewStatus: "CHANGES_REQUESTED" },
-      {
-        $set: {
-          summary,
-          accomplishments: String(body.accomplishments || "").trim().slice(0, 3000),
-          blockers: String(body.blockers || "").trim().slice(0, 2000),
-          reviewStatus: "SUBMITTED",
-          reviewedBy: "",
-          reviewedAt: null,
-          reviewNote: "",
-          submittedAt: new Date(),
-        },
-      },
-      { new: true, runValidators: true }
-    ).lean() as { _id: unknown; reportType: string; periodStart: Date; periodEnd: Date } | null;
-    if (!report) return NextResponse.json({ success: false, message: "Only a report returned for changes can be edited." }, { status: 409 });
-    const employee = await AdminStaff.findOne({ username: gate.session.username }).select("displayName reportingManagerEmail reportCcEmails").lean() as {
-      displayName?: string; reportingManagerEmail?: string; reportCcEmails?: string[];
+    const editableReport = await StaffReport.findOne({ _id: id, username: gate.session.username, reviewStatus: "CHANGES_REQUESTED" }).lean() as {
+      _id: mongoose.Types.ObjectId; reportType: string; periodStart: Date; periodEnd: Date;
+      attachmentPublicId?: string; attachmentFileName?: string; attachmentSizeBytes?: number;
     } | null;
-    const emailResult = await sendStaffReportEmail({
-      reportId: String(report._id), employeeName: employee?.displayName || gate.session.displayName || gate.session.username,
-      username: gate.session.username, managerEmail: employee?.reportingManagerEmail || "", ccEmails: employee?.reportCcEmails || [],
-      reportType: report.reportType, periodStart: report.periodStart, periodEnd: report.periodEnd, summary,
-      accomplishments: String(body.accomplishments || "").trim().slice(0, 3000), blockers: String(body.blockers || "").trim().slice(0, 2000),
-    });
+    if (!editableReport) return NextResponse.json({ success: false, message: "Only a report returned for changes can be edited." }, { status: 409 });
+    let uploadedPdf: Awaited<ReturnType<typeof storeStaffReportPdf>> | null = null;
+    if (reportFile) {
+      try {
+        uploadedPdf = await storeStaffReportPdf(reportFile, gate.session.username);
+      } catch (error) {
+        console.error("STAFF REPORT PDF UPLOAD FAILED:", error);
+        return NextResponse.json({ success: false, message: error instanceof Error ? error.message : "Could not upload the report PDF." }, { status: 400 });
+      }
+    }
+    let report: { _id: unknown; reportType: string; periodStart: Date; periodEnd: Date } | null;
+    try {
+      report = await StaffReport.findOneAndUpdate(
+        { _id: id, username: gate.session.username, reviewStatus: "CHANGES_REQUESTED" },
+        {
+          $set: {
+            summary,
+            accomplishments: String(body.accomplishments || "").trim().slice(0, 3000),
+            blockers: String(body.blockers || "").trim().slice(0, 2000),
+            reviewStatus: "SUBMITTED",
+            reviewedBy: "",
+            reviewedAt: null,
+            reviewNote: "",
+            submittedAt: new Date(),
+            ...(uploadedPdf ? {
+              attachmentPublicId: uploadedPdf.publicId,
+              attachmentFileName: uploadedPdf.fileName,
+              attachmentSizeBytes: uploadedPdf.sizeBytes,
+            } : {}),
+          },
+        },
+        { new: true, runValidators: true }
+      ).lean() as { _id: unknown; reportType: string; periodStart: Date; periodEnd: Date } | null;
+    } catch (error) {
+      if (uploadedPdf) await deleteStaffReportPdf(uploadedPdf.publicId);
+      throw error;
+    }
+    if (!report) {
+      if (uploadedPdf) await deleteStaffReportPdf(uploadedPdf.publicId);
+      return NextResponse.json({ success: false, message: "Only a report returned for changes can be edited." }, { status: 409 });
+    }
+    const employee = await AdminStaff.findOne({ username: gate.session.username }).select("displayName department reportingManagerEmail reportCcEmails").lean() as {
+      displayName?: string; department?: string; reportingManagerEmail?: string; reportCcEmails?: string[];
+    } | null;
+    const employeeName = employee?.displayName || gate.session.displayName || gate.session.username;
+    const salesLeadReport = isSalesStaff(gate.session)
+      ? await buildStaffReportLeadsPdf({ username: gate.session.username, employeeName, periodStart: report.periodStart, periodEnd: report.periodEnd })
+      : null;
+    if (salesLeadReport) await StaffReport.updateOne({ _id: report._id }, { $set: { gigWorkerLeadCount: salesLeadReport.count } });
+    let reportPdf: { filename: string; contentBase64: string } | undefined;
+    try {
+      if (uploadedPdf) reportPdf = { filename: uploadedPdf.fileName, contentBase64: uploadedPdf.contentBase64 };
+      else if (editableReport.attachmentPublicId) reportPdf = {
+        filename: editableReport.attachmentFileName || "employee-report.pdf",
+        contentBase64: (await readStaffReportPdf(editableReport.attachmentPublicId)).toString("base64"),
+      };
+    } catch (error) {
+      console.error("STAFF REPORT PDF READ FAILED:", error);
+    }
+    const emailResult = reportPdf || !editableReport.attachmentPublicId
+      ? await sendStaffReportEmail({
+          reportId: String(report._id), employeeName,
+          username: gate.session.username, managerEmail: employee?.reportingManagerEmail || "", ccEmails: employee?.reportCcEmails || [],
+          reportType: report.reportType, periodStart: report.periodStart, periodEnd: report.periodEnd,
+          department: employee?.department || gate.session.department || "", summary,
+          accomplishments: String(body.accomplishments || "").trim().slice(0, 3000), blockers: String(body.blockers || "").trim().slice(0, 2000),
+          ...(reportPdf ? { reportPdf } : {}),
+          ...(salesLeadReport ? { gigWorkerLeadCount: salesLeadReport.count, leadsPdf: salesLeadReport.leadsPdf } : {}),
+        })
+      : { status: "FAILED" as const, recipients: [] as string[] };
     await StaffReport.updateOne({ _id: report._id }, {
       $set: { managerEmailStatus: emailResult.status, managerEmailSentAt: emailResult.status === "SENT" ? new Date() : null, managerEmailRecipients: emailResult.recipients },
       $push: { emailHistory: { sentBy: gate.session.username, recipients: emailResult.recipients, sentAt: new Date(), status: emailResult.status, routeType: "SUBMISSION" } },
     });
-    return NextResponse.json({ success: true, data: { id: report._id, emailStatus: emailResult.status } });
+    if (uploadedPdf && editableReport.attachmentPublicId && uploadedPdf.publicId !== editableReport.attachmentPublicId) {
+      await deleteStaffReportPdf(editableReport.attachmentPublicId);
+    }
+    return NextResponse.json({ success: true, data: { id: report._id, emailStatus: emailResult.status, gigWorkerLeadCount: salesLeadReport?.count ?? null } });
   }
   const reviewStatus = String(body.reviewStatus || "").toUpperCase();
   if (!["REVIEWED", "CHANGES_REQUESTED"].includes(reviewStatus)) {
@@ -68,6 +138,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const reviewNote = String(body.reviewNote || "").trim().slice(0, 1000);
   if (reviewStatus === "CHANGES_REQUESTED" && !reviewNote) {
     return NextResponse.json({ success: false, message: "Add a note explaining the requested changes." }, { status: 400 });
+  }
+  if (!canManageStaffOperations(gate.session) && !isRecipient) {
+    return NextResponse.json({ success: false, message: "You cannot review this report." }, { status: 403 });
   }
   const report = await StaffReport.findOneAndUpdate(
     { _id: id, username: { $ne: gate.session.username } },

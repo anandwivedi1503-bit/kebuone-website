@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 import cloudinary from "@/lib/cloudinary";
 import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
-import { canManageStaffOperations } from "@/lib/staffOpsAccess";
+import { canManageStaffOperations, isSalesStaff } from "@/lib/staffOpsAccess";
 import StaffMessage from "@/models/StaffMessage";
 
 export const runtime = "nodejs";
@@ -13,6 +13,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const gate = await requireAdminDashboards("staffops");
   if (gate.error) return gate.error;
   if (!gate.session) return unauthorizedResponse();
+  if (!canManageStaffOperations(gate.session) && !isSalesStaff(gate.session)) return NextResponse.json({ success: false, message: "Messages are available only to Sales employees and Helpdesk/admin." }, { status: 403 });
   const { id } = await params;
   if (!mongoose.isValidObjectId(id)) return NextResponse.json({ success: false, message: "Voice note not found." }, { status: 404 });
   await connectDB();

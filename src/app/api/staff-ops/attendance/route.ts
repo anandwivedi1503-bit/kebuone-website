@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
-import { canManageStaffOperations, isSalesStaff } from "@/lib/staffOpsAccess";
+import { canManageStaffAttendance, isSalesStaff } from "@/lib/staffOpsAccess";
 import AdminStaff from "@/models/AdminStaff";
 import StaffLocationSnapshot from "@/models/StaffLocationSnapshot";
 import StaffShift from "@/models/StaffShift";
@@ -60,13 +60,13 @@ export async function GET(req: Request) {
   const page = Math.max(1, Math.floor(Number(url.searchParams.get("page")) || 1));
   const limit = Math.min(100, Math.max(1, Math.floor(Number(url.searchParams.get("limit")) || 25)));
   const query: Record<string, unknown> = {};
-  if (!canManageStaffOperations(gate.session)) query.username = gate.session.username;
+  if (!canManageStaffAttendance(gate.session)) query.username = gate.session.username;
   else if (url.searchParams.get("username")) query.username = String(url.searchParams.get("username")).slice(0, 40);
 
   await connectDB();
   const [rows, active] = await Promise.all([
     StaffShift.find(query).sort({ startedAt: -1 }).skip((page - 1) * limit).limit(limit + 1).lean(),
-    StaffShift.findOne({ username: gate.session.username, active: true }).select("_id startedAt active locationTrackingEnabled").lean(),
+    StaffShift.findOne({ username: gate.session.username, active: true }).select("_id startedAt active locationTrackingEnabled workMode attendanceType attendanceNote attendanceLocationSharingEnabled").lean(),
   ]);
   const hasMore = rows.length > limit;
   const shifts = hasMore ? rows.slice(0, limit) : rows;
@@ -82,9 +82,9 @@ export async function GET(req: Request) {
   }
   const usernames = [...new Set(shifts.map((shift) => shift.username))];
   const staff = usernames.length
-    ? await AdminStaff.find({ username: { $in: usernames } }).select("username displayName").lean()
+    ? await AdminStaff.find({ username: { $in: usernames } }).select("username displayName department").lean()
     : [];
-  const displayNameByUser = new Map(staff.map((member) => [member.username, member.displayName]));
+  const staffByUser = new Map(staff.map((member) => [member.username, member]));
   const data = shifts.map((shift) => {
     const shiftSnapshots = snapshotByShift.get(String(shift._id)) || [];
     const start = shiftSnapshots.find((snapshot) => snapshot.captureType === "CHECK_IN");
@@ -95,7 +95,8 @@ export async function GET(req: Request) {
       endLocation: end ? { latitude: end.latitude, longitude: end.longitude, accuracyMeters: end.accuracyMeters, capturedAt: end.capturedAt } : null,
       startLocationStatus: shift.startLocationStatus === "CAPTURED" && !start ? "EXPIRED" : shift.startLocationStatus,
       endLocationStatus: shift.endLocationStatus === "CAPTURED" && !end ? "EXPIRED" : shift.endLocationStatus,
-      displayName: displayNameByUser.get(shift.username) || shift.username,
+      displayName: staffByUser.get(shift.username)?.displayName || shift.username,
+      department: staffByUser.get(shift.username)?.department || "",
     };
   });
   return NextResponse.json({ success: true, data, activeShift: active, pagination: { page, limit, hasMore } });
@@ -123,8 +124,18 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, message: "On-shift location sharing is available only to Sales employees." }, { status: 403 });
     }
     const isSales = isSalesStaff(gate.session);
+    const workMode = isSales ? "SALES_FIELD" : body.workMode === "WORK_FROM_HOME" ? "WORK_FROM_HOME" : "OFFICE";
+    const attendanceType = ["FULL_DAY", "HALF_DAY", "SHORT_LEAVE"].includes(String(body.attendanceType || ""))
+      ? String(body.attendanceType)
+      : "FULL_DAY";
+    const attendanceNote = String(body.attendanceNote || "").trim().slice(0, 500);
+    const attendanceLocationSharingEnabled = workMode === "WORK_FROM_HOME" && body.shareAttendanceLocation === true;
+    if (attendanceType === "SHORT_LEAVE" && !attendanceNote) {
+      return NextResponse.json({ success: false, message: "Add a short note for a short-leave attendance entry." }, { status: 400 });
+    }
     const locationTrackingEnabled = body.locationTrackingEnabled === true && isSales;
-    const startLocation = isSales ? point(body) : null;
+    const captureLocation = isSales || attendanceLocationSharingEnabled;
+    const startLocation = captureLocation ? point(body) : null;
     let shift;
     try {
       shift = await StaffShift.create({
@@ -132,7 +143,11 @@ export async function POST(req: Request) {
         shiftDate: indiaDate(now),
         startedAt: now,
         active: true,
-        startLocationStatus: isSales ? "UNAVAILABLE" : "NOT_APPLICABLE",
+        workMode,
+        attendanceType,
+        attendanceNote,
+        attendanceLocationSharingEnabled,
+        startLocationStatus: captureLocation ? "UNAVAILABLE" : "NOT_APPLICABLE",
         locationTrackingEnabled,
       });
     } catch (error) {
@@ -148,17 +163,19 @@ export async function POST(req: Request) {
   }
 
   const currentShift = await StaffShift.findOne({ username: gate.session.username, active: true })
-    .select("_id locationTrackingEnabled")
-    .lean() as { _id: unknown; locationTrackingEnabled?: boolean } | null;
+    .select("_id locationTrackingEnabled workMode attendanceType attendanceNote attendanceLocationSharingEnabled")
+    .lean() as { _id: unknown; locationTrackingEnabled?: boolean; workMode?: string; attendanceLocationSharingEnabled?: boolean } | null;
   if (!currentShift) return NextResponse.json({ success: false, message: "No active shift was found." }, { status: 409 });
   const isSales = isSalesStaff(gate.session);
-  const endLocation = isSales ? point(body) : null;
+  const workMode = String(currentShift.workMode || (isSales ? "SALES_FIELD" : "OFFICE"));
+  const captureLocation = isSales || (workMode === "WORK_FROM_HOME" && currentShift.attendanceLocationSharingEnabled === true);
+  const endLocation = captureLocation ? point(body) : null;
   const shift = await StaffShift.findOneAndUpdate(
     { username: gate.session.username, active: true },
     { $set: {
       active: false,
       endedAt: now,
-      endLocationStatus: isSales ? "UNAVAILABLE" : "NOT_APPLICABLE",
+      endLocationStatus: captureLocation ? "UNAVAILABLE" : "NOT_APPLICABLE",
     } },
     { new: true }
   ).lean() as { endedAt?: Date | null } | null;

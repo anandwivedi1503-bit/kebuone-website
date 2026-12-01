@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 
 import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
-import { canManageStaffOperations } from "@/lib/staffOpsAccess";
+import { canManageStaffAttendance, canManageStaffOperations } from "@/lib/staffOpsAccess";
+import AdminStaff from "@/models/AdminStaff";
 import StaffLocationSnapshot from "@/models/StaffLocationSnapshot";
 import StaffReport from "@/models/StaffReport";
 import StaffShift from "@/models/StaffShift";
@@ -23,17 +24,18 @@ export async function GET(req: Request) {
   const gate = await requireAdminDashboards("staffops");
   if (gate.error) return gate.error;
   if (!gate.session) return unauthorizedResponse();
-  if (!canManageStaffOperations(gate.session)) return NextResponse.json({ success: false, message: "Only Helpdesk or super admin can export team attendance and reports." }, { status: 403 });
   const type = new URL(req.url).searchParams.get("type");
   if (type !== "attendance" && type !== "reports") return NextResponse.json({ success: false, message: "Choose attendance or reports." }, { status: 400 });
+  if (type === "attendance" && !canManageStaffAttendance(gate.session)) return NextResponse.json({ success: false, message: "Only HR, Helpdesk, or super admin can export team attendance." }, { status: 403 });
+  if (type === "reports" && !canManageStaffOperations(gate.session)) return NextResponse.json({ success: false, message: "Only Helpdesk or super admin can export all reports." }, { status: 403 });
   await connectDB();
   const cursor = type === "attendance"
     ? StaffShift.find().sort({ startedAt: 1, _id: 1 }).lean().cursor({ batchSize: 500 })
     : StaffReport.find().sort({ submittedAt: 1, _id: 1 }).lean().cursor({ batchSize: 500 });
   const encoder = new TextEncoder();
   const header = type === "attendance"
-    ? ["Employee login", "Shift date (IST)", "Start time", "End time", "Active", "Start latitude", "Start longitude", "Start location status", "End latitude", "End longitude", "End location status", "Continuous Sales GPS"]
-    : ["Employee login", "Report type", "Period start", "Period end", "Submitted at", "Review status", "Email status", "Summary", "Accomplishments", "Blockers"];
+    ? ["Employee", "Login", "Department", "Shift date (IST)", "Work mode", "Attendance type", "Attendance note", "Share attendance location", "Start time", "End time", "Active", "Start latitude", "Start longitude", "Start location status", "End latitude", "End longitude", "End location status", "Continuous Sales GPS"]
+    : ["Employee", "Login", "Department", "Report type", "Period start", "Period end", "Submitted at", "Review status", "Email status", "Attachment", "Summary", "Accomplishments", "Blockers"];
   let headerPending = true;
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -50,6 +52,8 @@ export async function GET(req: Request) {
         const snapshots = type === "attendance"
           ? await StaffLocationSnapshot.find({ shiftId: { $in: batch.map((row) => row._id) } }).lean()
           : [];
+        const staff = await AdminStaff.find({ username: { $in: [...new Set(batch.map((row) => String(row.username)))] } }).select("username displayName department").lean();
+        const staffByUsername = new Map(staff.map((member) => [member.username, member]));
         const snapshotByShift = new Map<string, typeof snapshots>();
         for (const snapshot of snapshots) {
           const shiftId = String(snapshot.shiftId);
@@ -59,14 +63,16 @@ export async function GET(req: Request) {
         }
         const lines = batch.map((row) => {
           if (type !== "attendance") {
-            return [row.username, row.reportType, row.periodStart, row.periodEnd, row.submittedAt, row.reviewStatus, row.managerEmailStatus, row.summary, row.accomplishments, row.blockers].map(cell).join(",") + "\r\n";
+            const author = staffByUsername.get(String(row.username));
+            return [author?.displayName || row.username, row.username, row.department || author?.department || "", row.reportType, row.periodStart, row.periodEnd, row.submittedAt, row.reviewStatus, row.managerEmailStatus, row.attachmentFileName || "", row.summary, row.accomplishments, row.blockers].map(cell).join(",") + "\r\n";
           }
           const locations = snapshotByShift.get(String(row._id)) || [];
           const start = locations.find((location) => location.captureType === "CHECK_IN");
           const end = locations.find((location) => location.captureType === "CHECK_OUT");
+          const employee = staffByUsername.get(String(row.username));
           const startStatus = row.startLocationStatus === "CAPTURED" && !start ? "EXPIRED" : row.startLocationStatus;
           const endStatus = row.endLocationStatus === "CAPTURED" && !end ? "EXPIRED" : row.endLocationStatus;
-          return [row.username, row.shiftDate, row.startedAt, row.endedAt, row.active, start?.latitude ?? "", start?.longitude ?? "", startStatus, end?.latitude ?? "", end?.longitude ?? "", endStatus, row.locationTrackingEnabled].map(cell).join(",") + "\r\n";
+          return [employee?.displayName || row.username, row.username, employee?.department || "", row.shiftDate, row.workMode || "OFFICE", row.attendanceType || "FULL_DAY", row.attendanceNote || "", row.attendanceLocationSharingEnabled === true, row.startedAt, row.endedAt, row.active, start?.latitude ?? "", start?.longitude ?? "", startStatus, end?.latitude ?? "", end?.longitude ?? "", endStatus, row.locationTrackingEnabled].map(cell).join(",") + "\r\n";
         }).join("");
         controller.enqueue(encoder.encode(lines));
       } catch (error) {

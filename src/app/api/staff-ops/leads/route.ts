@@ -6,12 +6,12 @@ import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { canManageStaffOperations, isSalesStaff } from "@/lib/staffOpsAccess";
 import StaffLead from "@/models/StaffLead";
 import AdminStaff from "@/models/AdminStaff";
+import { istDateRange } from "@/lib/staffLeadPeriod";
 
 export const runtime = "nodejs";
 
 const LEAD_STATUSES = ["NEW", "CONTACTED", "FOLLOW_UP", "CONVERTED", "NOT_INTERESTED"];
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 function clean(value: unknown, max: number) {
   return String(value ?? "").trim().slice(0, max);
 }
@@ -39,15 +39,26 @@ export async function GET(req: Request) {
 
   const status = clean(url.searchParams.get("status"), 32).toUpperCase();
   if (LEAD_STATUSES.includes(status)) query.status = status;
+  const summaryMode = url.searchParams.get("summary") === "period";
+  if (summaryMode) {
+    if (!isSalesStaff(gate.session) || !query.createdBy) {
+      return NextResponse.json({ success: false, message: "Period lead totals are available to Sales employees for their own records." }, { status: 403 });
+    }
+    const range = istDateRange(clean(url.searchParams.get("from"), 10), clean(url.searchParams.get("to"), 10));
+    if (!range) return NextResponse.json({ success: false, message: "Choose a valid report date range." }, { status: 400 });
+    await connectDB();
+    const count = await StaffLead.countDocuments({ ...query, createdAt: range });
+    return NextResponse.json({ success: true, data: { count } });
+  }
   const search = clean(url.searchParams.get("q"), 100);
   if (search) {
     const safe = new RegExp(escapeRegex(search), "i");
-    query.$or = [{ workerName: safe }, { phone: safe }, { area: safe }, { platform: safe }];
+    query.$or = [{ workerName: safe }, { phone: safe }, { area: safe }, { workerLocation: safe }, { platform: safe }];
   }
 
   await connectDB();
   const rows = await StaffLead.find(query)
-    .select("leadId workerName phone platform vehicleType interested budgetPreference area capturedForDate followUpAt remarks status createdBy createdByName createdAt")
+    .select("leadId workerName phone platform vehicleType interested budgetPreference workerLocation area capturedForDate followUpAt remarks status createdBy createdByName createdAt")
     .sort({ createdAt: -1, _id: -1 })
     .skip((page - 1) * limit)
     .limit(limit + 1)
@@ -76,16 +87,17 @@ export async function POST(req: Request) {
   const workerName = clean(body.workerName, 80);
   const phone = normalizePhone(body.phone);
   const platform = clean(body.platform, 40);
-  const vehicleType = clean(body.vehicleType, 60);
+  const vehicleType = "EV Scooter";
+  const workerLocation = clean(body.workerLocation, 120);
   const interested = clean(body.interested, 8);
   const budgetPreference = clean(body.budgetPreference, 120);
   const remarks = clean(body.remarks, 1000);
   const followUpInput = clean(body.followUpAt, 40);
   const followUpAt = followUpInput ? new Date(followUpInput) : null;
 
-  if (!workerName || !/^[6-9]\d{9}$/.test(phone) || !["Swiggy", "Zomato", "Other"].includes(platform) || !vehicleType || !["Yes", "No"].includes(interested)) {
+  if (!workerName || !/^[6-9]\d{9}$/.test(phone) || !platform || !workerLocation || !["Yes", "No"].includes(interested)) {
     return NextResponse.json(
-      { success: false, message: "Enter a name, valid Indian mobile number, platform, vehicle type, and interest choice." },
+      { success: false, message: "Enter a name, valid Indian mobile number, platform, gig-worker location, and interest choice." },
       { status: 400 }
     );
   }
@@ -123,6 +135,7 @@ export async function POST(req: Request) {
       platform,
       vehicleType,
       interested,
+      workerLocation,
       area: assignedArea,
       capturedForDate: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()),
       budgetPreference,

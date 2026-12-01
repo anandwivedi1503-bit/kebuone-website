@@ -6,15 +6,40 @@ function normalizedStaffLabels(session: StaffOpsIdentity) {
   return `${session?.department || ""}`.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+function hasLabel(labels: string, expression: RegExp) {
+  return expression.test(labels);
+}
+
 export function isSalesStaff(session: StaffOpsIdentity) {
-  return session?.role === "staff" && /(^|\s)sales(\s|$)/.test(normalizedStaffLabels(session));
+  return session?.role === "staff" && hasLabel(normalizedStaffLabels(session), /(^|\s)sales(\s|$)/);
+}
+
+export function isHelpdeskStaff(session: StaffOpsIdentity) {
+  return session?.role === "staff" && hasLabel(normalizedStaffLabels(session), /(^|\s)(help\s*desk|front\s*desk|frontdesk)(\s|$)/);
+}
+
+export function isHrStaff(session: StaffOpsIdentity) {
+  return session?.role === "staff" && hasLabel(normalizedStaffLabels(session), /(^|\s)(hr|human\s+resources?|people\s+operations)(\s|$)/);
 }
 
 export function canManageStaffOperations(session: StaffOpsIdentity) {
   if (session?.role === "super") return true;
-  return /(^|\s)help\s*desk(\s|$)/.test(normalizedStaffLabels(session));
+  return isHelpdeskStaff(session);
 }
 
-export function isDirectReportManager(session: StaffOpsIdentity) {
-  return Boolean(String(session?.email || "").trim());
+export function canManageStaffAttendance(session: StaffOpsIdentity) {
+  return canManageStaffOperations(session) || isHrStaff(session);
+}
+
+export type StaffReportRouting = {
+  reportingManagerEmail?: string | null;
+  reportCcEmails?: string[] | null;
+};
+
+export function isStaffReportRecipient(session: StaffOpsIdentity, routing: StaffReportRouting | null | undefined) {
+  const email = String(session?.email || "").trim().toLowerCase();
+  if (!email || !routing) return false;
+  const manager = String(routing.reportingManagerEmail || "").trim().toLowerCase();
+  const cc = (routing.reportCcEmails || []).map((item) => String(item).trim().toLowerCase());
+  return email === manager || cc.includes(email);
 }
