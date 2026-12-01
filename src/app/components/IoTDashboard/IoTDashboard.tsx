@@ -16,11 +16,13 @@ import KPICard from "../DashboardUI/KPICard";
 import DashboardCard from "../DashboardUI/DashboardCard";
 import SectionHeader from "../DashboardUI/SectionHeader";
 import StatusBadge from "../DashboardUI/StatusBadge";
+import NexularIntegrationPanel from "./NexularIntegrationPanel";
 
 export default function IoTDashboard(){
 
 const [iotData,setIotData]=useState<any[]>([]);
 const [riderSafety,setRiderSafety]=useState<any[]>([]);
+const [nexularConfigured, setNexularConfigured] = useState(false);
 const [iotSummary,setIotSummary]=useState<{ total?: number; online?: number; locked?: number; unlocked?: number }>({});
 const iotCursorRef = useRef("");
 const loadingMoreRef = useRef(false);
@@ -140,6 +142,7 @@ const loadIotData = useCallback(async (append = false) => {
       return [...rows, ...current.filter((row) => !seen.has(String(row._id)))];
     });
     if (data.summary) setIotSummary(data.summary);
+    setNexularConfigured(Boolean(data.integrations?.nexular?.configured));
     if (append || !iotCursorRef.current) {
       iotCursorRef.current = String(data.pagination?.nextCursor || "");
     }
@@ -386,6 +389,12 @@ title="IoT Live Dashboard"
 
 subtitle="Same scooters as Vehicle Management. GPS, lock and battery are shown only from a recent scooter report; stale device values are hidden after 15 minutes. Remote lock commands require the scooter provider integration."
 
+/>
+
+<NexularIntegrationPanel
+  configured={nexularConfigured}
+  vehicles={iotData}
+  onRefresh={() => void loadIotData(false)}
 />
 
 <KPIGrid>
