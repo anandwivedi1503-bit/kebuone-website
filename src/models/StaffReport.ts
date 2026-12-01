@@ -1,0 +1,36 @@
+import mongoose from "mongoose";
+
+const StaffReportSchema = new mongoose.Schema(
+  {
+    username: { type: String, required: true, trim: true, index: true },
+    reportType: { type: String, enum: ["DAILY", "WEEKLY", "MONTHLY"], required: true, index: true },
+    periodStart: { type: Date, required: true },
+    periodEnd: { type: Date, required: true },
+    summary: { type: String, required: true, trim: true, maxlength: 5000 },
+    accomplishments: { type: String, trim: true, maxlength: 3000, default: "" },
+    blockers: { type: String, trim: true, maxlength: 2000, default: "" },
+    reviewStatus: { type: String, enum: ["SUBMITTED", "REVIEWED", "CHANGES_REQUESTED"], default: "SUBMITTED", index: true },
+    reviewedBy: { type: String, trim: true, default: "" },
+    reviewedAt: { type: Date, default: null },
+    reviewNote: { type: String, trim: true, maxlength: 1000, default: "" },
+    submittedAt: { type: Date, required: true, default: Date.now },
+    managerEmailStatus: { type: String, enum: ["SENT", "FAILED", "NOT_CONFIGURED"], default: "NOT_CONFIGURED" },
+    managerEmailSentAt: { type: Date, default: null },
+    managerEmailRecipients: { type: [String], default: [] },
+    emailHistory: [{
+      sentBy: { type: String, trim: true, default: "" },
+      recipients: { type: [String], default: [] },
+      sentAt: { type: Date, default: Date.now },
+      status: { type: String, enum: ["SENT", "FAILED", "NOT_CONFIGURED"], default: "NOT_CONFIGURED" },
+      routeType: { type: String, enum: ["SUBMISSION", "FORWARD"], default: "SUBMISSION" },
+    }],
+  },
+  { timestamps: true }
+);
+
+StaffReportSchema.index({ username: 1, reportType: 1, periodStart: -1 });
+StaffReportSchema.index({ reportType: 1, submittedAt: -1 });
+StaffReportSchema.index({ submittedAt: -1 });
+StaffReportSchema.index({ username: 1, reportType: 1, periodStart: 1, periodEnd: 1 }, { unique: true });
+
+export default mongoose.models.StaffReport || mongoose.model("StaffReport", StaffReportSchema);

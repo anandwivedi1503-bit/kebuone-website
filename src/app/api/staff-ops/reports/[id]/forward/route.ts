@@ -1,0 +1,51 @@
+import { NextResponse } from "next/server";
+import mongoose from "mongoose";
+
+import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
+import { connectDB } from "@/lib/mongodb";
+import { canManageStaffOperations } from "@/lib/staffOpsAccess";
+import { sendStaffReportEmail } from "@/lib/staffReportEmail";
+import AdminStaff from "@/models/AdminStaff";
+import StaffReport from "@/models/StaffReport";
+
+export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const gate = await requireAdminDashboards("staffops");
+  if (gate.error) return gate.error;
+  if (!gate.session) return unauthorizedResponse();
+  const { id } = await params;
+  if (!mongoose.isValidObjectId(id)) return NextResponse.json({ success: false, message: "Report not found." }, { status: 404 });
+  await connectDB();
+  const report = await StaffReport.findById(id).lean() as {
+    _id: mongoose.Types.ObjectId; username: string; reportType: string; periodStart: Date; periodEnd: Date;
+    summary: string; accomplishments?: string; blockers?: string;
+  } | null;
+  if (!report) return NextResponse.json({ success: false, message: "Report not found." }, { status: 404 });
+  const author = await AdminStaff.findOne({ username: report.username }).select("displayName reportingManagerEmail reportCcEmails").lean() as {
+    displayName?: string; reportingManagerEmail?: string; reportCcEmails?: string[];
+  } | null;
+  const ownReport = report.username === gate.session.username;
+  const directManager = Boolean(gate.session.email && author?.reportingManagerEmail?.toLowerCase() === gate.session.email.toLowerCase());
+  if (!ownReport && !directManager && !canManageStaffOperations(gate.session)) {
+    return NextResponse.json({ success: false, message: "You can only forward your own report or a report submitted directly to you." }, { status: 403 });
+  }
+  let managerEmail = author?.reportingManagerEmail || "";
+  let ccEmails = author?.reportCcEmails || [];
+  if (directManager && !ownReport) {
+    const managerProfile = await AdminStaff.findOne({ username: gate.session.username }).select("reportingManagerEmail reportCcEmails").lean() as {
+      reportingManagerEmail?: string; reportCcEmails?: string[];
+    } | null;
+    managerEmail = managerProfile?.reportingManagerEmail || "";
+    ccEmails = managerProfile?.reportCcEmails || [];
+  }
+  if (!managerEmail) return NextResponse.json({ success: false, message: "Set the employee’s reporting manager email in Team Access before forwarding." }, { status: 409 });
+  const result = await sendStaffReportEmail({
+    reportId: String(report._id), employeeName: author?.displayName || report.username, username: report.username,
+    managerEmail, ccEmails, reportType: report.reportType, periodStart: report.periodStart, periodEnd: report.periodEnd,
+    summary: report.summary, accomplishments: report.accomplishments, blockers: report.blockers,
+  });
+  await StaffReport.updateOne({ _id: report._id }, {
+    $set: { managerEmailStatus: result.status, managerEmailSentAt: result.status === "SENT" ? new Date() : null, managerEmailRecipients: result.recipients },
+    $push: { emailHistory: { sentBy: gate.session.username, recipients: result.recipients, sentAt: new Date(), status: result.status, routeType: "FORWARD" } },
+  });
+  return NextResponse.json({ success: result.status === "SENT", data: { emailStatus: result.status, recipients: result.recipients }, message: result.status === "SENT" ? "Report forwarded by email." : "Email could not be sent. Check the mail configuration and try again." }, { status: result.status === "SENT" ? 200 : 502 });
+}

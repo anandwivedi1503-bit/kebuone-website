@@ -7,7 +7,7 @@ import { readBrowserGoogleMapsApiKey } from "@/lib/mapsConfig";
 export async function GET() {
   const session = await getAdminSession();
   if (!session) return unauthorizedResponse();
-  const gate = await requireAdminDashboards(...API_DASHBOARDS.iot);
+  const gate = await requireAdminDashboards(...API_DASHBOARDS.iot, "staffops");
   if (gate.error) return gate.error;
 
   const apiKey = readBrowserGoogleMapsApiKey();

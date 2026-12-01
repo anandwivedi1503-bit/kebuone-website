@@ -17,6 +17,13 @@ const AdminStaffSchema = new mongoose.Schema(
       trim: true,
       maxlength: 80,
     },
+    phone: { type: String, trim: true, default: "", maxlength: 10 },
+    email: { type: String, trim: true, lowercase: true, default: "", maxlength: 254 },
+    department: { type: String, trim: true, default: "", maxlength: 60 },
+    jobTitle: { type: String, trim: true, default: "", maxlength: 80 },
+    workArea: { type: String, trim: true, default: "", maxlength: 120 },
+    reportingManagerEmail: { type: String, trim: true, lowercase: true, default: "", maxlength: 254 },
+    reportCcEmails: { type: [String], default: [] },
     passwordHash: {
       type: String,
       required: true,
@@ -57,6 +64,8 @@ const AdminStaffSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+AdminStaffSchema.index({ reportingManagerEmail: 1, isActive: 1 });
 
 export default mongoose.models.AdminStaff ||
   mongoose.model("AdminStaff", AdminStaffSchema);

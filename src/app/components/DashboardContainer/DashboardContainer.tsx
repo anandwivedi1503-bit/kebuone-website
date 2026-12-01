@@ -105,6 +105,10 @@ const TeamAccess = dynamic(() => import("../TeamAccess/TeamAccess"), {
   ssr: false,
   loading: () => deskFallback,
 });
+const StaffOperationsDashboard = dynamic(() => import("../StaffOperations/StaffOperationsDashboard"), {
+  ssr: false,
+  loading: () => deskFallback,
+});
 const BrandCalendarDashboard = dynamic(
   () => import("../BrandCalendarDashboard/BrandCalendarDashboard"),
   { ssr: false, loading: () => deskFallback }
@@ -117,6 +121,10 @@ type SessionInfo = {
   role: "super" | "staff";
   username: string;
   dashboards: string[];
+  displayName?: string;
+  phone?: string;
+  department?: string;
+  jobTitle?: string;
 };
 
 export default function DashboardContainer() {
@@ -220,6 +228,9 @@ export default function DashboardContainer() {
           {activeDashboard === "refunds" && show("refunds") && <RefundDashboard />}
           {activeDashboard === "reviews" && show("reviews") && <ReviewsDashboard />}
           {activeDashboard === "team" && isSuper && <TeamAccess />}
+          {activeDashboard === "staffops" && show("staffops") && (
+            <StaffOperationsDashboard session={session} />
+          )}
           {activeDashboard === "brandcalendar" && isSuper && <BrandCalendarDashboard />}
           {!isSuper && allowed.length === 0 ? (
             <p className="rounded-3xl bg-white p-8 text-slate-600">

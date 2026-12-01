@@ -10,6 +10,7 @@ import { STAFF_DASHBOARDS } from "@/lib/adminRoles";
 import { connectDB } from "@/lib/mongodb";
 import { normalizeHubCodes } from "@/lib/staffHubScope";
 import AdminStaff from "@/models/AdminStaff";
+import { normalizedStaffCc, normalizedStaffEmail } from "@/lib/staffReportEmail";
 
 function clean(value: unknown) {
   return String(value || "").trim();
@@ -43,6 +44,13 @@ export async function POST(req: Request) {
   const username = clean(body.username).toLowerCase();
   const password = String(body.password || "");
   const displayName = clean(body.displayName);
+  const phone = clean(body.phone).replace(/\D/g, "");
+  const department = clean(body.department).slice(0, 60);
+  const jobTitle = clean(body.jobTitle).slice(0, 80);
+  const email = clean(body.email).toLowerCase();
+  const workArea = clean(body.workArea).slice(0, 120);
+  const reportingManagerEmail = clean(body.reportingManagerEmail).toLowerCase();
+  const reportCcEmails = normalizedStaffCc(body.reportCcEmails);
   const dashboards = Array.isArray(body.dashboards)
     ? body.dashboards.filter((id: string) => STAFF_DASHBOARDS.includes(id))
     : [];
@@ -55,6 +63,16 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
+
+  if (phone && !/^[6-9]\d{9}$/.test(phone)) {
+    return NextResponse.json(
+      { success: false, message: "Enter a valid 10-digit Indian mobile number." },
+      { status: 400 }
+    );
+  }
+  if (email && !normalizedStaffEmail(email)) return NextResponse.json({ success: false, message: "Enter a valid email address." }, { status: 400 });
+  if (reportingManagerEmail && !normalizedStaffEmail(reportingManagerEmail)) return NextResponse.json({ success: false, message: "Enter a valid reporting manager email." }, { status: 400 });
+  if (clean(body.reportCcEmails) && !reportCcEmails.length) return NextResponse.json({ success: false, message: "Enter valid CC emails separated by commas." }, { status: 400 });
 
   if (password.length < 8) {
     return NextResponse.json(
@@ -82,6 +100,13 @@ export async function POST(req: Request) {
   const created = await AdminStaff.create({
     username,
     displayName: displayName || username,
+    phone,
+    department,
+    jobTitle,
+    email,
+    workArea,
+    reportingManagerEmail,
+    reportCcEmails,
     passwordHash,
     passwordSalt,
     dashboards: staffRole === "super" ? [] : dashboards,

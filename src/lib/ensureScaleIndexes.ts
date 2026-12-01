@@ -14,6 +14,13 @@ import Hub from "@/models/Hub";
 import WalletTransaction from "@/models/WalletTransaction";
 import AuditLog from "@/models/AuditLog";
 import PhoneBookingLead from "@/models/PhoneBookingLead";
+import AdminStaff from "@/models/AdminStaff";
+import StaffLead from "@/models/StaffLead";
+import StaffLocationPing from "@/models/StaffLocationPing";
+import StaffLocationSnapshot from "@/models/StaffLocationSnapshot";
+import StaffMessage from "@/models/StaffMessage";
+import StaffReport from "@/models/StaffReport";
+import StaffShift from "@/models/StaffShift";
 
 type ScaleIndexStatus = {
   state: "pending" | "checking" | "ready" | "failed";
@@ -586,4 +593,14 @@ async function createScaleIndexes() {
       ),
     "refund booking source unique"
   );
+
+  // Ensure the new staff-operations collections have their pagination,
+  // uniqueness, manager lookup, and retention indexes in production too.
+  await createIndexSafe(() => AdminStaff.createIndexes(), "staff manager routing");
+  await createIndexSafe(() => StaffLead.createIndexes(), "staff gig-worker leads");
+  await createIndexSafe(() => StaffShift.createIndexes(), "staff attendance shifts");
+  await createIndexSafe(() => StaffLocationPing.createIndexes(), "staff location retention");
+  await createIndexSafe(() => StaffLocationSnapshot.createIndexes(), "staff attendance location retention");
+  await createIndexSafe(() => StaffReport.createIndexes(), "staff reports");
+  await createIndexSafe(() => StaffMessage.createIndexes(), "staff messages");
 }
