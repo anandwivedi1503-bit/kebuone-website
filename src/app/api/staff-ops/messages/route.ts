@@ -12,6 +12,7 @@ export async function GET() {
   const gate = await requireAdminDashboards("staffops");
   if (gate.error) return gate.error;
   if (!gate.session) return unauthorizedResponse();
+  if (!canManageStaffOperations(gate.session) && !isSalesStaff(gate.session)) return NextResponse.json({ success: false, message: "Messages are available only to Sales employees and Helpdesk/admin." }, { status: 403 });
   await connectDB();
   const query = canManageStaffOperations(gate.session)
     ? { fromUsername: gate.session.username }

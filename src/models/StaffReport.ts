@@ -3,12 +3,16 @@ import mongoose from "mongoose";
 const StaffReportSchema = new mongoose.Schema(
   {
     username: { type: String, required: true, trim: true, index: true },
+    department: { type: String, trim: true, maxlength: 60, default: "" },
     reportType: { type: String, enum: ["DAILY", "WEEKLY", "MONTHLY"], required: true, index: true },
     periodStart: { type: Date, required: true },
     periodEnd: { type: Date, required: true },
     summary: { type: String, required: true, trim: true, maxlength: 5000 },
     accomplishments: { type: String, trim: true, maxlength: 3000, default: "" },
     blockers: { type: String, trim: true, maxlength: 2000, default: "" },
+    attachmentPublicId: { type: String, trim: true, maxlength: 300, default: "" },
+    attachmentFileName: { type: String, trim: true, maxlength: 180, default: "" },
+    attachmentSizeBytes: { type: Number, min: 0, default: 0 },
     gigWorkerLeadCount: { type: Number, min: 0, default: 0 },
     reviewStatus: { type: String, enum: ["SUBMITTED", "REVIEWED", "CHANGES_REQUESTED"], default: "SUBMITTED", index: true },
     reviewedBy: { type: String, trim: true, default: "" },

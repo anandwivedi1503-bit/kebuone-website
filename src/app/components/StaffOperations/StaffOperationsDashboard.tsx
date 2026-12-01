@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { startOpsPoll } from "@/lib/opsPoll";
+import { canManageStaffAttendance, canManageStaffOperations, isSalesStaff } from "@/lib/staffOpsAccess";
 import PageContainer from "../DashboardUI/PageContainer";
 import DashboardHeader from "../DashboardUI/DashboardHeader";
 import DashboardCard from "../DashboardUI/DashboardCard";
@@ -21,14 +22,18 @@ type Lead = {
 };
 type Shift = {
   _id: string; username: string; displayName?: string; startedAt: string; endedAt?: string | null; active: boolean;
+  department?: string; shiftDate?: string; workMode?: "OFFICE" | "WORK_FROM_HOME" | "SALES_FIELD";
+  attendanceType?: "FULL_DAY" | "HALF_DAY" | "SHORT_LEAVE"; attendanceNote?: string;
+  attendanceLocationSharingEnabled?: boolean;
   locationTrackingEnabled?: boolean; startLocation?: { latitude?: number | null; longitude?: number | null };
   endLocation?: { latitude?: number | null; longitude?: number | null };
   startLocationStatus?: string; endLocationStatus?: string;
 };
 type Report = {
   _id: string; username: string; displayName?: string; reportType: string; periodStart: string; periodEnd: string;
+  department?: string; hasAttachment?: boolean; attachmentFileName?: string;
   summary: string; accomplishments?: string; blockers?: string; submittedAt: string; reviewStatus?: string; reviewNote?: string;
-  managerEmailStatus?: string; canForward?: boolean; gigWorkerLeadCount?: number;
+  managerEmailStatus?: string; canForward?: boolean; canReview?: boolean; gigWorkerLeadCount?: number;
 };
 type SalesMember = { _id: string; username: string; displayName: string; phone?: string; email?: string; workArea: string; reportingManagerEmail?: string; reportCcEmails?: string[]; isActive: boolean };
 type StaffMessage = { _id: string; fromUsername: string; fromDisplayName?: string; toUsername: string; text?: string; audioUrl?: string; readAt?: string | null; createdAt: string };
@@ -74,10 +79,11 @@ async function readJson(url: string) {
 
 export default function StaffOperationsDashboard({ session }: { session: Session | null }) {
   const isAdmin = session?.role === "super";
-  const department = `${session?.department || ""}`.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  const isSales = session?.role === "staff" && /(^|\s)sales(\s|$)/.test(department);
-  const canManageOps = isAdmin || /(^|\s)help\s*desk(\s|$)/.test(department);
+  const isSales = isSalesStaff(session);
+  const canManageOps = canManageStaffOperations(session);
+  const canManageAttendance = canManageStaffAttendance(session);
   const canManageLeads = canManageOps || isSales;
+  const canAccessMessages = canManageOps || isSales;
   const [tab, setTab] = useState<"leads" | "attendance" | "reports" | "locations" | "sales-team" | "messages">(canManageLeads ? "leads" : "attendance");
   const [leads, setLeads] = useState<Lead[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
@@ -112,12 +118,18 @@ export default function StaffOperationsDashboard({ session }: { session: Session
   const [blockers, setBlockers] = useState("");
   const [editingReportId, setEditingReportId] = useState<string | null>(null);
   const [trackLocation, setTrackLocation] = useState(false);
+  const [workMode, setWorkMode] = useState<"OFFICE" | "WORK_FROM_HOME">("OFFICE");
+  const [shareAttendanceLocation, setShareAttendanceLocation] = useState(false);
+  const [attendanceType, setAttendanceType] = useState<"FULL_DAY" | "HALF_DAY" | "SHORT_LEAVE">("FULL_DAY");
+  const [attendanceNote, setAttendanceNote] = useState("");
+  const [reportPdf, setReportPdf] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [mapKey, setMapKey] = useState("");
   const [mapError, setMapError] = useState("");
   const mapElement = useRef<HTMLDivElement | null>(null);
+  const reportPdfInput = useRef<HTMLInputElement | null>(null);
   const mapInstance = useRef<any>(null);
   const markerInstances = useRef<any[]>([]);
   const watchId = useRef<number | null>(null);
@@ -141,6 +153,12 @@ export default function StaffOperationsDashboard({ session }: { session: Session
       setShifts(shiftData.data || []);
       setShiftHasMore(Boolean(shiftData.pagination?.hasMore));
       setActiveShift(shiftData.activeShift || null);
+      if (shiftData.activeShift) {
+        setWorkMode(shiftData.activeShift.workMode === "WORK_FROM_HOME" ? "WORK_FROM_HOME" : "OFFICE");
+        setShareAttendanceLocation(shiftData.activeShift.attendanceLocationSharingEnabled === true);
+        setAttendanceType(shiftData.activeShift.attendanceType || "FULL_DAY");
+        setAttendanceNote(shiftData.activeShift.attendanceNote || "");
+      }
       setReports(reportData.data || []);
       setReportHasMore(Boolean(reportData.pagination?.hasMore));
       setWorkArea(String(profileData.data?.workArea || ""));
@@ -151,14 +169,16 @@ export default function StaffOperationsDashboard({ session }: { session: Session
         setLocations(locationData.data || []);
         setSalesTeam(teamData.data || []);
         setStaffMessages(messageData.data || []);
-      } else {
+      } else if (canAccessMessages) {
         const messageData = await readJson("/api/staff-ops/messages");
         setStaffMessages(messageData.data || []);
+      } else {
+        setStaffMessages([]);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not refresh staff operations.");
     }
-  }, [session, leadPage, search, shiftPage, reportPage, isAdmin, canManageOps, canManageLeads]);
+  }, [session, leadPage, search, shiftPage, reportPage, isAdmin, canManageOps, canManageLeads, canAccessMessages]);
 
   useEffect(() => {
     void load();
@@ -297,16 +317,22 @@ export default function StaffOperationsDashboard({ session }: { session: Session
   const handleShift = async (action: "check_in" | "check_out") => {
     setBusy(true); setError(""); setMessage("");
     try {
-      const shouldCaptureLocation = isSales;
+      const selectedWorkMode = action === "check_in" ? (isSales ? "SALES_FIELD" : workMode) : (activeShift?.workMode || (isSales ? "SALES_FIELD" : "OFFICE"));
+      const shouldCaptureLocation = isSales || (selectedWorkMode === "WORK_FROM_HOME" && (action === "check_in" ? shareAttendanceLocation : activeShift?.attendanceLocationSharingEnabled === true));
       const position = shouldCaptureLocation ? await getPosition() : null;
       const response = await fetch("/api/staff-ops/attendance", {
         method: "POST", credentials: "include", headers: jsonHeaders,
-        body: JSON.stringify({ action, locationTrackingEnabled: action === "check_in" && trackLocation, ...(position ? { latitude: position.coords.latitude, longitude: position.coords.longitude, accuracyMeters: position.coords.accuracy } : {}) }),
+        body: JSON.stringify({
+          action,
+          ...(action === "check_in" ? { workMode: selectedWorkMode, attendanceType, attendanceNote, shareAttendanceLocation } : {}),
+          locationTrackingEnabled: action === "check_in" && trackLocation,
+          ...(position ? { latitude: position.coords.latitude, longitude: position.coords.longitude, accuracyMeters: position.coords.accuracy } : {}),
+        }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.message || "Could not update attendance.");
       if (position && trackLocation && action === "check_in") void sendPosition(position, true);
-      setMessage(`${action === "check_in" ? "Shift started." : "Shift ended."}${isSales ? position ? " Attendance location recorded." : " Attendance saved, but location was unavailable." : ""}${action === "check_out" ? " Continuous location sharing has stopped." : ""}`);
+      setMessage(`${action === "check_in" ? "Shift started." : "Shift ended."}${shouldCaptureLocation ? position ? " Attendance location recorded." : " Attendance saved, but location was unavailable." : ""}${action === "check_out" ? " Continuous location sharing has stopped." : ""}`);
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not update attendance.");
@@ -420,13 +446,24 @@ export default function StaffOperationsDashboard({ session }: { session: Session
   const submitReport = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
     try {
+      const payload = new FormData();
+      payload.set("summary", summary);
+      payload.set("accomplishments", accomplishments);
+      payload.set("blockers", blockers);
+      if (!editingReportId) {
+        payload.set("reportType", reportType);
+        payload.set("periodStart", isoIndiaDate(periodStart));
+        payload.set("periodEnd", isoIndiaDate(periodEnd));
+      }
+      if (reportPdf) payload.set("reportPdf", reportPdf, reportPdf.name);
       const response = await fetch(editingReportId ? `/api/staff-ops/reports/${editingReportId}` : "/api/staff-ops/reports", {
-        method: editingReportId ? "PATCH" : "POST", credentials: "include", headers: jsonHeaders,
-        body: JSON.stringify(editingReportId ? { summary, accomplishments, blockers } : { reportType, periodStart: isoIndiaDate(periodStart), periodEnd: isoIndiaDate(periodEnd), summary, accomplishments, blockers }),
+        method: editingReportId ? "PATCH" : "POST", credentials: "include",
+        body: payload,
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.message || "Could not submit report.");
-      setSummary(""); setAccomplishments(""); setBlockers(""); setEditingReportId(null);
+      setSummary(""); setAccomplishments(""); setBlockers(""); setEditingReportId(null); setReportPdf(null);
+      if (reportPdfInput.current) reportPdfInput.current.value = "";
       const leadCount = Number(data.data?.gigWorkerLeadCount) || 0;
       const leadSummary = isSales ? ` ${leadCount} gig-worker record${leadCount === 1 ? "" : "s"} included in the PDF.` : "";
       setMessage(data.data?.emailStatus === "SENT" ? `Report${isSales ? " and lead PDF" : ""} sent to the configured reporting manager.${leadSummary}` : data.data?.emailStatus === "FAILED" ? `Report saved${leadSummary} Email delivery failed; ask Helpdesk to check the mail settings.` : `Report saved${leadSummary} Email delivery is not configured yet; the PDF download remains available here.`); await load();
@@ -482,6 +519,8 @@ export default function StaffOperationsDashboard({ session }: { session: Session
     setSummary(report.summary);
     setAccomplishments(report.accomplishments || "");
     setBlockers(report.blockers || "");
+    setReportPdf(null);
+    if (reportPdfInput.current) reportPdfInput.current.value = "";
     setTab("reports");
   };
 
@@ -496,12 +535,12 @@ export default function StaffOperationsDashboard({ session }: { session: Session
   return (
     <PageContainer>
       <DashboardHeader
-        title="Staff & Sales Operations"
-        subtitle="Shared EVUDDY CRM · attendance, gig-worker leads, employee reports, and on-shift location"
+        title={canManageOps ? "Staff & Sales Operations" : isSales ? "Sales Operations" : "My EVUDDY Work"}
+        subtitle={canManageOps ? "Helpdesk workspace · Sales leads, team locations, attendance, reports, and messages" : isSales ? "Your gig-worker leads, shift attendance, reports, and Helpdesk messages" : "Your attendance and employee reports"}
       />
       <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"><p className="text-xs uppercase tracking-wide text-slate-500">Signed in</p><p className="mt-1 font-semibold text-[#0A1134]">{session?.displayName || session?.username || "Staff"}</p><p className="text-sm text-slate-500">{session?.department || "EVUDDY team"}</p></div>
-        <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"><p className="text-xs uppercase tracking-wide text-slate-500">{canManageOps ? "Team leads · current page" : "My leads · current page"}</p><p className="mt-1 text-2xl font-bold text-[#0A1134]">{leads.length}</p></div>
+        {canManageLeads ? <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"><p className="text-xs uppercase tracking-wide text-slate-500">{canManageOps ? "Team leads · current page" : "My leads · current page"}</p><p className="mt-1 text-2xl font-bold text-[#0A1134]">{leads.length}</p></div> : null}
         <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"><p className="text-xs uppercase tracking-wide text-slate-500">Shift status</p><p className="mt-1 font-semibold text-[#0A1134]">{activeShift ? `On shift since ${prettyDate(activeShift.startedAt)}` : "Off shift"}</p></div>
         <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"><p className="text-xs uppercase tracking-wide text-slate-500">Reports · current page</p><p className="mt-1 text-2xl font-bold text-[#0A1134]">{reports.length}</p></div>
       </div>
@@ -510,9 +549,10 @@ export default function StaffOperationsDashboard({ session }: { session: Session
       {message ? <p role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p> : null}
       <nav className="no-print mb-5 flex flex-wrap gap-2" aria-label="Staff operations sections">
         {tabs.map(([id, label]) => <button key={id} type="button" onClick={() => setTab(id)} className={`rounded-full px-4 py-2 text-sm font-semibold ${tab === id ? "bg-[#0A1134] text-white" : "bg-white text-slate-700 ring-1 ring-slate-200"}`}>{label}</button>)}
-        {!isSales ? <button type="button" onClick={() => window.print()} className="ml-auto rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Print</button> : null}
+        {canManageOps ? <button type="button" onClick={() => window.print()} className="ml-auto rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Print</button> : null}
         {canManageLeads ? <><button type="button" onClick={() => exportLeads("csv")} className={`${isSales ? "ml-auto" : ""} rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200`}>Download leads CSV (Excel)</button><button type="button" onClick={() => exportLeads("pdf")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Download leads PDF</button></> : null}
-        {canManageOps ? <><button type="button" onClick={() => downloadFile("/api/staff-ops/export?type=attendance")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Attendance CSV</button><button type="button" onClick={() => downloadFile("/api/staff-ops/export?type=reports")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Reports CSV</button></> : null}
+        {canManageAttendance ? <button type="button" onClick={() => downloadFile("/api/staff-ops/export?type=attendance")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Attendance CSV</button> : null}
+        {canManageOps ? <button type="button" onClick={() => downloadFile("/api/staff-ops/export?type=reports")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Reports CSV</button> : null}
       </nav>
 
       {tab === "leads" ? (
@@ -558,14 +598,18 @@ export default function StaffOperationsDashboard({ session }: { session: Session
           <DashboardCard>
             <h2 className="text-lg font-bold text-[#0A1134]">My shift</h2>
             <p className="mt-2 text-sm text-slate-600">{activeShift ? `Started ${prettyDate(activeShift.startedAt)}` : "You are currently off shift."}</p>
-            {isSales && !activeShift ? <><p className="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">At shift start and end, this page requests one location snapshot for attendance. You can separately opt in to continuous GPS while the page is running.</p><label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700"><input type="checkbox" checked={trackLocation} onChange={(e) => setTrackLocation(e.target.checked)} className="mt-1" /><span><strong>Share my location during this Sales shift</strong><span className="mt-1 block text-xs text-slate-500">Continuous sharing stops at checkout. GPS history is automatically deleted after 30 days. Browser tracking may pause when the page is backgrounded or the phone is locked.</span></span></label></> : isSales && activeShift ? <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{activeShift.locationTrackingEnabled ? "Sales continuous location sharing is on." : "Continuous location sharing is off."} Attendance still requests a location snapshot at checkout. Sharing stops when you check out.</p> : <p className="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Attendance is recorded for your shift. Location collection is disabled for non-Sales staff.</p>}
+            {!activeShift && !isSales ? <label className="mt-4 grid gap-1 text-sm font-medium text-slate-600">Work mode<select value={workMode} onChange={(event) => setWorkMode(event.target.value as "OFFICE" | "WORK_FROM_HOME")} className="h-11 rounded-xl border border-slate-200 px-3 text-slate-900"><option value="OFFICE">Office</option><option value="WORK_FROM_HOME">Work from home</option></select></label> : null}
+            {!activeShift && !isSales && workMode === "WORK_FROM_HOME" ? <label className="mt-3 flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700"><input type="checkbox" checked={shareAttendanceLocation} onChange={(event) => setShareAttendanceLocation(event.target.checked)} className="mt-1" /><span><strong>Share my location at check-in and check-out</strong><span className="mt-1 block text-xs text-slate-500">This saves two one-time location snapshots for HR. It does not track your movement between them.</span></span></label> : null}
+            {!activeShift ? <><label className="mt-3 grid gap-1 text-sm font-medium text-slate-600">Attendance type<select value={attendanceType} onChange={(event) => setAttendanceType(event.target.value as "FULL_DAY" | "HALF_DAY" | "SHORT_LEAVE")} className="h-11 rounded-xl border border-slate-200 px-3 text-slate-900"><option value="FULL_DAY">Full day</option><option value="HALF_DAY">Half day</option><option value="SHORT_LEAVE">Short leave</option></select></label>{attendanceType === "SHORT_LEAVE" ? <textarea required maxLength={500} value={attendanceNote} onChange={(event) => setAttendanceNote(event.target.value)} placeholder="Short-leave note for HR" rows={2} className="mt-2 rounded-xl border border-slate-200 p-3" /> : null}</> : <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">Mode: <strong>{activeShift.workMode === "WORK_FROM_HOME" ? "Work from home" : activeShift.workMode === "SALES_FIELD" ? "Sales field" : "Office"}</strong> · Type: <strong>{activeShift.attendanceType === "SHORT_LEAVE" ? "Short leave" : activeShift.attendanceType === "HALF_DAY" ? "Half day" : "Full day"}</strong>{activeShift.attendanceNote ? ` · ${activeShift.attendanceNote}` : ""}</p>}
+            {isSales && !activeShift ? <><p className="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">Sales field shifts request one location snapshot at check-in and check-out. You can separately opt in to continuous GPS while this page is running.</p><label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700"><input type="checkbox" checked={trackLocation} onChange={(e) => setTrackLocation(e.target.checked)} className="mt-1" /><span><strong>Share my location during this Sales shift</strong><span className="mt-1 block text-xs text-slate-500">Continuous sharing stops at checkout. GPS history is automatically deleted after 30 days. Browser tracking may pause when the page is backgrounded or the phone is locked.</span></span></label></> : isSales && activeShift ? <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{activeShift.locationTrackingEnabled ? "Sales continuous location sharing is on." : "Continuous location sharing is off."} Attendance still requests a location snapshot at checkout. Sharing stops when you check out.</p> : null}
+            {!isSales && !activeShift ? <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">For work from home, location is collected only if you select the sharing option above. If GPS permission is unavailable, attendance still records and HR sees that the location was unavailable.</p> : null}
             <button disabled={busy} onClick={() => void handleShift(activeShift ? "check_out" : "check_in")} className={`mt-4 h-11 w-full rounded-xl font-bold text-white disabled:opacity-60 ${activeShift ? "bg-slate-700" : "bg-[#18B368]"}`}>{activeShift ? "End shift" : "Start shift"}</button>
             {isSales ? <p className="mt-2 text-xs text-slate-500">GPS permission is requested at check-in and check-out. If GPS or permission is unavailable, attendance still saves without coordinates. Locked-screen tracking needs a dedicated native staff app.</p> : null}
           </DashboardCard>
           <DashboardCard>
-            <h2 className="text-lg font-bold text-[#0A1134]">Shift history</h2>
-            {canManageOps ? <p className="mt-2 text-xs text-slate-500">Check-in and check-out times are stamped automatically by the server and displayed in India time. This history is where Helpdesk verifies attendance.</p> : null}
-            <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[680px] text-left text-sm"><thead><tr className="border-b text-xs uppercase text-slate-500"><th className="py-2">Employee</th><th>Check in (IST)</th><th>Check out (IST)</th><th>Start location</th><th>End location</th></tr></thead><tbody>{shifts.map((shift) => <tr key={shift._id} className="border-b border-slate-100"><td className="py-3">{shift.displayName || shift.username}</td><td>{prettyDate(shift.startedAt)}</td><td>{prettyDate(shift.endedAt)}</td><td>{shift.startLocation?.latitude != null && shift.startLocation.longitude != null ? <a className="text-[#18B368]" href={`https://maps.google.com/?q=${shift.startLocation.latitude},${shift.startLocation.longitude}`} target="_blank" rel="noreferrer">View start point</a> : shift.startLocationStatus || "—"}</td><td>{shift.endLocation?.latitude != null && shift.endLocation.longitude != null ? <a className="text-[#18B368]" href={`https://maps.google.com/?q=${shift.endLocation.latitude},${shift.endLocation.longitude}`} target="_blank" rel="noreferrer">View end point</a> : shift.endLocationStatus || "—"}</td></tr>)}</tbody></table>{!shifts.length ? <p className="py-5 text-sm text-slate-500">No shifts recorded yet.</p> : null}</div>
+            <h2 className="text-lg font-bold text-[#0A1134]">{canManageAttendance ? "Team attendance" : "My shift history"}</h2>
+            {canManageAttendance ? <p className="mt-2 text-xs text-slate-500">HR and Helpdesk can review server-stamped times, work mode, attendance type, and any voluntarily captured check-in/out locations. Times are shown in India time.</p> : null}
+            <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[980px] text-left text-sm"><thead><tr className="border-b text-xs uppercase text-slate-500"><th className="py-2">Employee</th><th>Department</th><th>Date (IST)</th><th>Mode</th><th>Type / note</th><th>Check in</th><th>Check out</th><th>Start location</th><th>End location</th></tr></thead><tbody>{shifts.map((shift) => <tr key={shift._id} className="border-b border-slate-100"><td className="py-3">{shift.displayName || shift.username}</td><td>{shift.department || "—"}</td><td>{shift.shiftDate || prettyDate(shift.startedAt).split(",")[0]}</td><td>{shift.workMode === "WORK_FROM_HOME" ? "Work from home" : shift.workMode === "SALES_FIELD" ? "Sales field" : "Office"}</td><td>{shift.attendanceType === "SHORT_LEAVE" ? "Short leave" : shift.attendanceType === "HALF_DAY" ? "Half day" : "Full day"}{shift.attendanceNote ? <span className="block max-w-40 truncate text-xs text-slate-500" title={shift.attendanceNote}>{shift.attendanceNote}</span> : null}</td><td>{prettyDate(shift.startedAt)}</td><td>{prettyDate(shift.endedAt)}</td><td>{shift.startLocation?.latitude != null && shift.startLocation.longitude != null ? <a className="text-[#18B368]" href={`https://maps.google.com/?q=${shift.startLocation.latitude},${shift.startLocation.longitude}`} target="_blank" rel="noreferrer">View start point</a> : shift.startLocationStatus || "—"}</td><td>{shift.endLocation?.latitude != null && shift.endLocation.longitude != null ? <a className="text-[#18B368]" href={`https://maps.google.com/?q=${shift.endLocation.latitude},${shift.endLocation.longitude}`} target="_blank" rel="noreferrer">View end point</a> : shift.endLocationStatus || "—"}</td></tr>)}</tbody></table>{!shifts.length ? <p className="py-5 text-sm text-slate-500">No shifts recorded yet.</p> : null}</div>
             <div className="no-print mt-4 flex items-center justify-between"><button disabled={shiftPage <= 1} onClick={() => setShiftPage((p) => Math.max(1, p - 1))} className="rounded-full border px-4 py-2 text-sm disabled:opacity-40">Previous</button><span className="text-sm text-slate-500">Page {shiftPage}</span><button disabled={!shiftHasMore} onClick={() => setShiftPage((p) => p + 1)} className="rounded-full border px-4 py-2 text-sm disabled:opacity-40">Next</button></div>
           </DashboardCard>
         </div>
@@ -578,15 +622,19 @@ export default function StaffOperationsDashboard({ session }: { session: Session
             <form onSubmit={submitReport} className="mt-4 grid gap-3">
               {editingReportId ? <p className="text-sm text-slate-500">Correcting the {reportType.toLowerCase()} report for {periodStart} – {periodEnd}.</p> : <><select value={reportType} onChange={(e) => changeReportType(e.target.value)} className="h-11 rounded-xl border border-slate-200 px-3"><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option></select><div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1 text-sm">Period start<input required type="date" value={periodStart} onChange={(e) => setPeriodStart(e.target.value)} className="h-11 rounded-xl border border-slate-200 px-3" /></label><label className="grid gap-1 text-sm">Period end<input required type="date" value={periodEnd} onChange={(e) => setPeriodEnd(e.target.value)} className="h-11 rounded-xl border border-slate-200 px-3" /></label></div></>}
               {isSales && !editingReportId ? <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900"><p>Gig-worker leads in this period: <strong>{periodCountLoading ? "Counting…" : periodLeadCount == null ? "Unavailable" : periodLeadCount}</strong></p><p className="mt-1 text-xs">Submitting sends the report and a PDF of these records to your reporting manager, with configured CC recipients. A copy can also be downloaded here.</p><button type="button" onClick={exportPeriodLeadsPdf} className="mt-2 rounded-full bg-white px-3 py-2 text-xs font-semibold text-emerald-900 ring-1 ring-emerald-200">Download period PDF</button></div> : null}
+              {editingReportId && reports.find((item) => item._id === editingReportId)?.hasAttachment ? <a href={`/api/staff-ops/reports/${editingReportId}/attachment`} className="text-sm font-semibold text-emerald-800 underline">Download the currently attached PDF</a> : null}
               <textarea required maxLength={5000} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Work summary" rows={4} className="rounded-xl border border-slate-200 p-3" />
               <textarea maxLength={3000} value={accomplishments} onChange={(e) => setAccomplishments(e.target.value)} placeholder="Key accomplishments" rows={3} className="rounded-xl border border-slate-200 p-3" />
               <textarea maxLength={2000} value={blockers} onChange={(e) => setBlockers(e.target.value)} placeholder="Blockers or help needed" rows={3} className="rounded-xl border border-slate-200 p-3" />
-              <div className="flex gap-2"><button disabled={busy} className="h-11 flex-1 rounded-xl bg-[#18B368] font-bold text-white disabled:opacity-60">{busy ? "Submitting…" : editingReportId ? "Resubmit corrected report" : "Submit report"}</button>{editingReportId ? <button type="button" onClick={() => { setEditingReportId(null); setSummary(""); setAccomplishments(""); setBlockers(""); }} className="h-11 rounded-xl border border-slate-200 px-4 font-semibold text-slate-700">Cancel</button> : null}</div>
+              <label className="grid gap-1 text-sm font-medium text-slate-600">Attach report PDF (optional, up to 4 MB)<input ref={reportPdfInput} type="file" accept="application/pdf,.pdf" onChange={(event) => setReportPdf(event.target.files?.[0] || null)} className="rounded-xl border border-slate-200 p-3 text-sm text-slate-700" /></label>
+              {reportPdf ? <p className="text-xs text-slate-500">Selected: {reportPdf.name} · uploaded securely with report submission</p> : null}
+              <p className="text-xs text-slate-500">Your reporting manager and configured CC recipients receive this report by email. They can also view it in their EVUDDY dashboard and forward it to their own manager.</p>
+              <div className="flex gap-2"><button disabled={busy} className="h-11 flex-1 rounded-xl bg-[#18B368] font-bold text-white disabled:opacity-60">{busy ? "Submitting…" : editingReportId ? "Resubmit corrected report" : "Submit report"}</button>{editingReportId ? <button type="button" onClick={() => { setEditingReportId(null); setSummary(""); setAccomplishments(""); setBlockers(""); setReportPdf(null); if (reportPdfInput.current) reportPdfInput.current.value = ""; }} className="h-11 rounded-xl border border-slate-200 px-4 font-semibold text-slate-700">Cancel</button> : null}</div>
             </form>
           </DashboardCard>
           <DashboardCard>
             <h2 className="text-lg font-bold text-[#0A1134]">Submitted reports</h2>
-              <div className="mt-3 space-y-3">{reports.map((report) => <article key={report._id} className="rounded-xl border border-slate-100 p-3"><div className="flex flex-wrap justify-between gap-2"><strong>{report.reportType} · {report.displayName || report.username}</strong><span className="rounded-full bg-slate-100 px-3 py-1 text-xs">{report.reviewStatus || "SUBMITTED"}</span></div><p className="mt-1 text-xs text-slate-500">{prettyDate(report.periodStart)} – {prettyDate(report.periodEnd)} · submitted {prettyDate(report.submittedAt)}</p>{(Number(report.gigWorkerLeadCount) > 0 || (report.username === session?.username && isSales)) ? <p className="mt-1 text-xs text-emerald-800">Gig-worker records included: {report.gigWorkerLeadCount || 0}</p> : null}<p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{report.summary}</p>{report.reviewNote ? <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><strong>Admin feedback:</strong> {report.reviewNote}</p> : null}{report.username === session?.username && report.reviewStatus === "CHANGES_REQUESTED" ? <button onClick={() => editReport(report)} className="no-print mt-3 rounded-full bg-[#0A1134] px-4 py-2 text-xs font-bold text-white">Correct and resubmit</button> : null}{report.accomplishments ? <p className="mt-2 text-sm text-slate-600"><strong>Accomplishments:</strong> {report.accomplishments}</p> : null}{report.blockers ? <p className="mt-2 text-sm text-amber-800"><strong>Blockers:</strong> {report.blockers}</p> : null}<p className="mt-2 text-xs text-slate-500">Manager email: {report.managerEmailStatus || "NOT_CONFIGURED"}</p>{report.canForward ? <button onClick={() => void forwardReport(report)} className="no-print mt-3 rounded-full bg-[#0A1134] px-4 py-2 text-xs font-bold text-white">Forward to reporting manager by email</button> : null}{canManageOps && report.username !== session?.username && report.reviewStatus === "SUBMITTED" ? <div className="no-print mt-3 flex gap-2"><button onClick={() => void reviewReport(report, "REVIEWED")} className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">Mark reviewed</button><button onClick={() => void reviewReport(report, "CHANGES_REQUESTED")} className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">Request changes</button></div> : null}</article>)}{!reports.length ? <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-500">No reports submitted yet.</p> : null}</div>
+              <div className="mt-3 space-y-3">{reports.map((report) => <article key={report._id} className="rounded-xl border border-slate-100 p-3"><div className="flex flex-wrap justify-between gap-2"><strong>{report.reportType} · {report.displayName || report.username} · {report.department || "Team"}</strong><span className="rounded-full bg-slate-100 px-3 py-1 text-xs">{report.reviewStatus || "SUBMITTED"}</span></div><p className="mt-1 text-xs text-slate-500">{prettyDate(report.periodStart)} – {prettyDate(report.periodEnd)} · submitted {prettyDate(report.submittedAt)}</p>{(Number(report.gigWorkerLeadCount) > 0 || (report.username === session?.username && isSales)) ? <p className="mt-1 text-xs text-emerald-800">Gig-worker records included: {report.gigWorkerLeadCount || 0}</p> : null}<p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{report.summary}</p>{report.hasAttachment ? <a href={`/api/staff-ops/reports/${report._id}/attachment`} className="mt-2 inline-block text-sm font-semibold text-emerald-800 underline">Download PDF · {report.attachmentFileName || "employee-report.pdf"}</a> : null}{report.reviewNote ? <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><strong>Manager feedback:</strong> {report.reviewNote}</p> : null}{report.username === session?.username && report.reviewStatus === "CHANGES_REQUESTED" ? <button onClick={() => editReport(report)} className="no-print mt-3 rounded-full bg-[#0A1134] px-4 py-2 text-xs font-bold text-white">Correct and resubmit</button> : null}{report.accomplishments ? <p className="mt-2 text-sm text-slate-600"><strong>Accomplishments:</strong> {report.accomplishments}</p> : null}{report.blockers ? <p className="mt-2 text-sm text-amber-800"><strong>Blockers:</strong> {report.blockers}</p> : null}<p className="mt-2 text-xs text-slate-500">Manager email: {report.managerEmailStatus || "NOT_CONFIGURED"}</p>{report.canForward ? <button onClick={() => void forwardReport(report)} className="no-print mt-3 rounded-full bg-[#0A1134] px-4 py-2 text-xs font-bold text-white">Forward to reporting manager by email</button> : null}{report.canReview && report.reviewStatus === "SUBMITTED" ? <div className="no-print mt-3 flex gap-2"><button onClick={() => void reviewReport(report, "REVIEWED")} className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">Mark reviewed</button><button onClick={() => void reviewReport(report, "CHANGES_REQUESTED")} className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">Request changes</button></div> : null}</article>)}{!reports.length ? <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-500">No reports submitted yet.</p> : null}</div>
             <div className="no-print mt-4 flex items-center justify-between"><button disabled={reportPage <= 1} onClick={() => setReportPage((p) => Math.max(1, p - 1))} className="rounded-full border px-4 py-2 text-sm disabled:opacity-40">Previous</button><span className="text-sm text-slate-500">Page {reportPage}</span><button disabled={!reportHasMore} onClick={() => setReportPage((p) => p + 1)} className="rounded-full border px-4 py-2 text-sm disabled:opacity-40">Next</button></div>
           </DashboardCard>
         </div>
