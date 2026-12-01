@@ -28,6 +28,8 @@ export type StaffReportEmailInput = {
   summary: string;
   accomplishments?: string;
   blockers?: string;
+  gigWorkerLeadCount?: number;
+  leadsPdf?: { filename: string; contentBase64: string };
 };
 
 export async function sendStaffReportEmail(input: StaffReportEmailInput) {
@@ -47,13 +49,15 @@ export async function sendStaffReportEmail(input: StaffReportEmailInput) {
         text: [
           `Employee: ${input.employeeName} (${input.username})`,
           `Report: ${input.reportType}`,
-          `Period: ${input.periodStart.toISOString().slice(0, 10)} to ${input.periodEnd.toISOString().slice(0, 10)}`,
+          `Period: ${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(input.periodStart)} to ${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(input.periodEnd)} (IST)`,
           `Report ID: ${input.reportId}`,
+          input.gigWorkerLeadCount == null ? "" : `Gig-worker records attached: ${input.gigWorkerLeadCount}`,
           "",
           "Summary:", input.summary,
           input.accomplishments ? `\nAccomplishments:\n${input.accomplishments}` : "",
           input.blockers ? `\nBlockers:\n${input.blockers}` : "",
         ].filter(Boolean).join("\n").slice(0, 12000),
+        ...(input.leadsPdf ? { attachments: [{ filename: input.leadsPdf.filename, content: input.leadsPdf.contentBase64, content_type: "application/pdf" }] } : {}),
       }),
     });
     if (!response.ok) {

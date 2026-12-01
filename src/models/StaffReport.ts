@@ -9,6 +9,7 @@ const StaffReportSchema = new mongoose.Schema(
     summary: { type: String, required: true, trim: true, maxlength: 5000 },
     accomplishments: { type: String, trim: true, maxlength: 3000, default: "" },
     blockers: { type: String, trim: true, maxlength: 2000, default: "" },
+    gigWorkerLeadCount: { type: Number, min: 0, default: 0 },
     reviewStatus: { type: String, enum: ["SUBMITTED", "REVIEWED", "CHANGES_REQUESTED"], default: "SUBMITTED", index: true },
     reviewedBy: { type: String, trim: true, default: "" },
     reviewedAt: { type: Date, default: null },

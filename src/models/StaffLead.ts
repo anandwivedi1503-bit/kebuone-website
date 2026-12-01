@@ -9,6 +9,7 @@ const StaffLeadSchema = new mongoose.Schema(
     vehicleType: { type: String, required: true, trim: true, maxlength: 60 },
     interested: { type: String, enum: ["Yes", "No"], required: true },
     budgetPreference: { type: String, trim: true, maxlength: 120, default: "" },
+    workerLocation: { type: String, trim: true, maxlength: 120, default: "" },
     area: { type: String, trim: true, maxlength: 120, default: "" },
     capturedForDate: { type: String, trim: true, maxlength: 10, default: "" },
     followUpAt: { type: Date, default: null, index: true },

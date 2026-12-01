@@ -3,10 +3,11 @@ import mongoose from "mongoose";
 
 import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
-import { canManageStaffOperations } from "@/lib/staffOpsAccess";
+import { canManageStaffOperations, isSalesStaff } from "@/lib/staffOpsAccess";
 import StaffReport from "@/models/StaffReport";
 import AdminStaff from "@/models/AdminStaff";
 import { sendStaffReportEmail } from "@/lib/staffReportEmail";
+import { buildStaffReportLeadsPdf } from "@/lib/staffReportLeadsPdf";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const gate = await requireAdminDashboards("staffops");
@@ -49,17 +50,23 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const employee = await AdminStaff.findOne({ username: gate.session.username }).select("displayName reportingManagerEmail reportCcEmails").lean() as {
       displayName?: string; reportingManagerEmail?: string; reportCcEmails?: string[];
     } | null;
+    const employeeName = employee?.displayName || gate.session.displayName || gate.session.username;
+    const salesLeadReport = isSalesStaff(gate.session)
+      ? await buildStaffReportLeadsPdf({ username: gate.session.username, employeeName, periodStart: report.periodStart, periodEnd: report.periodEnd })
+      : null;
+    if (salesLeadReport) await StaffReport.updateOne({ _id: report._id }, { $set: { gigWorkerLeadCount: salesLeadReport.count } });
     const emailResult = await sendStaffReportEmail({
-      reportId: String(report._id), employeeName: employee?.displayName || gate.session.displayName || gate.session.username,
+      reportId: String(report._id), employeeName,
       username: gate.session.username, managerEmail: employee?.reportingManagerEmail || "", ccEmails: employee?.reportCcEmails || [],
       reportType: report.reportType, periodStart: report.periodStart, periodEnd: report.periodEnd, summary,
       accomplishments: String(body.accomplishments || "").trim().slice(0, 3000), blockers: String(body.blockers || "").trim().slice(0, 2000),
+      ...(salesLeadReport ? { gigWorkerLeadCount: salesLeadReport.count, leadsPdf: salesLeadReport.leadsPdf } : {}),
     });
     await StaffReport.updateOne({ _id: report._id }, {
       $set: { managerEmailStatus: emailResult.status, managerEmailSentAt: emailResult.status === "SENT" ? new Date() : null, managerEmailRecipients: emailResult.recipients },
       $push: { emailHistory: { sentBy: gate.session.username, recipients: emailResult.recipients, sentAt: new Date(), status: emailResult.status, routeType: "SUBMISSION" } },
     });
-    return NextResponse.json({ success: true, data: { id: report._id, emailStatus: emailResult.status } });
+    return NextResponse.json({ success: true, data: { id: report._id, emailStatus: emailResult.status, gigWorkerLeadCount: salesLeadReport?.count ?? null } });
   }
   const reviewStatus = String(body.reviewStatus || "").toUpperCase();
   if (!["REVIEWED", "CHANGES_REQUESTED"].includes(reviewStatus)) {

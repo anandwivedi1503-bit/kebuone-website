@@ -5,6 +5,7 @@ import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
 import { canManageStaffOperations } from "@/lib/staffOpsAccess";
 import { sendStaffReportEmail } from "@/lib/staffReportEmail";
+import { buildStaffReportLeadsPdf } from "@/lib/staffReportLeadsPdf";
 import AdminStaff from "@/models/AdminStaff";
 import StaffReport from "@/models/StaffReport";
 
@@ -20,8 +21,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     summary: string; accomplishments?: string; blockers?: string;
   } | null;
   if (!report) return NextResponse.json({ success: false, message: "Report not found." }, { status: 404 });
-  const author = await AdminStaff.findOne({ username: report.username }).select("displayName reportingManagerEmail reportCcEmails").lean() as {
-    displayName?: string; reportingManagerEmail?: string; reportCcEmails?: string[];
+  const author = await AdminStaff.findOne({ username: report.username }).select("displayName department reportingManagerEmail reportCcEmails").lean() as {
+    displayName?: string; department?: string; reportingManagerEmail?: string; reportCcEmails?: string[];
   } | null;
   const ownReport = report.username === gate.session.username;
   const directManager = Boolean(gate.session.email && author?.reportingManagerEmail?.toLowerCase() === gate.session.email.toLowerCase());
@@ -38,10 +39,15 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     ccEmails = managerProfile?.reportCcEmails || [];
   }
   if (!managerEmail) return NextResponse.json({ success: false, message: "Set the employee’s reporting manager email in Team Access before forwarding." }, { status: 409 });
+  const employeeName = author?.displayName || report.username;
+  const salesLeadReport = /(^|\s)sales(\s|$)/i.test(String(author?.department || "").replace(/[^a-z0-9]+/gi, " ").trim())
+    ? await buildStaffReportLeadsPdf({ username: report.username, employeeName, periodStart: report.periodStart, periodEnd: report.periodEnd })
+    : null;
   const result = await sendStaffReportEmail({
-    reportId: String(report._id), employeeName: author?.displayName || report.username, username: report.username,
+    reportId: String(report._id), employeeName, username: report.username,
     managerEmail, ccEmails, reportType: report.reportType, periodStart: report.periodStart, periodEnd: report.periodEnd,
     summary: report.summary, accomplishments: report.accomplishments, blockers: report.blockers,
+    ...(salesLeadReport ? { gigWorkerLeadCount: salesLeadReport.count, leadsPdf: salesLeadReport.leadsPdf } : {}),
   });
   await StaffReport.updateOne({ _id: report._id }, {
     $set: { managerEmailStatus: result.status, managerEmailSentAt: result.status === "SENT" ? new Date() : null, managerEmailRecipients: result.recipients },

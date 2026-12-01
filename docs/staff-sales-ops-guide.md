@@ -21,9 +21,10 @@ This guide describes the staff portal added to the website CRM. It uses the same
 
 ### Sales employees
 
-- In **Gig-worker leads**, enter one gig worker and press **Save gig worker**. The form clears so the employee can enter the next worker.
-- Sales employees can search their own lead records, set lead status and follow-up date, call the worker, and download their accessible records as CSV.
-- Helpdesk assigns the Sales employee’s work area in **Sales team**. The gig-worker form uses this assigned area and saves the India-local submission date and salesperson automatically.
+- In **Gig-worker leads**, enter one gig worker and press **Save gig worker**. The form clears so the employee can enter the next worker. Vehicle type is set to EV Scooter automatically; platform suggestions are available but other platform names can be typed. Enter the worker’s own locality separately from the assigned sales area.
+- Sales employees can search their own lead records, set lead status and follow-up date, call the worker, and download their accessible records as PDF or Excel-compatible CSV. Saved lead cards stay compact until **View gig-worker details** is opened.
+- Helpdesk assigns the Sales employee’s work area in **Sales team**. The gig-worker form stores this assigned area separately, and saves the worker locality, India-local submission date, and salesperson automatically.
+- When a Sales employee submits a daily, weekly, or monthly report, the portal counts their gig-worker records created during that date window and attaches a PDF of those records to the configured reporting-manager email and CC recipients. They can also download that period’s PDF directly from the report form. Email delivery requires the reporting route and verified Resend configuration above; the portal shows whether email was sent, failed, or is not configured.
 - On shift start, Sales employees may separately opt in to continuous location sharing. Only opted-in Sales locations appear to the super admin or Helpdesk account. Sharing stops at **End shift**.
 - Helpdesk can call employees from their phone link or send text and recorded voice notes to their portal inbox. The message inbox requires the employee to sign into the portal; direct SMS/WhatsApp/voice-call delivery requires a separate communications-provider integration.
 
@@ -34,9 +35,10 @@ This guide describes the staff portal added to the website CRM. It uses the same
 ## Helpdesk/admin routine
 
 - Open **Staff & Sales Operations** using the Helpdesk login.
-- Review **All sales leads**, update status/follow-up, call the relevant person, print the view, or export all leads as CSV.
+- Review **All sales leads**, expand records for worker locality and other details, update status/follow-up, call the relevant person, or export all leads as PDF or Excel-compatible CSV.
 - Review the team attendance and reports. Mark a report reviewed or request changes with a note.
 - Create and disable Sales logins, set their assigned work area and report routing, and download attendance or reports as CSV. Accounts are disabled instead of deleted so historical bookings, reports, and attendance remain attributable.
+- Check the **Attendance** tab for server-recorded check-in and check-out date/time in IST, plus the location snapshot when the Sales employee shared it. There is no separate manual attendance marking step for Helpdesk.
 - Send a text or recorded voice note to an active Sales employee from **Messages**.
 - Use **Sales live map** to see the latest on-shift GPS point for each Sales employee who opted in. Check the point timestamp and stale indicator; a map marker is not proof of a live position.
 
