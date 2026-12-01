@@ -4,6 +4,7 @@ import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
 import { canManageStaffOperations, isSalesStaff } from "@/lib/staffOpsAccess";
 import AdminStaff from "@/models/AdminStaff";
+import StaffLocationSnapshot from "@/models/StaffLocationSnapshot";
 import StaffShift from "@/models/StaffShift";
 
 export const runtime = "nodejs";
@@ -19,9 +20,32 @@ function point(body: Record<string, unknown>) {
   return {
     latitude,
     longitude,
-    accuracyMeters: Number.isFinite(accuracyMeters) && accuracyMeters >= 0 ? accuracyMeters : null,
+    accuracyMeters: Number.isFinite(accuracyMeters) && accuracyMeters >= 0 && accuracyMeters <= 10000 ? accuracyMeters : null,
     capturedAt: new Date(),
   };
+}
+
+async function saveLocationSnapshot(input: {
+  username: string;
+  shiftId: unknown;
+  captureType: "CHECK_IN" | "CHECK_OUT";
+  location: ReturnType<typeof point>;
+}) {
+  if (!input.location) return false;
+  const expiresAt = new Date(input.location.capturedAt.getTime() + 30 * 24 * 60 * 60 * 1000);
+  try {
+    await StaffLocationSnapshot.create({
+      username: input.username,
+      shiftId: input.shiftId,
+      captureType: input.captureType,
+      ...input.location,
+      expiresAt,
+    });
+    return true;
+  } catch (error) {
+    console.error("STAFF ATTENDANCE LOCATION SNAPSHOT SAVE FAILED:", error);
+    return false;
+  }
 }
 
 function indiaDate(date: Date) {
@@ -46,12 +70,34 @@ export async function GET(req: Request) {
   ]);
   const hasMore = rows.length > limit;
   const shifts = hasMore ? rows.slice(0, limit) : rows;
+  const snapshots = shifts.length
+    ? await StaffLocationSnapshot.find({ shiftId: { $in: shifts.map((shift) => shift._id) } }).lean()
+    : [];
+  const snapshotByShift = new Map<string, typeof snapshots>();
+  for (const snapshot of snapshots) {
+    const shiftId = String(snapshot.shiftId);
+    const existing = snapshotByShift.get(shiftId) || [];
+    existing.push(snapshot);
+    snapshotByShift.set(shiftId, existing);
+  }
   const usernames = [...new Set(shifts.map((shift) => shift.username))];
   const staff = usernames.length
     ? await AdminStaff.find({ username: { $in: usernames } }).select("username displayName").lean()
     : [];
   const displayNameByUser = new Map(staff.map((member) => [member.username, member.displayName]));
-  const data = shifts.map((shift) => ({ ...shift, displayName: displayNameByUser.get(shift.username) || shift.username }));
+  const data = shifts.map((shift) => {
+    const shiftSnapshots = snapshotByShift.get(String(shift._id)) || [];
+    const start = shiftSnapshots.find((snapshot) => snapshot.captureType === "CHECK_IN");
+    const end = shiftSnapshots.find((snapshot) => snapshot.captureType === "CHECK_OUT");
+    return {
+      ...shift,
+      startLocation: start ? { latitude: start.latitude, longitude: start.longitude, accuracyMeters: start.accuracyMeters, capturedAt: start.capturedAt } : null,
+      endLocation: end ? { latitude: end.latitude, longitude: end.longitude, accuracyMeters: end.accuracyMeters, capturedAt: end.capturedAt } : null,
+      startLocationStatus: shift.startLocationStatus === "CAPTURED" && !start ? "EXPIRED" : shift.startLocationStatus,
+      endLocationStatus: shift.endLocationStatus === "CAPTURED" && !end ? "EXPIRED" : shift.endLocationStatus,
+      displayName: displayNameByUser.get(shift.username) || shift.username,
+    };
+  });
   return NextResponse.json({ success: true, data, activeShift: active, pagination: { page, limit, hasMore } });
 }
 
@@ -86,8 +132,7 @@ export async function POST(req: Request) {
         shiftDate: indiaDate(now),
         startedAt: now,
         active: true,
-        startLocation: startLocation || undefined,
-        startLocationStatus: isSales ? (startLocation ? "CAPTURED" : "UNAVAILABLE") : "NOT_APPLICABLE",
+        startLocationStatus: isSales ? "UNAVAILABLE" : "NOT_APPLICABLE",
         locationTrackingEnabled,
       });
     } catch (error) {
@@ -96,12 +141,15 @@ export async function POST(req: Request) {
       }
       throw error;
     }
+    if (startLocation && await saveLocationSnapshot({ username: gate.session.username, shiftId: shift._id, captureType: "CHECK_IN", location: startLocation })) {
+      await StaffShift.updateOne({ _id: shift._id }, { $set: { startLocationStatus: "CAPTURED" } });
+    }
     return NextResponse.json({ success: true, data: { id: shift._id, startedAt: shift.startedAt } }, { status: 201 });
   }
 
   const currentShift = await StaffShift.findOne({ username: gate.session.username, active: true })
-    .select("locationTrackingEnabled")
-    .lean() as { locationTrackingEnabled?: boolean } | null;
+    .select("_id locationTrackingEnabled")
+    .lean() as { _id: unknown; locationTrackingEnabled?: boolean } | null;
   if (!currentShift) return NextResponse.json({ success: false, message: "No active shift was found." }, { status: 409 });
   const isSales = isSalesStaff(gate.session);
   const endLocation = isSales ? point(body) : null;
@@ -110,11 +158,13 @@ export async function POST(req: Request) {
     { $set: {
       active: false,
       endedAt: now,
-      endLocationStatus: isSales ? (endLocation ? "CAPTURED" : "UNAVAILABLE") : "NOT_APPLICABLE",
-      ...(endLocation ? { endLocation } : {}),
+      endLocationStatus: isSales ? "UNAVAILABLE" : "NOT_APPLICABLE",
     } },
     { new: true }
   ).lean() as { endedAt?: Date | null } | null;
   if (!shift) return NextResponse.json({ success: false, message: "No active shift was found." }, { status: 409 });
+  if (endLocation && await saveLocationSnapshot({ username: gate.session.username, shiftId: currentShift._id, captureType: "CHECK_OUT", location: endLocation })) {
+    await StaffShift.updateOne({ _id: currentShift._id }, { $set: { endLocationStatus: "CAPTURED" } });
+  }
   return NextResponse.json({ success: true, data: { endedAt: shift.endedAt } });
 }

@@ -17,6 +17,7 @@ import PhoneBookingLead from "@/models/PhoneBookingLead";
 import AdminStaff from "@/models/AdminStaff";
 import StaffLead from "@/models/StaffLead";
 import StaffLocationPing from "@/models/StaffLocationPing";
+import StaffLocationSnapshot from "@/models/StaffLocationSnapshot";
 import StaffMessage from "@/models/StaffMessage";
 import StaffReport from "@/models/StaffReport";
 import StaffShift from "@/models/StaffShift";
@@ -599,6 +600,7 @@ async function createScaleIndexes() {
   await createIndexSafe(() => StaffLead.createIndexes(), "staff gig-worker leads");
   await createIndexSafe(() => StaffShift.createIndexes(), "staff attendance shifts");
   await createIndexSafe(() => StaffLocationPing.createIndexes(), "staff location retention");
+  await createIndexSafe(() => StaffLocationSnapshot.createIndexes(), "staff attendance location retention");
   await createIndexSafe(() => StaffReport.createIndexes(), "staff reports");
   await createIndexSafe(() => StaffMessage.createIndexes(), "staff messages");
 }

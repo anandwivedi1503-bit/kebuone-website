@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
 import { canManageStaffOperations } from "@/lib/staffOpsAccess";
+import StaffLocationSnapshot from "@/models/StaffLocationSnapshot";
 import StaffReport from "@/models/StaffReport";
 import StaffShift from "@/models/StaffShift";
 
@@ -38,12 +39,36 @@ export async function GET(req: Request) {
     async pull(controller) {
       try {
         if (headerPending) { headerPending = false; controller.enqueue(encoder.encode("\uFEFF" + header.map(cell).join(",") + "\r\n")); return; }
-        const row = await cursor.next() as Record<string, unknown> | null;
-        if (!row) { controller.close(); await cursor.close().catch(() => undefined); return; }
-        const values = type === "attendance"
-          ? [row.username, row.shiftDate, row.startedAt, row.endedAt, row.active, point(row.startLocation, "latitude"), point(row.startLocation, "longitude"), row.startLocationStatus, point(row.endLocation, "latitude"), point(row.endLocation, "longitude"), row.endLocationStatus, row.locationTrackingEnabled]
-          : [row.username, row.reportType, row.periodStart, row.periodEnd, row.submittedAt, row.reviewStatus, row.managerEmailStatus, row.summary, row.accomplishments, row.blockers];
-        controller.enqueue(encoder.encode(values.map(cell).join(",") + "\r\n"));
+        const batch: Record<string, unknown>[] = [];
+        const batchSize = type === "attendance" ? 100 : 250;
+        for (let index = 0; index < batchSize; index += 1) {
+          const row = await cursor.next() as Record<string, unknown> | null;
+          if (!row) break;
+          batch.push(row);
+        }
+        if (!batch.length) { controller.close(); await cursor.close().catch(() => undefined); return; }
+        const snapshots = type === "attendance"
+          ? await StaffLocationSnapshot.find({ shiftId: { $in: batch.map((row) => row._id) } }).lean()
+          : [];
+        const snapshotByShift = new Map<string, typeof snapshots>();
+        for (const snapshot of snapshots) {
+          const shiftId = String(snapshot.shiftId);
+          const existing = snapshotByShift.get(shiftId) || [];
+          existing.push(snapshot);
+          snapshotByShift.set(shiftId, existing);
+        }
+        const lines = batch.map((row) => {
+          if (type !== "attendance") {
+            return [row.username, row.reportType, row.periodStart, row.periodEnd, row.submittedAt, row.reviewStatus, row.managerEmailStatus, row.summary, row.accomplishments, row.blockers].map(cell).join(",") + "\r\n";
+          }
+          const locations = snapshotByShift.get(String(row._id)) || [];
+          const start = locations.find((location) => location.captureType === "CHECK_IN");
+          const end = locations.find((location) => location.captureType === "CHECK_OUT");
+          const startStatus = row.startLocationStatus === "CAPTURED" && !start ? "EXPIRED" : row.startLocationStatus;
+          const endStatus = row.endLocationStatus === "CAPTURED" && !end ? "EXPIRED" : row.endLocationStatus;
+          return [row.username, row.shiftDate, row.startedAt, row.endedAt, row.active, start?.latitude ?? "", start?.longitude ?? "", startStatus, end?.latitude ?? "", end?.longitude ?? "", endStatus, row.locationTrackingEnabled].map(cell).join(",") + "\r\n";
+        }).join("");
+        controller.enqueue(encoder.encode(lines));
       } catch (error) {
         console.error("STAFF OPS EXPORT ERROR:", error);
         controller.error(error);
