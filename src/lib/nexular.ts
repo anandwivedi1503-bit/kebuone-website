@@ -138,11 +138,30 @@ async function postNexularGraphql<T>(query: string, variables?: Record<string, u
   };
 
   if (payload.errors?.length) {
-    throw new NexularRequestError("Nexular GraphQL query failed.", 502);
+    const details = payload.errors
+      .map((error) => safeNexularErrorMessage(error.message))
+      .filter(Boolean)
+      .slice(0, 3)
+      .join("; ")
+      .slice(0, 400);
+    throw new NexularRequestError(
+      details ? `Nexular GraphQL query failed: ${details}` : "Nexular GraphQL query failed.",
+      502
+    );
   }
 
   if (!payload.data) throw new NexularRequestError("Nexular response did not include data.", 502);
   return payload.data;
+}
+
+function safeNexularErrorMessage(value: unknown): string {
+  let message = String(value || "").replace(/\s+/g, " ").trim();
+  const apiKey = process.env.NEXULAR_API_KEY;
+  if (apiKey) message = message.split(apiKey).join("[redacted]");
+  return message
+    .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/\bs:[a-z\d._~+/-]+(?::[a-z\d._~+/-]+)*/gi, "[redacted]")
+    .slice(0, 180);
 }
 
 export async function requestNexularLock(deviceId: string, locked: boolean): Promise<string> {
