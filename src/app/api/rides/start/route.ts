@@ -255,18 +255,20 @@ export async function POST(req: Request) {
     booking.pickupOTPExpiry = null;
     booking.rideStatus = "Ready For Pickup";
 
+    const vehicleHandoverUpdate: Record<string, unknown> = {
+      vehicleStatus: "Ready For Pickup",
+      assignedRider: riderId,
+      currentBookingId: booking.bookingId,
+      currentRiderId: riderId,
+    };
+    // Do not mark a Nexular-controlled scooter unlocked until the device confirms it.
+    if (!vehicle.nexularDeviceId) vehicleHandoverUpdate.lockStatus = "Unlocked";
     await Vehicle.updateOne(
       {
         vehicleId: booking.vehicleId,
       },
       {
-        $set: {
-          vehicleStatus: "Ready For Pickup",
-          lockStatus: "Unlocked",
-          assignedRider: riderId,
-          currentBookingId: booking.bookingId,
-          currentRiderId: riderId,
-        },
+        $set: vehicleHandoverUpdate,
       },
       {
         session,
@@ -300,8 +302,11 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       message:
-        "Pickup OTP confirmed. Booking is marked ready for handover. Confirm the physical scooter unlock at the yard; remote IoT unlock is not connected yet. The rider can then swipe Ride started on Book EV.",
+        vehicle.nexularDeviceId
+          ? "Pickup OTP confirmed. Remotely unlock the Nexular scooter and wait for a live UNLOCKED confirmation before the rider starts the ride."
+          : "Pickup OTP confirmed. Handover marked ready. The yard must physically unlock the scooter before the rider starts the ride.",
       pendingAmount: pending,
+      nexularDeviceLinked: Boolean(vehicle.nexularDeviceId),
       data: booking,
     });
   } catch (error) {

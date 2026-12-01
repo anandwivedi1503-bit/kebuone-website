@@ -35,6 +35,13 @@ function numberInRange(value: unknown, min: number, max: number) {
   return Number.isFinite(numberValue) && numberValue >= min && numberValue <= max;
 }
 
+function isFreshReading(value: Date | string | null | undefined, maxAgeMs: number) {
+  if (!value) return false;
+  const timestamp = value instanceof Date ? value.getTime() : new Date(value).getTime();
+  const ageMs = Date.now() - timestamp;
+  return Number.isFinite(timestamp) && ageMs >= -60_000 && ageMs <= maxAgeMs;
+}
+
 function isDeviceAuthenticated(req: Request) {
   return providedSecretMatches(
     process.env.IOT_DEVICE_SECRET || "",
@@ -63,7 +70,7 @@ export async function GET(req: Request) {
     const [vehicles, summaryRows] = await Promise.all([
       Vehicle.find(vehicleFilter)
         .select(
-          "vehicleId batteryPercentage currentLatitude currentLongitude lockStatus gpsStatus vehicleStatus lastPingTime createdAt currentHub currentBatteryId currentBookingId"
+          "vehicleId batteryPercentage currentLatitude currentLongitude lockStatus gpsStatus vehicleStatus lastPingTime createdAt currentHub currentBatteryId currentBookingId nexularDeviceId nexularDeviceStatus nexularDeviceStatusAt nexularVehicleStatus nexularVehicleStatusAt nexularInternalBatteryVoltage nexularExternalBatteryVoltage nexularSpeedKmh nexularDirectionDegrees nexularAltitudeMeters nexularHdop nexularSatellitesUsed nexularPositionHeld nexularFixAgeSeconds nexularGeolocationAt nexularPowerUpdatedAt nexularLockUpdatedAt nexularLockCommandRequestId nexularLockCommandDesired nexularLockCommandStatus nexularLockCommandUpdatedAt nexularLockCommandStartedAt nexularLastSyncAt"
         )
         .sort({ createdAt: -1, _id: -1 })
         .skip(cursor ? 0 : skip)
@@ -79,9 +86,21 @@ export async function GET(req: Request) {
               $sum: {
                 $cond: [
                   {
-                    $and: [
-                      { $gte: ["$lastPingTime", freshSince] },
-                      { $eq: [{ $toUpper: { $ifNull: ["$gpsStatus", ""] } }, "ONLINE"] },
+                    $or: [
+                      {
+                        $and: [
+                          { $ne: [{ $ifNull: ["$nexularDeviceId", ""] }, ""] },
+                          { $gte: ["$nexularDeviceStatusAt", freshSince] },
+                          { $eq: [{ $toUpper: { $ifNull: ["$nexularDeviceStatus", ""] } }, "ONLINE"] },
+                        ],
+                      },
+                      {
+                        $and: [
+                          { $eq: [{ $ifNull: ["$nexularDeviceId", ""] }, ""] },
+                          { $gte: ["$lastPingTime", freshSince] },
+                          { $eq: [{ $toUpper: { $ifNull: ["$gpsStatus", ""] } }, "ONLINE"] },
+                        ],
+                      },
                     ],
                   },
                   1,
@@ -93,9 +112,21 @@ export async function GET(req: Request) {
               $sum: {
                 $cond: [
                   {
-                    $and: [
-                      { $gte: ["$lastPingTime", freshSince] },
-                      { $eq: [{ $toUpper: { $ifNull: ["$lockStatus", ""] } }, "LOCKED"] },
+                    $or: [
+                      {
+                        $and: [
+                          { $ne: [{ $ifNull: ["$nexularDeviceId", ""] }, ""] },
+                          { $gte: ["$nexularLockUpdatedAt", freshSince] },
+                          { $eq: [{ $toUpper: { $ifNull: ["$lockStatus", ""] } }, "LOCKED"] },
+                        ],
+                      },
+                      {
+                        $and: [
+                          { $eq: [{ $ifNull: ["$nexularDeviceId", ""] }, ""] },
+                          { $gte: ["$lastPingTime", freshSince] },
+                          { $eq: [{ $toUpper: { $ifNull: ["$lockStatus", ""] } }, "LOCKED"] },
+                        ],
+                      },
                     ],
                   },
                   1,
@@ -107,9 +138,21 @@ export async function GET(req: Request) {
               $sum: {
                 $cond: [
                   {
-                    $and: [
-                      { $gte: ["$lastPingTime", freshSince] },
-                      { $eq: [{ $toUpper: { $ifNull: ["$lockStatus", ""] } }, "UNLOCKED"] },
+                    $or: [
+                      {
+                        $and: [
+                          { $ne: [{ $ifNull: ["$nexularDeviceId", ""] }, ""] },
+                          { $gte: ["$nexularLockUpdatedAt", freshSince] },
+                          { $eq: [{ $toUpper: { $ifNull: ["$lockStatus", ""] } }, "UNLOCKED"] },
+                        ],
+                      },
+                      {
+                        $and: [
+                          { $eq: [{ $ifNull: ["$nexularDeviceId", ""] }, ""] },
+                          { $gte: ["$lastPingTime", freshSince] },
+                          { $eq: [{ $toUpper: { $ifNull: ["$lockStatus", ""] } }, "UNLOCKED"] },
+                        ],
+                      },
                     ],
                   },
                   1,
@@ -142,23 +185,70 @@ export async function GET(req: Request) {
     }
 
     const iotData = vehicles.map((vehicle) => {
-      const telemetryFresh = hasRecentVehiclePing(vehicle.lastPingTime);
+      const nexularDeviceLinked = Boolean(vehicle.nexularDeviceId);
+      const telemetryFresh = hasRecentVehiclePing(
+        nexularDeviceLinked ? vehicle.nexularDeviceStatusAt : vehicle.lastPingTime
+      );
+      const locationFresh = nexularDeviceLinked
+        ? Boolean(
+            isFreshReading(vehicle.nexularGeolocationAt, 15 * 60 * 1000) &&
+            vehicle.nexularPositionHeld !== true &&
+            Number(vehicle.nexularFixAgeSeconds ?? 0) <= 0
+          )
+        : telemetryFresh;
+      const powerFresh = isFreshReading(vehicle.nexularPowerUpdatedAt, 3 * 60 * 60 * 1000);
+      const lockFresh = nexularDeviceLinked
+        ? hasRecentVehiclePing(vehicle.nexularLockUpdatedAt)
+        : telemetryFresh;
       return {
         _id: vehicle._id,
         vehicleId: vehicle.vehicleId,
-        batteryPercentage: telemetryFresh ? vehicle.batteryPercentage : null,
-        currentLat: telemetryFresh ? vehicle.currentLatitude : null,
-        currentLng: telemetryFresh ? vehicle.currentLongitude : null,
-        lockStatus: telemetryFresh ? vehicle.lockStatus : null,
-        gpsStatus: effectiveGpsStatus(vehicle.gpsStatus, vehicle.lastPingTime),
+        batteryPercentage: !nexularDeviceLinked && telemetryFresh ? vehicle.batteryPercentage : null,
+        currentLat: locationFresh ? vehicle.currentLatitude : null,
+        currentLng: locationFresh ? vehicle.currentLongitude : null,
+        lockStatus: lockFresh ? vehicle.lockStatus : null,
+        gpsStatus: nexularDeviceLinked
+          ? effectiveGpsStatus(
+              vehicle.nexularDeviceStatus === "ONLINE" ? "ONLINE" : "OFFLINE",
+              vehicle.nexularDeviceStatusAt
+            )
+          : effectiveGpsStatus(vehicle.gpsStatus, vehicle.lastPingTime),
         telemetryFresh,
+        nexularDeviceLinked,
+        nexularDeviceId: vehicle.nexularDeviceId || null,
+        nexularDeviceStatus: vehicle.nexularDeviceStatus || null,
+        nexularDeviceStatusAt: vehicle.nexularDeviceStatusAt || null,
+        nexularVehicleStatus: vehicle.nexularVehicleStatus || null,
+        nexularVehicleStatusAt: vehicle.nexularVehicleStatusAt || null,
+        nexularGeolocationAt: vehicle.nexularGeolocationAt || null,
+        nexularPowerUpdatedAt: vehicle.nexularPowerUpdatedAt || null,
+        nexularLockUpdatedAt: vehicle.nexularLockUpdatedAt || null,
+        nexularInternalBatteryVoltage: nexularDeviceLinked && powerFresh ? vehicle.nexularInternalBatteryVoltage : null,
+        nexularExternalBatteryVoltage: nexularDeviceLinked && powerFresh ? vehicle.nexularExternalBatteryVoltage : null,
+        nexularSpeedKmh: locationFresh ? vehicle.nexularSpeedKmh : null,
+        nexularDirectionDegrees: locationFresh ? vehicle.nexularDirectionDegrees : null,
+        nexularAltitudeMeters: locationFresh ? vehicle.nexularAltitudeMeters : null,
+        nexularHdop: locationFresh ? vehicle.nexularHdop : null,
+        nexularSatellitesUsed: locationFresh ? vehicle.nexularSatellitesUsed : null,
+        nexularPositionHeld: vehicle.nexularPositionHeld ?? null,
+        nexularFixAgeSeconds: vehicle.nexularFixAgeSeconds ?? null,
+        locationFresh,
+        nexularLastSyncAt: vehicle.nexularLastSyncAt || null,
+        nexularLockCommandRequestId: vehicle.nexularLockCommandRequestId || "",
+        nexularLockCommandDesired: vehicle.nexularLockCommandDesired || null,
+        nexularLockCommandStatus: vehicle.nexularLockCommandStatus || "",
+        nexularLockCommandUpdatedAt: vehicle.nexularLockCommandUpdatedAt || null,
         vehicleStatus: vehicle.vehicleStatus,
         currentHub: vehicle.currentHub || "",
         currentBatteryId: vehicle.currentBatteryId || "",
         currentBookingId: vehicle.currentBookingId || "",
         createdAt: vehicle.createdAt,
-        updatedAt: vehicle.lastPingTime || null,
-        alertType: telemetryFresh ? alertByVehicle.get(vehicle.vehicleId) || "" : "",
+        updatedAt: nexularDeviceLinked
+          ? vehicle.nexularDeviceStatusAt || null
+          : vehicle.lastPingTime || null,
+        alertType: !nexularDeviceLinked && telemetryFresh
+          ? alertByVehicle.get(vehicle.vehicleId) || ""
+          : "",
       };
     });
 
@@ -171,6 +261,7 @@ export async function GET(req: Request) {
           | undefined
       ),
       ...(cursor ? {} : { summary: summaryRows[0] || { total: 0, online: 0, locked: 0, unlocked: 0 } }),
+      integrations: { nexular: { configured: Boolean(process.env.NEXULAR_API_KEY) } },
     });
   } catch {
     return NextResponse.json(

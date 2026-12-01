@@ -84,6 +84,43 @@ async function createScaleIndexes() {
 
   await createIndexSafe(async () => {
     try {
+      await Vehicle.collection.createIndex(
+        { nexularDeviceId: 1 },
+        {
+          unique: true,
+          name: "unique_nexular_device",
+          partialFilterExpression: {
+            nexularDeviceId: { $type: "string", $gt: "" },
+          },
+          background: true,
+        }
+      );
+    } catch (error) {
+      await Vehicle.collection.createIndex(
+        { nexularDeviceId: 1 },
+        { background: true, name: "nexular_device_lookup" }
+      );
+      throw error;
+    }
+  }, "vehicle Nexular device mapping");
+
+  await createIndexSafe(
+    () =>
+      Vehicle.collection.createIndex(
+        { nexularLastAttemptAt: 1, _id: 1 },
+        {
+          background: true,
+          name: "nexular_sync_oldest_attempt",
+          partialFilterExpression: {
+            nexularDeviceId: { $type: "string", $gt: "" },
+          },
+        }
+      ),
+    "vehicle Nexular sync queue"
+  );
+
+  await createIndexSafe(async () => {
+    try {
       await Rider.collection.createIndex(
         { currentBookingId: 1 },
         {

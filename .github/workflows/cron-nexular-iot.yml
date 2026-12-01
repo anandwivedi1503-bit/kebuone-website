@@ -1,0 +1,31 @@
+name: Sync Nexular IoT telemetry
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nexular-iot-telemetry-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.event_name == 'workflow_dispatch' || vars.NEXULAR_IOT_SYNC_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Sync linked Nexular devices from EVUDDY server
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET is not configured; skipping telemetry sync."
+            exit 0
+          fi
+          BASE="${SITE_URL:-https://www.evuddy.com}"
+          curl --fail-with-body --silent --show-error --max-time 420 \
+            -X POST "$BASE/api/jobs/sync-nexular-iot" \
+            -H "x-cron-secret: $CRON_SECRET" \
+            -H "Content-Type: application/json"

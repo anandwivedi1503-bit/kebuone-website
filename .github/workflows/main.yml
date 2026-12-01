@@ -30,11 +30,13 @@ jobs:
         env:
           MAPS_KEY: ${{ secrets.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY }}
           PICKUP_OTP_TEST_PHONE: ${{ secrets.EVUDDY_PICKUP_OTP_TEST_PHONE }}
+          NEXULAR_API_KEY: ${{ secrets.NEXULAR_API_KEY }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         with:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
           key: ${{ secrets.SSH_KEY }}
-          envs: MAPS_KEY,PICKUP_OTP_TEST_PHONE
+          envs: MAPS_KEY,PICKUP_OTP_TEST_PHONE,NEXULAR_API_KEY,CRON_SECRET
           command_timeout: 20m
           script: |
             cd ~/kebuone-website
@@ -49,5 +51,16 @@ jobs:
             if [ -n "$PICKUP_OTP_TEST_PHONE" ]; then
               printf 'EVUDDY_PICKUP_OTP_TEST_PHONE=%s\n' "$PICKUP_OTP_TEST_PHONE" >> .env.local
             fi
+            if [ -n "$NEXULAR_API_KEY" ]; then
+              grep -v '^NEXULAR_API_KEY=' .env.local > .env.local.new || true
+              mv .env.local.new .env.local 2>/dev/null || true
+              printf 'NEXULAR_API_KEY=%s\n' "$NEXULAR_API_KEY" >> .env.local
+            fi
+            if [ -n "$CRON_SECRET" ]; then
+              grep -v '^CRON_SECRET=' .env.local > .env.local.new || true
+              mv .env.local.new .env.local 2>/dev/null || true
+              printf 'CRON_SECRET=%s\n' "$CRON_SECRET" >> .env.local
+            fi
+            chmod 600 .env.local
             chmod +x deploy.sh
             ./deploy.sh

@@ -164,6 +164,41 @@ const VehicleSchema = new mongoose.Schema(
       max: 100,
     },
 
+    // Nexular tracker association and latest provider telemetry.
+    // Nexular currently exposes voltage, not traction-battery state of charge.
+    nexularDeviceId: { type: String, trim: true, maxlength: 160, default: undefined },
+    nexularDeviceStatus: {
+      type: String,
+      enum: ["ONLINE", "OFFLINE", "SLEEPING"],
+      default: undefined,
+    },
+    nexularVehicleStatus: {
+      type: String,
+      enum: ["ACTIVE", "SLEEPING", "NO_CONNECTION", "NO_DEVICE_ASSIGNED"],
+      default: undefined,
+    },
+    nexularVehicleStatusAt: Date,
+    nexularInternalBatteryVoltage: { type: Number, min: 0, default: null },
+    nexularExternalBatteryVoltage: { type: Number, min: 0, default: null },
+    nexularSpeedKmh: { type: Number, min: 0, default: null },
+    nexularDirectionDegrees: { type: Number, min: 0, max: 360, default: null },
+    nexularAltitudeMeters: { type: Number, default: null },
+    nexularHdop: { type: Number, min: 0, default: null },
+    nexularSatellitesUsed: { type: Number, min: 0, default: null },
+    nexularPositionHeld: { type: Boolean, default: null },
+    nexularFixAgeSeconds: { type: Number, min: 0, default: null },
+    nexularDeviceStatusAt: Date,
+    nexularGeolocationAt: Date,
+    nexularPowerUpdatedAt: Date,
+    nexularLockUpdatedAt: Date,
+    nexularLastAttemptAt: Date,
+    nexularLastSyncAt: Date,
+    nexularLockCommandRequestId: { type: String, trim: true, maxlength: 160, default: "" },
+    nexularLockCommandDesired: { type: String, enum: ["LOCKED", "UNLOCKED"], default: undefined },
+    nexularLockCommandStatus: { type: String, trim: true, maxlength: 40, default: "" },
+    nexularLockCommandStartedAt: Date,
+    nexularLockCommandUpdatedAt: Date,
+
     lastBatterySwapAt: {
       type: Date,
     },
@@ -300,6 +335,14 @@ VehicleSchema.index({ currentHub: 1 });
 VehicleSchema.index({ batteryPercentage: 1 });
 VehicleSchema.index({ currentBookingId: 1 });
 VehicleSchema.index({ currentRiderId: 1 });
+VehicleSchema.index(
+  { nexularDeviceId: 1 },
+  {
+    unique: true,
+    name: "unique_nexular_device",
+    partialFilterExpression: { nexularDeviceId: { $type: "string", $gt: "" } },
+  }
+);
 
 VehicleSchema.index({
   currentHub: 1,

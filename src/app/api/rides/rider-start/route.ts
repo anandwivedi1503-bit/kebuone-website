@@ -66,6 +66,42 @@ export async function POST(req: Request) {
       );
     }
 
+    const assignedVehicle = (await Vehicle.findOne({ vehicleId: booking.vehicleId })
+      .select("vehicleId currentBookingId nexularDeviceId lockStatus nexularLockUpdatedAt")
+      .lean()) as {
+        currentBookingId?: string;
+        nexularDeviceId?: string;
+        lockStatus?: string;
+        nexularLockUpdatedAt?: Date | string;
+      } | null;
+    if (assignedVehicle?.nexularDeviceId) {
+      if (String(assignedVehicle.currentBookingId || "") !== String(booking.bookingId || "")) {
+        return NextResponse.json(
+          { success: false, message: "The Nexular scooter is not assigned to this booking." },
+          { status: 409 }
+        );
+      }
+      const lockConfirmedAt = assignedVehicle.nexularLockUpdatedAt
+        ? new Date(assignedVehicle.nexularLockUpdatedAt).getTime()
+        : 0;
+      const pickupVerifiedAt = booking.pickupOTPVerifiedAt
+        ? new Date(booking.pickupOTPVerifiedAt).getTime()
+        : Number.POSITIVE_INFINITY;
+      if (
+        String(assignedVehicle.lockStatus || "") !== "Unlocked" ||
+        !Number.isFinite(lockConfirmedAt) ||
+        lockConfirmedAt < pickupVerifiedAt
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "The yard must remotely unlock the Nexular scooter and wait for a live UNLOCKED confirmation before the ride starts.",
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     if (booking.rideStatus !== "Ready For Pickup") {
       return NextResponse.json(
         {
@@ -97,17 +133,18 @@ export async function POST(req: Request) {
     booking.expectedReturnDate = rentalEndDate;
     await booking.save();
 
+    const vehicleStartUpdate: Record<string, unknown> = {
+      vehicleStatus: "In Ride",
+      assignedRider: booking.riderId,
+      currentBookingId: booking.bookingId,
+      currentRiderId: booking.riderId,
+      rideStartedAt: actualRideStart,
+    };
+    if (!assignedVehicle?.nexularDeviceId) vehicleStartUpdate.lockStatus = "Unlocked";
     await Vehicle.updateOne(
       { vehicleId: booking.vehicleId },
       {
-        $set: {
-          vehicleStatus: "In Ride",
-          lockStatus: "Unlocked",
-          assignedRider: booking.riderId,
-          currentBookingId: booking.bookingId,
-          currentRiderId: booking.riderId,
-          rideStartedAt: actualRideStart,
-        },
+        $set: vehicleStartUpdate,
       }
     );
 

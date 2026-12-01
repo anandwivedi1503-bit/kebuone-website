@@ -195,6 +195,30 @@ export async function POST(req: Request) {
       );
     }
 
+    if (vehicle.nexularDeviceId) {
+      const lockConfirmedAt = vehicle.nexularLockUpdatedAt
+        ? new Date(vehicle.nexularLockUpdatedAt).getTime()
+        : 0;
+      const returnDeclaredAt = booking.riderReturnedAt
+        ? new Date(booking.riderReturnedAt).getTime()
+        : Number.POSITIVE_INFINITY;
+      if (
+        String(vehicle.lockStatus || "") !== "Locked" ||
+        !Number.isFinite(lockConfirmedAt) ||
+        lockConfirmedAt < returnDeclaredAt
+      ) {
+        await rollback(session);
+        session = null;
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Remote-lock the Nexular scooter and wait for a live LOCKED confirmation before completing its return.",
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     const rider = await findBookingRider(booking, session);
 
     if (rider) {
