@@ -133,9 +133,12 @@ export async function POST(req: Request) {
     if (attendanceType === "SHORT_LEAVE" && !attendanceNote) {
       return NextResponse.json({ success: false, message: "Add a short note for a short-leave attendance entry." }, { status: 400 });
     }
-    const locationTrackingEnabled = body.locationTrackingEnabled === true && isSales;
+    const locationTrackingEnabled = isSales;
     const captureLocation = isSales || attendanceLocationSharingEnabled;
     const startLocation = captureLocation ? point(body) : null;
+    if (isSales && !startLocation) {
+      return NextResponse.json({ success: false, message: "A current GPS location is required to start a Sales shift. Enable phone Location and allow this website to access it." }, { status: 400 });
+    }
     let shift;
     try {
       shift = await StaffShift.create({

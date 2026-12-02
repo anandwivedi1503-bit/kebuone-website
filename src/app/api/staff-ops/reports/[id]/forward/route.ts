@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 
 import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
-import { canManageStaffOperations, isStaffReportRecipient } from "@/lib/staffOpsAccess";
+import { canManageStaffOperations, isSalesStaff, isStaffReportRecipient } from "@/lib/staffOpsAccess";
 import { sendStaffReportEmail } from "@/lib/staffReportEmail";
 import { buildStaffReportLeadsPdf } from "@/lib/staffReportLeadsPdf";
 import { readStaffReportPdf } from "@/lib/staffReportAttachment";
@@ -20,11 +20,11 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   const report = await StaffReport.findById(id).lean() as {
     _id: mongoose.Types.ObjectId; username: string; reportType: string; periodStart: Date; periodEnd: Date;
     summary: string; department?: string; accomplishments?: string; blockers?: string;
-    attachmentPublicId?: string; attachmentFileName?: string;
+    attachmentPublicId?: string; attachmentFileName?: string; leadsPdfPublicId?: string; leadsPdfFileName?: string; gigWorkerLeadCount?: number;
   } | null;
   if (!report) return NextResponse.json({ success: false, message: "Report not found." }, { status: 404 });
-  const author = await AdminStaff.findOne({ username: report.username }).select("displayName department reportingManagerEmail reportCcEmails").lean() as {
-    displayName?: string; department?: string; reportingManagerEmail?: string; reportCcEmails?: string[];
+  const author = await AdminStaff.findOne({ username: report.username }).select("displayName department jobTitle reportingManagerEmail reportCcEmails").lean() as {
+    displayName?: string; department?: string; jobTitle?: string; reportingManagerEmail?: string; reportCcEmails?: string[];
   } | null;
   const ownReport = report.username === gate.session.username;
   const reportRecipient = isStaffReportRecipient(gate.session, author);
@@ -42,9 +42,11 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   }
   if (!managerEmail) return NextResponse.json({ success: false, message: "Set the employee’s reporting manager email in Team Access before forwarding." }, { status: 409 });
   const employeeName = author?.displayName || report.username;
-  const salesLeadReport = /(^|\s)sales(\s|$)/i.test(String(author?.department || "").replace(/[^a-z0-9]+/gi, " ").trim())
+  const isSalesReport = isSalesStaff({ role: "staff", department: report.department || author?.department, jobTitle: author?.jobTitle });
+  const salesLeadReport = isSalesReport && !report.leadsPdfPublicId
     ? await buildStaffReportLeadsPdf({ username: report.username, employeeName, periodStart: report.periodStart, periodEnd: report.periodEnd })
     : null;
+  let leadsPdf = salesLeadReport?.leadsPdf;
   let reportPdf: { filename: string; contentBase64: string } | undefined;
   if (report.attachmentPublicId) {
     try {
@@ -57,13 +59,22 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       return NextResponse.json({ success: false, message: "The report PDF could not be loaded, so it was not forwarded." }, { status: 502 });
     }
   }
+  if (isSalesReport && report.leadsPdfPublicId) {
+    try {
+      const buffer = await readStaffReportPdf(report.leadsPdfPublicId);
+      leadsPdf = { filename: report.leadsPdfFileName || "evuddy-gig-worker-leads.pdf", contentBase64: buffer.toString("base64") };
+    } catch (error) {
+      console.error("STAFF SALES LEADS PDF READ FAILED:", error);
+      return NextResponse.json({ success: false, message: "The saved leads PDF could not be loaded, so the report was not forwarded." }, { status: 502 });
+    }
+  }
   const result = await sendStaffReportEmail({
     reportId: String(report._id), employeeName, username: report.username,
     managerEmail, ccEmails, reportType: report.reportType, periodStart: report.periodStart, periodEnd: report.periodEnd,
     department: report.department || author?.department || "", forwardedBy: ownReport ? undefined : (gate.session.displayName || gate.session.username),
     summary: report.summary, accomplishments: report.accomplishments, blockers: report.blockers,
     ...(reportPdf ? { reportPdf } : {}),
-    ...(salesLeadReport ? { gigWorkerLeadCount: salesLeadReport.count, leadsPdf: salesLeadReport.leadsPdf } : {}),
+    ...(isSalesReport ? { gigWorkerLeadCount: report.gigWorkerLeadCount || 0, ...(leadsPdf ? { leadsPdf } : {}) } : {}),
   });
   await StaffReport.updateOne({ _id: report._id }, {
     $set: { managerEmailStatus: result.status, managerEmailIssue: result.issue || "", managerEmailSentAt: result.status === "SENT" ? new Date() : null, managerEmailRecipients: result.recipients },

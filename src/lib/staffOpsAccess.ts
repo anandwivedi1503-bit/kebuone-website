@@ -3,7 +3,7 @@ import type { AdminSessionInfo } from "@/lib/adminAuth";
 type StaffOpsIdentity = Pick<AdminSessionInfo, "role" | "department" | "jobTitle" | "email" | "reportingManagerEmail"> | null | undefined;
 
 function normalizedStaffLabels(session: StaffOpsIdentity) {
-  return `${session?.department || ""}`.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return `${session?.department || ""} ${session?.jobTitle || ""}`.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
 function hasLabel(labels: string, expression: RegExp) {
