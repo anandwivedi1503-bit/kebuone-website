@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
-import { canManageStaffAttendance, canManageStaffOperations } from "@/lib/staffOpsAccess";
+import { canManageStaffAttendance, canManageStaffOperations, canViewAllStaffAttendance, canViewAllStaffReports, isHelpdeskStaff } from "@/lib/staffOpsAccess";
 import AdminStaff from "@/models/AdminStaff";
 import StaffLocationSnapshot from "@/models/StaffLocationSnapshot";
 import StaffReport from "@/models/StaffReport";
@@ -15,11 +15,6 @@ function cell(value: unknown) {
   if (/^[\s]*[=+@-]/.test(text)) text = `'${text}`;
   return `"${text.replace(/"/g, '""')}"`;
 }
-function point(location: unknown, coordinate: "latitude" | "longitude") {
-  if (!location || typeof location !== "object") return "";
-  return (location as Record<string, unknown>)[coordinate] ?? "";
-}
-
 export async function GET(req: Request) {
   const gate = await requireAdminDashboards("staffops");
   if (gate.error) return gate.error;
@@ -27,11 +22,25 @@ export async function GET(req: Request) {
   const type = new URL(req.url).searchParams.get("type");
   if (type !== "attendance" && type !== "reports") return NextResponse.json({ success: false, message: "Choose attendance or reports." }, { status: 400 });
   if (type === "attendance" && !canManageStaffAttendance(gate.session)) return NextResponse.json({ success: false, message: "Only HR, Helpdesk, or super admin can export team attendance." }, { status: 403 });
-  if (type === "reports" && !canManageStaffOperations(gate.session)) return NextResponse.json({ success: false, message: "Only Helpdesk or super admin can export all reports." }, { status: 403 });
+  if (type === "reports" && !canManageStaffOperations(gate.session) && !canViewAllStaffReports(gate.session)) return NextResponse.json({ success: false, message: "Only HR, Helpdesk, or super admin can export staff reports." }, { status: 403 });
   await connectDB();
+  let staffScope: string[] | null = null;
+  if ((type === "attendance" && !canViewAllStaffAttendance(gate.session)) || (type === "reports" && !canViewAllStaffReports(gate.session))) {
+    if (isHelpdeskStaff(gate.session)) {
+      const salesStaff = await AdminStaff.find({
+        $or: [
+          { department: { $regex: "(^|\\s)sales(\\s|$)", $options: "i" } },
+          { jobTitle: { $regex: "(^|\\s)sales(\\s|$)", $options: "i" } },
+        ],
+      }).select("username").lean();
+      staffScope = [...new Set([gate.session.username, ...salesStaff.map((member) => String(member.username))])];
+    } else {
+      staffScope = [gate.session.username];
+    }
+  }
   const cursor = type === "attendance"
-    ? StaffShift.find().sort({ startedAt: 1, _id: 1 }).lean().cursor({ batchSize: 500 })
-    : StaffReport.find().sort({ submittedAt: 1, _id: 1 }).lean().cursor({ batchSize: 500 });
+    ? StaffShift.find(staffScope ? { username: { $in: staffScope } } : {}).sort({ startedAt: 1, _id: 1 }).lean().cursor({ batchSize: 500 })
+    : StaffReport.find(staffScope ? { username: { $in: staffScope } } : {}).sort({ submittedAt: 1, _id: 1 }).lean().cursor({ batchSize: 500 });
   const encoder = new TextEncoder();
   const header = type === "attendance"
     ? ["Employee", "Login", "Department", "Shift date (IST)", "Work mode", "Attendance type", "Attendance note", "Share attendance location", "Start time", "End time", "Active", "Start latitude", "Start longitude", "Start location status", "End latitude", "End longitude", "End location status", "Continuous Sales GPS"]

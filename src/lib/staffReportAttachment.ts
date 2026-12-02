@@ -72,19 +72,48 @@ export async function readStaffReportPdf(publicId: string) {
   if (!/^staff-reports\/[a-z0-9_-]{1,40}\/[a-f0-9-]{36}\.pdf$/i.test(publicId)) {
     throw new Error("Report attachment not found.");
   }
-  const signedUrl = cloudinary.url(publicId, {
-    resource_type: "raw",
-    type: "authenticated",
-    secure: true,
-    sign_url: true,
-  });
-  const response = await fetch(signedUrl, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
-  if (!response.ok) throw new Error("Report attachment could not be loaded.");
-  const buffer = Buffer.from(await response.arrayBuffer());
-  if (buffer.length < 1 || buffer.length > MAX_REPORT_PDF_BYTES || !isPdf(buffer)) {
-    throw new Error("Stored report attachment is invalid.");
+  const urls = [
+    cloudinary.utils.private_download_url(publicId, "pdf", {
+      resource_type: "raw",
+      type: "authenticated",
+      expires_at: Math.floor(Date.now() / 1000) + 60,
+    }),
+    cloudinary.url(publicId, {
+      resource_type: "raw",
+      type: "authenticated",
+      secure: true,
+      sign_url: true,
+    }),
+  ];
+  for (const url of urls) {
+    try {
+      const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+      if (!response.ok || !response.body) continue;
+      const declaredSize = Number(response.headers.get("content-length"));
+      if (Number.isFinite(declaredSize) && declaredSize > MAX_REPORT_PDF_BYTES) {
+        throw new Error("Stored report attachment exceeds the allowed size.");
+      }
+      const reader = response.body.getReader();
+      const chunks: Buffer[] = [];
+      let size = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > MAX_REPORT_PDF_BYTES) {
+          await reader.cancel().catch(() => undefined);
+          throw new Error("Stored report attachment exceeds the allowed size.");
+        }
+        chunks.push(Buffer.from(value));
+      }
+      const buffer = Buffer.concat(chunks, size);
+      if (isPdf(buffer)) return buffer;
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("exceeds the allowed size")) throw error;
+      console.error("STAFF REPORT PDF PROVIDER READ ATTEMPT FAILED:", error);
+    }
   }
-  return buffer;
+  throw new Error("Report attachment could not be loaded from secure object storage.");
 }
 
 export async function deleteStaffReportPdf(publicId: string) {

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
-import { canManageStaffAttendance, isSalesStaff } from "@/lib/staffOpsAccess";
+import { canViewAllStaffAttendance, isHelpdeskStaff, isSalesStaff } from "@/lib/staffOpsAccess";
 import AdminStaff from "@/models/AdminStaff";
 import StaffLocationSnapshot from "@/models/StaffLocationSnapshot";
 import StaffShift from "@/models/StaffShift";
@@ -60,10 +60,20 @@ export async function GET(req: Request) {
   const page = Math.max(1, Math.floor(Number(url.searchParams.get("page")) || 1));
   const limit = Math.min(100, Math.max(1, Math.floor(Number(url.searchParams.get("limit")) || 25)));
   const query: Record<string, unknown> = {};
-  if (!canManageStaffAttendance(gate.session)) query.username = gate.session.username;
-  else if (url.searchParams.get("username")) query.username = String(url.searchParams.get("username")).slice(0, 40);
-
   await connectDB();
+  if (!canViewAllStaffAttendance(gate.session) && isHelpdeskStaff(gate.session)) {
+    const salesStaff = await AdminStaff.find({
+      $or: [
+        { department: { $regex: "(^|\\s)sales(\\s|$)", $options: "i" } },
+        { jobTitle: { $regex: "(^|\\s)sales(\\s|$)", $options: "i" } },
+      ],
+    }).select("username").lean();
+    query.username = { $in: [...new Set([gate.session.username, ...salesStaff.map((member) => String(member.username))])] };
+  } else if (!canViewAllStaffAttendance(gate.session)) {
+    query.username = gate.session.username;
+  } else if (url.searchParams.get("username")) {
+    query.username = String(url.searchParams.get("username")).slice(0, 40);
+  }
   const [rows, active] = await Promise.all([
     StaffShift.find(query).sort({ startedAt: -1 }).skip((page - 1) * limit).limit(limit + 1).lean(),
     StaffShift.findOne({ username: gate.session.username, active: true }).select("_id startedAt active locationTrackingEnabled workMode attendanceType attendanceNote attendanceLocationSharingEnabled").lean(),

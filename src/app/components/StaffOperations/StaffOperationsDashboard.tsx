@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { startOpsPoll } from "@/lib/opsPoll";
-import { canManageStaffAttendance, canManageStaffOperations, isSalesStaff } from "@/lib/staffOpsAccess";
+import { canManageStaffAttendance, canManageStaffOperations, canViewAllStaffAttendance, canViewAllStaffReports, isSalesStaff } from "@/lib/staffOpsAccess";
 import PageContainer from "../DashboardUI/PageContainer";
 import DashboardHeader from "../DashboardUI/DashboardHeader";
 import DashboardCard from "../DashboardUI/DashboardCard";
@@ -98,6 +98,7 @@ export default function StaffOperationsDashboard({ session }: { session: Session
   const isSales = isSalesStaff(session);
   const canManageOps = canManageStaffOperations(session);
   const canManageAttendance = canManageStaffAttendance(session);
+  const canExportStaffReports = canManageOps || canViewAllStaffReports(session);
   const canManageLeads = canManageOps || isSales;
   const canAccessMessages = canManageOps || isSales;
   const [tab, setTab] = useState<"leads" | "attendance" | "reports" | "locations" | "sales-team" | "messages">(canManageLeads ? "leads" : "attendance");
@@ -551,9 +552,14 @@ export default function StaffOperationsDashboard({ session }: { session: Session
       setSummary(""); setAccomplishments(""); setBlockers(""); setEditingReportId(null); setReportPdf(null);
       if (reportPdfInput.current) reportPdfInput.current.value = "";
       const leadCount = Number(data.data?.gigWorkerLeadCount) || 0;
-      const leadSummary = isSales ? ` ${leadCount} gig-worker record${leadCount === 1 ? "" : "s"} included in the PDF.` : "";
+      const leadSummary = isSales ? data.data?.leadsPdfIssue
+        ? ` ${leadCount} gig-worker record${leadCount === 1 ? "" : "s"} counted.`
+        : ` ${leadCount} gig-worker record${leadCount === 1 ? "" : "s"} included in the PDF.` : "";
+      const leadPdfStatus = data.data?.leadsPdfIssue
+        ? ` ${data.data.leadsPdfIssue}`
+        : " Its PDF is available in your Reports and Helpdesk portal.";
       setMessage(isSales
-        ? `Leads report submitted. Its PDF is available in your Reports and Helpdesk portal.${leadSummary}${data.data?.emailStatus === "SENT" ? " It was also emailed to the configured recipients." : " Email is not configured yet; Helpdesk can download and forward the PDF."}`
+        ? `Leads report submitted.${leadPdfStatus}${leadSummary}${data.data?.emailStatus === "SENT" ? " It was also emailed to the configured recipients." : " Email is not configured yet; Helpdesk can download and forward the report."}`
         : data.data?.emailStatus === "SENT"
           ? "Report accepted by Resend for the reporting manager. Ask the manager to check inbox and spam."
           : `Report saved. Email was not sent. ${data.data?.emailMessage || reportEmailIssueLabel(data.data?.emailIssue)}`); await load();
@@ -642,7 +648,7 @@ export default function StaffOperationsDashboard({ session }: { session: Session
         {canManageOps ? <button type="button" onClick={() => window.print()} className="ml-auto rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Print</button> : null}
         {canManageOps ? <><button type="button" onClick={() => exportLeads("csv")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Download leads CSV (Excel)</button><button type="button" onClick={() => exportLeads("pdf")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Download leads PDF</button></> : isSales ? <button type="button" onClick={() => exportLeads("pdf")} className="ml-auto rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Download leads PDF</button> : null}
         {canManageAttendance ? <button type="button" onClick={() => void downloadFile("/api/staff-ops/export?type=attendance", "evuddy-attendance.csv")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Attendance CSV</button> : null}
-        {canManageOps ? <button type="button" onClick={() => void downloadFile("/api/staff-ops/export?type=reports", "evuddy-staff-reports.csv")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Reports CSV</button> : null}
+        {canExportStaffReports ? <button type="button" onClick={() => void downloadFile("/api/staff-ops/export?type=reports", "evuddy-staff-reports.csv")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Reports CSV</button> : null}
       </nav>
 
       {tab === "leads" ? (
@@ -697,8 +703,8 @@ export default function StaffOperationsDashboard({ session }: { session: Session
             {isSales ? <p className="mt-2 text-xs text-slate-500">A live GPS point is required to start a Sales shift. Allow location access and keep this page open while on shift. Locked-screen tracking needs a dedicated native staff app.</p> : null}
           </DashboardCard>
           <DashboardCard>
-            <h2 className="text-lg font-bold text-[#0A1134]">{canManageAttendance ? "Team attendance" : "My shift history"}</h2>
-            {canManageAttendance ? <p className="mt-2 text-xs text-slate-500">HR and Helpdesk can review server-stamped times, work mode, attendance type, and any voluntarily captured check-in/out locations. Times are shown in India time.</p> : null}
+            <h2 className="text-lg font-bold text-[#0A1134]">{canManageAttendance ? (canViewAllStaffAttendance(session) ? "Company attendance" : "Sales team attendance") : "My shift history"}</h2>
+            {canManageAttendance ? <p className="mt-2 text-xs text-slate-500">{canViewAllStaffAttendance(session) ? "HR can review attendance across the company." : "Helpdesk can review its own and Sales team attendance."} Server-stamped times, work mode, attendance type, and voluntarily captured check-in/out locations are shown in India time.</p> : null}
             <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[980px] text-left text-sm"><thead><tr className="border-b text-xs uppercase text-slate-500"><th className="py-2">Employee</th><th>Department</th><th>Date (IST)</th><th>Mode</th><th>Type / note</th><th>Check in</th><th>Check out</th><th>Start location</th><th>End location</th></tr></thead><tbody>{shifts.map((shift) => <tr key={shift._id} className="border-b border-slate-100"><td className="py-3">{shift.displayName || shift.username}</td><td>{shift.department || "—"}</td><td>{shift.shiftDate || prettyDate(shift.startedAt).split(",")[0]}</td><td>{shift.workMode === "WORK_FROM_HOME" ? "Work from home" : shift.workMode === "SALES_FIELD" ? "Sales field" : "Office"}</td><td>{shift.attendanceType === "SHORT_LEAVE" ? "Short leave" : shift.attendanceType === "HALF_DAY" ? "Half day" : "Full day"}{shift.attendanceNote ? <span className="block max-w-40 truncate text-xs text-slate-500" title={shift.attendanceNote}>{shift.attendanceNote}</span> : null}</td><td>{prettyDate(shift.startedAt)}</td><td>{prettyDate(shift.endedAt)}</td><td>{shift.startLocation?.latitude != null && shift.startLocation.longitude != null ? <a className="text-[#18B368]" href={`https://maps.google.com/?q=${shift.startLocation.latitude},${shift.startLocation.longitude}`} target="_blank" rel="noreferrer">View start point</a> : shift.startLocationStatus || "—"}</td><td>{shift.endLocation?.latitude != null && shift.endLocation.longitude != null ? <a className="text-[#18B368]" href={`https://maps.google.com/?q=${shift.endLocation.latitude},${shift.endLocation.longitude}`} target="_blank" rel="noreferrer">View end point</a> : shift.endLocationStatus || "—"}</td></tr>)}</tbody></table>{!shifts.length ? <p className="py-5 text-sm text-slate-500">No shifts recorded yet.</p> : null}</div>
             <div className="no-print mt-4 flex items-center justify-between"><button disabled={shiftPage <= 1} onClick={() => setShiftPage((p) => Math.max(1, p - 1))} className="rounded-full border px-4 py-2 text-sm disabled:opacity-40">Previous</button><span className="text-sm text-slate-500">Page {shiftPage}</span><button disabled={!shiftHasMore} onClick={() => setShiftPage((p) => p + 1)} className="rounded-full border px-4 py-2 text-sm disabled:opacity-40">Next</button></div>
           </DashboardCard>
@@ -727,7 +733,7 @@ export default function StaffOperationsDashboard({ session }: { session: Session
             </form>
           </DashboardCard>
           <DashboardCard>
-            <h2 className="text-lg font-bold text-[#0A1134]">Submitted reports</h2>
+            <h2 className="text-lg font-bold text-[#0A1134]">{canViewAllStaffReports(session) ? "Company reports" : canManageOps ? "Helpdesk and Sales reports" : "My reports and reporting line"}</h2>
               <div className="mt-3 space-y-3">{reports.map((report) => {
                 const salesReport = Boolean(report.isSalesReport);
                 return <article key={report._id} className="rounded-xl border border-slate-100 p-3">

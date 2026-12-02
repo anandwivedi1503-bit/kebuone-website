@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 
 import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
-import { canManageStaffOperations, isSalesStaff, isStaffReportRecipient } from "@/lib/staffOpsAccess";
+import { canAccessStaffReport, isSalesStaff } from "@/lib/staffOpsAccess";
 import { sendStaffReportEmail } from "@/lib/staffReportEmail";
 import { buildStaffReportLeadsPdf } from "@/lib/staffReportLeadsPdf";
 import { readStaffReportPdf } from "@/lib/staffReportAttachment";
@@ -27,13 +27,13 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     displayName?: string; department?: string; jobTitle?: string; reportingManagerEmail?: string; reportCcEmails?: string[];
   } | null;
   const ownReport = report.username === gate.session.username;
-  const reportRecipient = isStaffReportRecipient(gate.session, author);
-  if (!ownReport && !reportRecipient && !canManageStaffOperations(gate.session)) {
-    return NextResponse.json({ success: false, message: "You can only forward your own report or a report addressed to you." }, { status: 403 });
+  const reportDepartment = report.department || author?.department || "";
+  if (!canAccessStaffReport(gate.session, report.username, { ...author, department: reportDepartment })) {
+    return NextResponse.json({ success: false, message: "You can only forward your own report or a report within your team scope." }, { status: 403 });
   }
   let managerEmail = author?.reportingManagerEmail || "";
   let ccEmails = author?.reportCcEmails || [];
-  if (reportRecipient && !ownReport) {
+  if (!ownReport && gate.session.role === "staff") {
     const managerProfile = await AdminStaff.findOne({ username: gate.session.username }).select("reportingManagerEmail reportCcEmails").lean() as {
       reportingManagerEmail?: string; reportCcEmails?: string[];
     } | null;

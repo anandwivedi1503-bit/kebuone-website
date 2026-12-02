@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 
 import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
-import { canManageStaffOperations, isSalesStaff, isStaffReportRecipient } from "@/lib/staffOpsAccess";
+import { canAccessStaffReport, isSalesStaff } from "@/lib/staffOpsAccess";
 import { readStaffReportPdf } from "@/lib/staffReportAttachment";
 import { buildStaffReportLeadsPdf } from "@/lib/staffReportLeadsPdf";
 import AdminStaff from "@/models/AdminStaff";
@@ -34,9 +34,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       department?: string; jobTitle?: string; displayName?: string;
       reportingManagerEmail?: string; reportCcEmails?: string[];
     } | null;
-  const allowed = report.username === gate.session.username
-    || canManageStaffOperations(gate.session)
-    || isStaffReportRecipient(gate.session, author);
+  const allowed = canAccessStaffReport(gate.session, report.username, {
+    ...author,
+    department: report.department || author?.department,
+  });
   if (!allowed) return NextResponse.json({ success: false, message: "You cannot access this report PDF." }, { status: 403 });
 
   try {
