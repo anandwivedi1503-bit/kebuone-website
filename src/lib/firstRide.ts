@@ -3,7 +3,7 @@ import type mongoose from "mongoose";
 import Booking from "@/models/Booking";
 
 const NOT_DELETED = {
-  $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
+  isDeleted: { $ne: true },
 };
 
 /** First completed standard rental is free. Deposit is still charged. Rent-to-own is excluded. */

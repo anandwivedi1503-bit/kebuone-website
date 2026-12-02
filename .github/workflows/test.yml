@@ -2,9 +2,6 @@ name: Backend selftests
 
 on:
   pull_request:
-  push:
-    branches:
-      - main
 
 jobs:
   selftest:
@@ -15,6 +12,8 @@ jobs:
         with:
           node-version: "20"
           cache: npm
+      - run: node --check scripts/run-unpaid-sweep.mjs
+      - run: sh -n scripts/install-unpaid-sweep-cron.sh
       - run: npm ci
       - run: npm test
       - run: npm run typecheck

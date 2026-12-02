@@ -10,6 +10,7 @@ import {
 } from "@/lib/mongoTransaction";
 import { openDueRtoInstallment } from "@/lib/rtoInstallmentCycle";
 import { queueCancellationRefundIfPaid } from "@/lib/queueCancellationRefund";
+import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
 import Booking from "@/models/Booking";
 import JobLock from "@/models/JobLock";
 import Rider from "@/models/Rider";
@@ -20,10 +21,6 @@ const ABANDONED_PARTIAL_TTL_MS = 24 * 60 * 60 * 1000;
 const STALLED_PICKUP_TTL_MS = 2 * 60 * 60 * 1000;
 const HELD_PRE_RIDE = ["Booked", "Reserved", "Payment Pending", "Ready For Pickup"];
 
-const NOT_DELETED = {
-  $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
-};
-
 export async function releaseUnpaidBookings(limit = 50) {
   const unpaidCutoff = new Date(Date.now() - UNPAID_TTL_MS);
   const partialCutoff = new Date(Date.now() - ABANDONED_PARTIAL_TTL_MS);
@@ -31,7 +28,7 @@ export async function releaseUnpaidBookings(limit = 50) {
   const stalledCutoff = new Date(Date.now() - STALLED_PICKUP_TTL_MS);
   const stalledPickup = await Booking.find({
     $and: [
-      NOT_DELETED,
+      NOT_DELETED_FILTER,
       {
         rideStatus: "Ready For Pickup",
         pickupOTPVerified: true,
@@ -46,7 +43,7 @@ export async function releaseUnpaidBookings(limit = 50) {
     .lean();
 
   const stale = await Booking.find({
-    ...NOT_DELETED,
+    ...NOT_DELETED_FILTER,
     rideStatus: { $in: HELD_PRE_RIDE },
     pickupOTPVerified: { $ne: true },
     $or: [
@@ -76,7 +73,7 @@ export async function releaseUnpaidBookings(limit = 50) {
       const bookingQuery = Booking.findOne({
         bookingId: row.bookingId,
         rideStatus: { $in: HELD_PRE_RIDE },
-        ...NOT_DELETED,
+        ...NOT_DELETED_FILTER,
         $or: [
           { pickupOTPVerified: { $ne: true } },
           {
@@ -165,7 +162,7 @@ export async function releaseUnpaidBookings(limit = 50) {
 
 export async function openDueRtoDays(limit = 80) {
   const due = await Booking.find({
-    ...NOT_DELETED,
+    ...NOT_DELETED_FILTER,
     rentalMode: "Rent To Own",
     ownershipTransferred: { $ne: true },
     remainingRentToOwnDays: { $gt: 0 },

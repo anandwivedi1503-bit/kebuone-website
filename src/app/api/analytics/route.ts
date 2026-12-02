@@ -23,7 +23,7 @@ import {
 } from "@/lib/staffHubScope";
 
 const NOT_DELETED = {
-  $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
+  isDeleted: { $ne: true },
 };
 
 export async function GET(req: Request) {

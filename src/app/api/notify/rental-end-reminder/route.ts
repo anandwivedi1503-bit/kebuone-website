@@ -14,7 +14,7 @@ import Rider from "@/models/Rider";
 export const runtime = "nodejs";
 
 const NOT_DELETED = {
-  $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
+  isDeleted: { $ne: true },
 };
 
 export async function POST(req: Request) {

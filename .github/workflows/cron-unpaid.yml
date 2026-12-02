@@ -9,14 +9,14 @@ jobs:
   sweep:
     runs-on: ubuntu-latest
     steps:
-      - name: POST unpaid-booking sweep when CRON_SECRET is set
+      - name: POST unpaid-booking sweep
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           SITE_URL: ${{ secrets.SITE_URL }}
         run: |
           if [ -z "$CRON_SECRET" ]; then
-            echo "CRON_SECRET not set in GitHub; skipping. Unpaid holds still release on Book EV / vehicle list."
-            exit 0
+            echo "CRON_SECRET is required for the scheduled unpaid-booking sweep. Configure it in repository Actions secrets."
+            exit 1
           fi
           BASE="${SITE_URL:-https://www.evuddy.com}"
           curl -fsS -X POST "$BASE/api/jobs/release-unpaid" \

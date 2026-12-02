@@ -30,6 +30,8 @@ type ScaleIndexStatus = {
 let indexInitialization: Promise<void> | null = null;
 let indexState: ScaleIndexStatus["state"] = "pending";
 const failedIndexes = new Set<string>();
+let lastIndexAttemptAt = 0;
+const INDEX_RETRY_DELAY_MS = 5 * 60 * 1000;
 
 async function createIndexSafe(
   create: () => Promise<unknown>,
@@ -48,14 +50,28 @@ export function getScaleIndexStatus(): ScaleIndexStatus {
 }
 
 export function ensureScaleIndexes(): Promise<ScaleIndexStatus> {
-  if (!indexInitialization) {
+  const retryDue =
+    indexState !== "ready" &&
+    Date.now() - lastIndexAttemptAt >= INDEX_RETRY_DELAY_MS;
+
+  if (!indexInitialization && (indexState === "pending" || retryDue)) {
+    lastIndexAttemptAt = Date.now();
+    failedIndexes.clear();
     indexState = "checking";
     indexInitialization = createScaleIndexes().then(() => {
       indexState = failedIndexes.size ? "failed" : "ready";
+    }).catch((error) => {
+      failedIndexes.add("index initialization");
+      indexState = "failed";
+      console.error("SCALE INDEX INITIALIZATION FAILED:", error);
+    }).finally(() => {
+      indexInitialization = null;
     });
   }
 
-  return indexInitialization.then(getScaleIndexStatus);
+  return indexInitialization
+    ? indexInitialization.then(getScaleIndexStatus)
+    : Promise.resolve(getScaleIndexStatus());
 }
 
 async function createScaleIndexes() {
@@ -151,8 +167,15 @@ async function createScaleIndexes() {
         "In Ride",
       ],
     },
-    isDeleted: { $ne: true },
+    // MongoDB partial indexes accept $or/equality but not $ne. A null
+    // equality also includes legacy records where isDeleted is missing.
+    $or: [{ isDeleted: false }, { isDeleted: null }],
   };
+
+  const activeBookingIdentityFilter = (field: "vehicleId" | "riderId") => ({
+    ...activeRideStatuses,
+    [field]: { $type: "string", $gt: "" },
+  });
 
   await createIndexSafe(
     () =>
@@ -161,7 +184,7 @@ async function createScaleIndexes() {
         {
           unique: true,
           name: "one_active_booking_per_vehicle",
-          partialFilterExpression: activeRideStatuses,
+          partialFilterExpression: activeBookingIdentityFilter("vehicleId"),
           background: true,
         }
       ),
@@ -175,7 +198,7 @@ async function createScaleIndexes() {
         {
           unique: true,
           name: "one_active_booking_per_rider",
-          partialFilterExpression: activeRideStatuses,
+          partialFilterExpression: activeBookingIdentityFilter("riderId"),
           background: true,
         }
       ),
@@ -374,7 +397,7 @@ async function createScaleIndexes() {
     () =>
       Refund.collection.createIndex(
         { refundStatus: 1, createdAt: -1 },
-        { background: true, name: "ops_refund_status_created" }
+        { background: true }
       ),
     "ops refund status"
   );
@@ -454,7 +477,7 @@ async function createScaleIndexes() {
     () =>
       Battery.collection.createIndex(
         { vehicleId: 1 },
-        { background: true, name: "ops_battery_vehicle" }
+        { background: true }
       ),
     "ops battery vehicle"
   );
@@ -518,7 +541,7 @@ async function createScaleIndexes() {
     () =>
       iot.collection.createIndex(
         { gpsStatus: 1, updatedAt: -1 },
-        { background: true, name: "iot_gps_updated" }
+        { background: true }
       ),
     "iot gpsStatus updatedAt"
   );
@@ -526,7 +549,7 @@ async function createScaleIndexes() {
     () =>
       iot.collection.createIndex(
         { alertType: 1, updatedAt: -1 },
-        { background: true, name: "iot_alert_updated" }
+        { background: true }
       ),
     "iot alertType updatedAt"
   );
@@ -575,7 +598,6 @@ async function createScaleIndexes() {
         { bookingId: 1 },
         {
           unique: true,
-          name: "unique_review_booking",
           background: true,
         }
       ),
@@ -585,7 +607,7 @@ async function createScaleIndexes() {
     () =>
       Review.collection.createIndex(
         { status: 1, createdAt: -1 },
-        { background: true, name: "review_status_created" }
+        { background: true }
       ),
     "review status created"
   );

@@ -28,6 +28,9 @@ const cached =
 
 export async function connectDB() {
   if (cached.conn) {
+    // Index initialization is retried after transient/data-conflict failures.
+    // Invoke on cached connections too; the retry helper throttles attempts.
+    void ensureScaleIndexes();
     return cached.conn;
   }
 
