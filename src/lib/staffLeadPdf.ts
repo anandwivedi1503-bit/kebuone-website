@@ -13,7 +13,6 @@ export type StaffLeadPdfRecord = {
   area?: unknown;
   interested?: unknown;
   budgetPreference?: unknown;
-  followUpAt?: unknown;
   status?: unknown;
   remarks?: unknown;
   createdByName?: unknown;
@@ -97,7 +96,6 @@ function writeLead(doc: PDFKit.PDFDocument, lead: StaffLeadPdfRecord, index: num
   writeField(doc, "Assigned sales area", lead.area);
   writeField(doc, "Interest / status", `${display(lead.interested)} / ${display(lead.status)}`);
   writeField(doc, "Budget / rental preference", lead.budgetPreference);
-  writeField(doc, "Follow-up", lead.followUpAt);
   writeField(doc, "Captured by", lead.createdByName || lead.createdBy);
   writeField(doc, "Submitted", lead.createdAt);
   if (lead.remarks) writeField(doc, "Notes", lead.remarks);

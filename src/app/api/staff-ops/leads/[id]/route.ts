@@ -28,6 +28,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     update.status = status;
   }
   if (typeof body.followUpAt === "string") {
+    if (!canManageStaffOperations(gate.session)) {
+      return NextResponse.json({ success: false, message: "Only Helpdesk can assign or change lead follow-up dates." }, { status: 403 });
+    }
     const parsed = body.followUpAt ? new Date(body.followUpAt) : null;
     if (parsed && !Number.isFinite(parsed.getTime())) return NextResponse.json({ success: false, message: "Enter a valid follow-up date." }, { status: 400 });
     update.followUpAt = parsed;

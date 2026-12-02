@@ -46,13 +46,88 @@ type Location = {
 };
 type LeadForm = {
   workerName: string; phone: string; platform: string; vehicleType: string; interested: string;
-  workerLocation: string; budgetPreference: string; followUpAt: string; remarks: string;
+  workerLocation: string; budgetPreference: string; remarks: string;
 };
 
 const emptyLead: LeadForm = {
   workerName: "", phone: "", platform: "", vehicleType: "EV Scooter", interested: "Yes",
-  workerLocation: "", budgetPreference: "", followUpAt: "", remarks: "",
+  workerLocation: "", budgetPreference: "", remarks: "",
 };
+
+type SpeechRecognitionResultLike = ArrayLike<{ transcript?: string }>;
+type SpeechRecognitionEventLike = { results: ArrayLike<SpeechRecognitionResultLike> };
+type SpeechRecognitionLike = {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+type SpeechRecognitionWindow = Window & {
+  SpeechRecognition?: new () => SpeechRecognitionLike;
+  webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+};
+
+function VoiceInputButton({ label, language, onTranscript }: { label: string; language: string; onTranscript: (transcript: string) => boolean | void }) {
+  const recognition = useRef<SpeechRecognitionLike | null>(null);
+  const [listening, setListening] = useState(false);
+  const [status, setStatus] = useState("");
+
+  useEffect(() => () => recognition.current?.stop(), []);
+
+  const toggleListening = () => {
+    if (recognition.current) {
+      recognition.current.stop();
+      recognition.current = null;
+      setListening(false);
+      return;
+    }
+    const browserWindow = window as SpeechRecognitionWindow;
+    const Recognition = browserWindow.SpeechRecognition || browserWindow.webkitSpeechRecognition;
+    if (!Recognition) {
+      setStatus("Voice input is not supported in this browser.");
+      return;
+    }
+    try {
+      const instance = new Recognition();
+      recognition.current = instance;
+      instance.lang = language;
+      instance.interimResults = false;
+      instance.maxAlternatives = 1;
+      instance.onresult = (event) => {
+        const transcript = String(event.results[0]?.[0]?.transcript || "").trim();
+        if (transcript) {
+          const accepted = onTranscript(transcript);
+          setStatus(accepted === false ? "That did not match an available choice. Select it or try again." : "Voice entered. Check it before saving.");
+        } else {
+          setStatus("No speech was recognized. Try again or type it.");
+        }
+      };
+      instance.onerror = () => setStatus("Microphone unavailable. Allow access or type this field.");
+      instance.onend = () => {
+        if (recognition.current === instance) recognition.current = null;
+        setListening(false);
+      };
+      instance.start();
+      setListening(true);
+      setStatus("Listening…");
+    } catch {
+      recognition.current = null;
+      setListening(false);
+      setStatus("Could not start the microphone. Allow access or type this field.");
+    }
+  };
+
+  return <span className="flex shrink-0 flex-col items-center gap-0.5">
+    <button type="button" aria-label={`${listening ? "Stop" : "Speak"} ${label}`} title={`${listening ? "Stop" : "Speak"} ${label}`} onClick={toggleListening} className={`h-11 rounded-xl border px-3 text-sm font-semibold ${listening ? "border-red-200 bg-red-50 text-red-700" : "border-slate-200 bg-white text-slate-700"}`}>
+      <span aria-hidden="true">🎙</span> {listening ? "Stop" : "Speak"}
+    </button>
+    {status ? <span aria-live="polite" className="max-w-32 text-center text-[10px] leading-tight text-slate-500">{status}</span> : null}
+  </span>;
+}
 const jsonHeaders = { "Content-Type": "application/json" };
 const indiaToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 function defaultReportPeriod(type: string, today = indiaToday()) {
@@ -72,6 +147,32 @@ function defaultReportPeriod(type: string, today = indiaToday()) {
 }
 const isoIndiaDate = (value: string) => new Date(`${value}T00:00:00+05:30`).toISOString();
 const prettyDate = (value?: string | null) => value ? new Date(value).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "—";
+function spokenPhone(value: string) {
+  const directDigits = value.match(/\d/g)?.join("") || "";
+  if (directDigits.length >= 10) return directDigits.slice(-10);
+  const words: Record<string, string> = {
+    zero: "0", oh: "0", one: "1", won: "1", two: "2", too: "2", to: "2", three: "3", four: "4", for: "4", five: "5", six: "6", seven: "7", eight: "8", ate: "8", nine: "9",
+    शून्य: "0", एक: "1", दो: "2", तीन: "3", चार: "4", पांच: "5", पाँच: "5", छह: "6", छः: "6", सात: "7", आठ: "8", नौ: "9",
+  };
+  const dictated = value.toLowerCase().match(/[\u0900-\u097f]+|[a-z]+|\d+/g)?.map((word) => words[word] ?? (/^\d+$/.test(word) ? word : "")).join("") || "";
+  return dictated.length >= 10 ? dictated.slice(-10) : value.slice(0, 14);
+}
+function spokenInterest(value: string) {
+  const response = value.toLowerCase();
+  if (/\b(no|not interested)\b|नहीं|नही/.test(response)) return "No";
+  if (/\b(yes|interested)\b|हाँ|हां|रुचि|दिलचस्पी/.test(response)) return "Yes";
+  return "";
+}
+function spokenBudgetPlan(value: string) {
+  const response = value.toLowerCase();
+  const englishChoice = ["Hourly", "Daily", "Weekly", "Monthly"].find((item) => response.includes(item.toLowerCase()));
+  if (englishChoice) return englishChoice;
+  if (/घंटा|घंटे|प्रति घंटा|घंटेवार/.test(response)) return "Hourly";
+  if (/दैनिक|प्रतिदिन|रोज़|रोज/.test(response)) return "Daily";
+  if (/साप्ताहिक|सप्ताह|हफ्ता|हफ़्ता/.test(response)) return "Weekly";
+  if (/मासिक|महीना|महीने/.test(response)) return "Monthly";
+  return "";
+}
 function reportEmailIssueLabel(issue?: string) {
   switch (issue) {
     case "MISSING_MANAGER_EMAIL": return "Reporting manager email is missing. Add it in Team Access or Sales team settings.";
@@ -125,6 +226,7 @@ export default function StaffOperationsDashboard({ session }: { session: Session
   const [reportPage, setReportPage] = useState(1);
   const [reportHasMore, setReportHasMore] = useState(false);
   const [form, setForm] = useState<LeadForm>(emptyLead);
+  const [voiceLanguage, setVoiceLanguage] = useState("en-IN");
   const [reportType, setReportType] = useState(() => isSales ? "DAILY" : "WEEKLY");
   const [periodStart, setPeriodStart] = useState(() => defaultReportPeriod(isSales ? "DAILY" : "WEEKLY").start);
   const [periodEnd, setPeriodEnd] = useState(() => defaultReportPeriod(isSales ? "DAILY" : "WEEKLY").end);
@@ -657,21 +759,22 @@ export default function StaffOperationsDashboard({ session }: { session: Session
           <DashboardCard>
             <h2 className="text-lg font-bold text-[#0A1134]">Add gig worker</h2>
             <p className="mt-1 text-sm text-slate-500">Date, salesperson, vehicle type, and assigned work area are recorded automatically. Enter the worker’s own locality below.</p>
+            <p className="mt-1 text-xs text-slate-500">Tap Speak beside a field to dictate. Check the text before saving; keyboard entry is always available.</p>
             <form onSubmit={submitLead} className="mt-4 grid gap-3">
+              <label className="grid max-w-xs gap-1 text-sm font-medium text-slate-600">Voice language<select value={voiceLanguage} onChange={(event) => setVoiceLanguage(event.target.value)} className="h-10 rounded-xl border border-slate-200 px-3 text-slate-900"><option value="en-IN">English (India)</option><option value="hi-IN">Hindi</option></select></label>
               <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700">Today: <strong>{indiaToday()}</strong> · Assigned area: <strong>{workArea || "Not assigned"}</strong></div>
-              <input required maxLength={80} value={form.workerName} onChange={(e) => setForm({ ...form, workerName: e.target.value })} placeholder="Gig worker name" className="h-11 rounded-xl border border-slate-200 px-3" />
-              <input required inputMode="tel" maxLength={14} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Mobile number" className="h-11 rounded-xl border border-slate-200 px-3" />
+              <div className="flex items-start gap-2"><input aria-label="Gig worker name" required maxLength={80} value={form.workerName} onChange={(e) => setForm({ ...form, workerName: e.target.value })} placeholder="Gig worker name" className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 px-3" /><VoiceInputButton label="gig worker name" language={voiceLanguage} onTranscript={(value) => setForm((current) => ({ ...current, workerName: value.slice(0, 80) }))} /></div>
+              <div className="flex items-start gap-2"><input aria-label="Mobile number" required inputMode="tel" maxLength={14} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Mobile number" className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 px-3" /><VoiceInputButton label="mobile number" language={voiceLanguage} onTranscript={(value) => setForm((current) => ({ ...current, phone: spokenPhone(value) }))} /></div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="grid gap-1 text-sm font-medium text-slate-600">Delivery platform<input required list="gig-worker-platform-options" maxLength={40} value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })} placeholder="Choose or type a platform" className="h-11 rounded-xl border border-slate-200 px-3 text-slate-900" /><datalist id="gig-worker-platform-options"><option value="Swiggy"/><option value="Swiggy Instamart"/><option value="Zomato"/><option value="Flipkart Minutes"/><option value="Zepto"/><option value="Blinkit"/><option value="Amazon"/><option value="BigBasket"/><option value="Porter"/><option value="Dunzo"/><option value="Rapido"/><option value="Other"/></datalist></label>
+                <div className="grid gap-1 text-sm font-medium text-slate-600"><span>Delivery platform</span><div className="flex items-start gap-2"><input aria-label="Delivery platform" required list="gig-worker-platform-options" maxLength={40} value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })} placeholder="Choose or type a platform" className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 px-3 text-slate-900" /><VoiceInputButton label="delivery platform" language={voiceLanguage} onTranscript={(value) => setForm((current) => ({ ...current, platform: value.slice(0, 40) }))} /></div><datalist id="gig-worker-platform-options"><option value="Swiggy"/><option value="Swiggy Instamart"/><option value="Zomato"/><option value="Flipkart Minutes"/><option value="Zepto"/><option value="Blinkit"/><option value="Amazon"/><option value="BigBasket"/><option value="Porter"/><option value="Dunzo"/><option value="Rapido"/><option value="Other"/></datalist></div>
                 <label className="grid gap-1 text-sm font-medium text-slate-600">Vehicle type<input readOnly value="EV Scooter" className="h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 text-slate-700" /></label>
               </div>
-              <input required maxLength={120} value={form.workerLocation} onChange={(e) => setForm({ ...form, workerLocation: e.target.value })} placeholder="Gig worker location / locality (e.g. Gomti Nagar, Lucknow)" className="h-11 rounded-xl border border-slate-200 px-3" />
+              <div className="flex items-start gap-2"><input aria-label="Gig worker location or locality" required maxLength={120} value={form.workerLocation} onChange={(e) => setForm({ ...form, workerLocation: e.target.value })} placeholder="Gig worker location / locality (e.g. Gomti Nagar, Lucknow)" className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 px-3" /><VoiceInputButton label="gig worker location" language={voiceLanguage} onTranscript={(value) => setForm((current) => ({ ...current, workerLocation: value.slice(0, 120) }))} /></div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <select value={form.interested} onChange={(e) => setForm({ ...form, interested: e.target.value })} className="h-11 rounded-xl border border-slate-200 px-3"><option>Yes</option><option>No</option></select>
-                <input maxLength={120} value={form.budgetPreference} onChange={(e) => setForm({ ...form, budgetPreference: e.target.value })} placeholder="Budget / rental preference" className="h-11 rounded-xl border border-slate-200 px-3" />
+                <div className="grid gap-1 text-sm font-medium text-slate-600"><span>Interested?</span><div className="flex items-start gap-2"><select aria-label="Interested" value={form.interested} onChange={(e) => setForm({ ...form, interested: e.target.value })} className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 px-3"><option>Yes</option><option>No</option></select><VoiceInputButton label="interest" language={voiceLanguage} onTranscript={(value) => { const choice = spokenInterest(value); if (!choice) return false; setForm((current) => ({ ...current, interested: choice })); return true; }} /></div></div>
+                <div className="grid gap-1 text-sm font-medium text-slate-600"><span>Budget plan</span><div className="flex items-start gap-2"><select aria-label="Budget plan" value={form.budgetPreference} onChange={(e) => setForm({ ...form, budgetPreference: e.target.value })} className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 px-3"><option value="">Select plan</option><option value="Hourly">Hourly</option><option value="Daily">Daily</option><option value="Weekly">Weekly</option><option value="Monthly">Monthly</option></select><VoiceInputButton label="budget plan" language={voiceLanguage} onTranscript={(value) => { const choice = spokenBudgetPlan(value); if (!choice) return false; setForm((current) => ({ ...current, budgetPreference: choice })); return true; }} /></div></div>
               </div>
-              <label className="grid gap-1 text-sm font-medium text-slate-600">Follow-up date<input type="date" value={form.followUpAt} onChange={(e) => setForm({ ...form, followUpAt: e.target.value })} className="h-11 rounded-xl border border-slate-200 px-3 text-slate-900" /></label>
-              <textarea maxLength={1000} value={form.remarks} onChange={(e) => setForm({ ...form, remarks: e.target.value })} placeholder="Remarks" rows={3} className="rounded-xl border border-slate-200 p-3" />
+              <div className="flex items-start gap-2"><textarea aria-label="Remarks" maxLength={1000} value={form.remarks} onChange={(e) => setForm({ ...form, remarks: e.target.value })} placeholder="Remarks" rows={3} className="min-w-0 flex-1 rounded-xl border border-slate-200 p-3" /><VoiceInputButton label="remarks" language={voiceLanguage} onTranscript={(value) => setForm((current) => ({ ...current, remarks: value.slice(0, 1000) }))} /></div>
               <button disabled={busy} className="h-11 rounded-xl bg-[#18B368] px-5 font-bold text-white disabled:opacity-60">{busy ? "Saving…" : "Save gig worker"}</button>
             </form>
           </DashboardCard>
@@ -681,7 +784,7 @@ export default function StaffOperationsDashboard({ session }: { session: Session
             <div className="mt-4 space-y-3">
               {leads.length ? leads.map((lead) => <article key={lead._id} className="rounded-xl border border-slate-100 p-3">
                 <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-semibold text-[#0A1134]">{lead.workerName}</p><p className="text-xs text-slate-500">{lead.leadId} · {prettyDate(lead.createdAt)}</p></div><select aria-label={`Lead status for ${lead.workerName}`} value={lead.status} onChange={(e) => void updateLead(lead, { status: e.target.value })} className="h-9 rounded-lg border border-slate-200 px-2 text-sm"><option value="NEW">New</option><option value="CONTACTED">Contacted</option><option value="FOLLOW_UP">Follow-up</option><option value="CONVERTED">Converted</option><option value="NOT_INTERESTED">Not interested</option></select></div>
-                <details className="mt-2"><summary className="cursor-pointer text-sm font-semibold text-slate-600">View gig-worker details</summary><div className="mt-2 grid gap-1 text-sm text-slate-700 sm:grid-cols-2"><a className="font-semibold text-[#18B368]" href={`tel:${lead.phone}`}>{lead.phone}</a><span>{lead.platform} · {lead.vehicleType}</span><span>Worker location: {lead.workerLocation || "Not recorded"}</span><span>Assigned sales area: {lead.area || "Not recorded"}</span><span>{lead.interested === "Yes" ? "Interested" : "Not interested"} · {lead.budgetPreference || "No budget noted"}</span><label className="flex items-center gap-2 text-xs text-slate-500">Follow-up<input type="date" value={dateInputValue(lead.followUpAt)} onChange={(e) => updateFollowUpDate(lead, e.target.value)} className="rounded border border-slate-200 px-2 py-1 text-slate-800" /></label></div>{lead.remarks ? <p className="mt-2 text-sm text-slate-600">{lead.remarks}</p> : null}{canManageOps ? <p className="mt-2 text-xs text-slate-500">Submitted by {lead.createdByName || lead.createdBy}</p> : null}</details>
+                <details className="mt-2"><summary className="cursor-pointer text-sm font-semibold text-slate-600">View gig-worker details</summary><div className="mt-2 grid gap-1 text-sm text-slate-700 sm:grid-cols-2"><a className="font-semibold text-[#18B368]" href={`tel:${lead.phone}`}>{lead.phone}</a><span>{lead.platform} · {lead.vehicleType}</span><span>Worker location: {lead.workerLocation || "Not recorded"}</span><span>Assigned sales area: {lead.area || "Not recorded"}</span><span>{lead.interested === "Yes" ? "Interested" : "Not interested"} · {lead.budgetPreference || "No budget noted"}</span>{canManageOps ? <label className="flex items-center gap-2 text-xs text-slate-500">Follow-up<input type="date" value={dateInputValue(lead.followUpAt)} onChange={(e) => updateFollowUpDate(lead, e.target.value)} className="rounded border border-slate-200 px-2 py-1 text-slate-800" /></label> : null}</div>{lead.remarks ? <p className="mt-2 text-sm text-slate-600">{lead.remarks}</p> : null}{canManageOps ? <p className="mt-2 text-xs text-slate-500">Submitted by {lead.createdByName || lead.createdBy}</p> : null}</details>
               </article>) : <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-500">No leads on this page yet.</p>}
             </div>
             <div className="no-print mt-4 flex items-center justify-between"><button disabled={leadPage <= 1} onClick={() => setLeadPage((p) => Math.max(1, p - 1))} className="rounded-full border px-4 py-2 text-sm disabled:opacity-40">Previous</button><span className="text-sm text-slate-500">Page {leadPage}</span><button disabled={!leadHasMore} onClick={() => setLeadPage((p) => p + 1)} className="rounded-full border px-4 py-2 text-sm disabled:opacity-40">Next</button></div>
@@ -741,6 +844,7 @@ export default function StaffOperationsDashboard({ session }: { session: Session
                   <p className="mt-1 text-xs text-slate-500">{prettyDate(report.periodStart)} – {prettyDate(report.periodEnd)} · submitted {prettyDate(report.submittedAt)}</p>
                   {(Number(report.gigWorkerLeadCount) > 0 || (report.username === session?.username && isSales)) ? <p className="mt-1 text-xs text-emerald-800">Gig-worker records included: {report.gigWorkerLeadCount || 0}</p> : null}
                   {report.summary ? <p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{report.summary}</p> : null}
+                  <button type="button" onClick={() => void downloadFile(`/api/staff-ops/reports/${report._id}/pdf`, `${report.reportType.toLowerCase()}-staff-report.pdf`)} className="mt-2 inline-block rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-800">Download report PDF</button>
                   {report.hasLeadsPdf ? <button type="button" onClick={() => void downloadFile(`/api/staff-ops/reports/${report._id}/leads-pdf`, report.leadsPdfFileName || "evuddy-gig-worker-leads.pdf")} className="mt-2 inline-block rounded-full bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-900">Download gig-worker leads PDF</button> : null}
                   {report.hasAttachment ? <button type="button" onClick={() => void downloadFile(`/api/staff-ops/reports/${report._id}/attachment`, report.attachmentFileName || "employee-report.pdf")} className="mt-2 inline-block text-sm font-semibold text-emerald-800 underline">Download PDF · {report.attachmentFileName || "employee-report.pdf"}</button> : null}
                   {report.reviewNote ? <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><strong>Manager feedback:</strong> {report.reviewNote}</p> : null}
