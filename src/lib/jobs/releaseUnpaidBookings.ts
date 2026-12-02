@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type mongoose from "mongoose";
 
 import { recordJobHeartbeat } from "@/lib/jobHeartbeat";
 import {
@@ -20,6 +21,92 @@ const UNPAID_TTL_MS = 30 * 60 * 1000;
 const ABANDONED_PARTIAL_TTL_MS = 24 * 60 * 60 * 1000;
 const STALLED_PICKUP_TTL_MS = 2 * 60 * 60 * 1000;
 const HELD_PRE_RIDE = ["Booked", "Reserved", "Payment Pending", "Ready For Pickup"];
+
+type ReleaseOutcome = "released" | "missing" | "requires_transaction";
+
+async function releaseHeldBooking(
+  bookingId: string,
+  stalledCutoff: Date,
+  session: mongoose.ClientSession | null
+): Promise<ReleaseOutcome> {
+  const bookingQuery = Booking.findOne({
+    bookingId,
+    rideStatus: { $in: HELD_PRE_RIDE },
+    ...NOT_DELETED_FILTER,
+    $or: [
+      { pickupOTPVerified: { $ne: true } },
+      {
+        pickupOTPVerified: true,
+        rideStatus: "Ready For Pickup",
+        pickupOTPVerifiedAt: { $lte: stalledCutoff },
+      },
+    ],
+  });
+  const booking = session ? await bookingQuery.session(session) : await bookingQuery;
+
+  if (!booking) return "missing";
+
+  const hadPayment = Number(booking.receivedAmount || 0) > 0.009;
+  // A refund must stay atomic with the cancellation. Never fall back to
+  // sequential writes for a paid/part-paid booking on standalone MongoDB.
+  if (hadPayment && !session) return "requires_transaction";
+
+  const vehicleQuery = Vehicle.findOne({ vehicleId: booking.vehicleId });
+  const vehicle = session ? await vehicleQuery.session(session) : await vehicleQuery;
+
+  booking.rideStatus = "Cancelled";
+  booking.cancelledBy = "System";
+  booking.cancellationReason = booking.pickupOTPVerified
+    ? "Pickup confirmed but the ride was not started"
+    : hadPayment
+      ? "Abandoned partial payment expired"
+      : "Unpaid reservation expired";
+  booking.pickupOTP = "";
+  booking.pickupOTPExpiry = null;
+  booking.updatedBy = "System";
+  await booking.save(sessionOpts(session));
+
+  // The booking is cancelled first on standalone MongoDB. This can leave a
+  // scooter temporarily unavailable if cleanup fails, but cannot expose it
+  // for a second reservation while an active booking still exists.
+  if (vehicle && vehicle.currentBookingId === booking.bookingId) {
+    await Vehicle.updateOne(
+      { vehicleId: booking.vehicleId, currentBookingId: booking.bookingId },
+      {
+        $set: {
+          vehicleStatus:
+            Number(vehicle.batteryPercentage || 0) < 20
+              ? "Low Battery"
+              : "Available",
+          assignedRider: "",
+          currentBookingId: "",
+          currentRiderId: "",
+          lockStatus: "Locked",
+        },
+      },
+      sessionOpts(session)
+    );
+  }
+
+  await Rider.updateOne(
+    {
+      riderId: booking.riderId,
+      currentBookingId: booking.bookingId,
+    },
+    {
+      $set: {
+        activeRide: false,
+        currentBookingId: "",
+        currentTripId: "",
+        updatedBy: "System",
+      },
+    },
+    sessionOpts(session)
+  );
+
+  if (hadPayment) await queueCancellationRefundIfPaid(booking, session);
+  return "released";
+}
 
 export async function releaseUnpaidBookings(limit = 50) {
   const unpaidCutoff = new Date(Date.now() - UNPAID_TTL_MS);
@@ -65,85 +152,25 @@ export async function releaseUnpaidBookings(limit = 50) {
     .lean();
 
   let released = 0;
+  let failed = 0;
 
   for (const row of [...stalledPickup, ...stale]) {
     const session = await startOptionalTransaction();
 
     try {
-      const bookingQuery = Booking.findOne({
-        bookingId: row.bookingId,
-        rideStatus: { $in: HELD_PRE_RIDE },
-        ...NOT_DELETED_FILTER,
-        $or: [
-          { pickupOTPVerified: { $ne: true } },
-          {
-            pickupOTPVerified: true,
-            rideStatus: "Ready For Pickup",
-            pickupOTPVerifiedAt: { $lte: stalledCutoff },
-          },
-        ],
-      });
-      const booking = session ? await bookingQuery.session(session) : await bookingQuery;
-
-      if (!booking) {
+      const outcome = await releaseHeldBooking(row.bookingId, stalledCutoff, session);
+      if (outcome === "missing") {
         await abortOptionalTransaction(session);
         continue;
       }
-
-      const vehicleQuery = Vehicle.findOne({
-        vehicleId: booking.vehicleId,
-      });
-      const vehicle = session ? await vehicleQuery.session(session) : await vehicleQuery;
-
-      if (vehicle && vehicle.currentBookingId === booking.bookingId) {
-        await Vehicle.updateOne(
-          { vehicleId: booking.vehicleId },
-          {
-            $set: {
-              vehicleStatus:
-                Number(vehicle.batteryPercentage || 0) < 20
-                  ? "Low Battery"
-                  : "Available",
-              assignedRider: "",
-              currentBookingId: "",
-              currentRiderId: "",
-              lockStatus: "Locked",
-            },
-          },
-          sessionOpts(session)
+      if (outcome === "requires_transaction") {
+        await abortOptionalTransaction(session);
+        failed += 1;
+        console.error(
+          "RELEASE PAID BOOKING REQUIRES REPLICA SET TRANSACTION:",
+          row.bookingId
         );
-      }
-
-      await Rider.updateOne(
-        {
-          riderId: booking.riderId,
-          currentBookingId: booking.bookingId,
-        },
-        {
-          $set: {
-            activeRide: false,
-            currentBookingId: "",
-            currentTripId: "",
-            updatedBy: "System",
-          },
-        },
-        sessionOpts(session)
-      );
-
-      const hadPayment = Number(booking.receivedAmount || 0) > 0.009;
-      booking.rideStatus = "Cancelled";
-      booking.cancelledBy = "System";
-      booking.cancellationReason = booking.pickupOTPVerified
-        ? "Pickup confirmed but the ride was not started"
-        : hadPayment
-          ? "Abandoned partial payment expired"
-          : "Unpaid reservation expired";
-      booking.pickupOTP = "";
-      booking.pickupOTPExpiry = null;
-      booking.updatedBy = "System";
-      await booking.save(sessionOpts(session));
-      if (hadPayment) {
-        await queueCancellationRefundIfPaid(booking, session);
+        continue;
       }
 
       await commitOptionalTransaction(session);
@@ -152,12 +179,29 @@ export async function releaseUnpaidBookings(limit = 50) {
       await abortOptionalTransaction(session);
       if (isMongoTransactionUnsupported(error)) {
         console.error("RELEASE UNPAID BOOKING STANDALONE FALLBACK:", row.bookingId);
+        try {
+          const outcome = await releaseHeldBooking(row.bookingId, stalledCutoff, null);
+          if (outcome === "released") released += 1;
+          if (outcome === "requires_transaction") {
+            failed += 1;
+            console.error(
+              "RELEASE PAID BOOKING REQUIRES REPLICA SET TRANSACTION:",
+              row.bookingId
+            );
+          }
+          continue;
+        } catch (fallbackError) {
+          failed += 1;
+          console.error("RELEASE UNPAID BOOKING FALLBACK ERROR:", row.bookingId, fallbackError);
+          continue;
+        }
       }
+      failed += 1;
       console.error("RELEASE UNPAID BOOKING ERROR:", row.bookingId, error);
     }
   }
 
-  return { scanned: stale.length, released };
+  return { scanned: stale.length + stalledPickup.length, released, failed };
 }
 
 export async function openDueRtoDays(limit = 80) {
@@ -250,7 +294,7 @@ export async function runUnpaidBookingSweep(source = "cron") {
       releaseUnpaidBookings(100),
       openDueRtoDays(80),
     ]);
-    await recordJobHeartbeat("unpaidSweep", { unpaid, rto, source });
+    await recordJobHeartbeat("unpaidSweep", { unpaid, rto, source }, unpaid.failed === 0);
     return { skipped: false as const, unpaid, rto };
   } catch (error) {
     const message = String(error instanceof Error ? error.message : error);
