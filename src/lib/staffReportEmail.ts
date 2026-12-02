@@ -46,13 +46,16 @@ export type StaffReportEmailIssue =
 
 function normalizedFromEmail(value: unknown) {
   const from = String(value || "").trim();
-  if (!from || /[\r\n<>]/.test(from)) return "";
-  return normalizedStaffEmail(from);
+  if (!from || /[\r\n]/.test(from)) return "";
+  const named = from.match(/^([^<>]{1,100})\s*<([^<>]+)>$/);
+  const email = normalizedStaffEmail(named ? named[2] : from);
+  if (!email) return "";
+  return named ? `${named[1].trim().replace(/\s+/g, " ")} <${email}>` : email;
 }
 
 export function getStaffReportEmailConfiguration() {
-  const apiKeyConfigured = Boolean(env("STAFF_REPORTS_RESEND_API_KEY"));
-  const fromEmail = env("STAFF_REPORTS_FROM_EMAIL");
+  const apiKeyConfigured = Boolean(env("STAFF_REPORTS_RESEND_API_KEY") || env("RESEND_API_KEY"));
+  const fromEmail = env("STAFF_REPORTS_FROM_EMAIL") || env("NOTIFY_FROM_EMAIL");
   const fromEmailConfigured = Boolean(normalizedFromEmail(fromEmail));
   const missingSettings = [
     ...(!apiKeyConfigured ? ["STAFF_REPORTS_RESEND_API_KEY"] : []),
@@ -84,8 +87,8 @@ function issueMessage(issue: StaffReportEmailIssue) {
 export async function sendStaffReportEmail(input: StaffReportEmailInput) {
   const rawManagerEmail = String(input.managerEmail || "").trim();
   const managerEmail = normalizedStaffEmail(rawManagerEmail);
-  const resend = env("STAFF_REPORTS_RESEND_API_KEY");
-  const rawFromEmail = env("STAFF_REPORTS_FROM_EMAIL");
+  const resend = env("STAFF_REPORTS_RESEND_API_KEY") || env("RESEND_API_KEY");
+  const rawFromEmail = env("STAFF_REPORTS_FROM_EMAIL") || env("NOTIFY_FROM_EMAIL");
   const fromEmail = normalizedFromEmail(rawFromEmail);
   const recipients = [...new Set([managerEmail, ...normalizedStaffCc(input.ccEmails)].filter(Boolean))];
   const notConfigured = (issue: StaffReportEmailIssue) => ({

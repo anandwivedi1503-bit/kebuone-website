@@ -16,8 +16,10 @@ shown in the Reports tab so Helpdesk can retry or correct the setup.
 4. Run **Deploy to EC2** once after adding the secrets. Future pushes to `main`
    also carry the settings to the server.
 
-These settings are intentionally separate from the website's booking and
-payment email variables.
+Dedicated report settings take priority, so reports can use a separate Resend
+key and sender without changing booking and payment notifications. For an
+existing deployment, Staff & Sales Ops falls back to `RESEND_API_KEY` and
+`NOTIFY_FROM_EMAIL` if the dedicated values are absent.
 
 ## Recipient routing
 
