@@ -90,10 +90,11 @@ export async function POST(req: Request) {
   const vehicleType = "EV Scooter";
   const workerLocation = clean(body.workerLocation, 120);
   const interested = clean(body.interested, 8);
-  const budgetPreference = clean(body.budgetPreference, 120);
+  const budgetPreference = clean(body.budgetPreference, 20);
   const remarks = clean(body.remarks, 1000);
-  const followUpInput = clean(body.followUpAt, 40);
-  const followUpAt = followUpInput ? new Date(followUpInput) : null;
+  if (budgetPreference && !["Hourly", "Daily", "Weekly", "Monthly"].includes(budgetPreference)) {
+    return NextResponse.json({ success: false, message: "Choose an hourly, daily, weekly, or monthly budget plan." }, { status: 400 });
+  }
 
   if (!workerName || !/^[6-9]\d{9}$/.test(phone) || !platform || !workerLocation || !["Yes", "No"].includes(interested)) {
     return NextResponse.json(
@@ -101,10 +102,6 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  if (followUpInput && (!followUpAt || !Number.isFinite(followUpAt.getTime()))) {
-    return NextResponse.json({ success: false, message: "Enter a valid follow-up date." }, { status: 400 });
-  }
-
   await connectDB();
   const owner = await AdminStaff.findOne({ username: gate.session.username, isActive: true })
     .select("workArea")
@@ -139,7 +136,6 @@ export async function POST(req: Request) {
       area: assignedArea,
       capturedForDate: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()),
       budgetPreference,
-      followUpAt,
       remarks,
       createdBy: gate.session.username,
       createdByName: gate.session.displayName || gate.session.username,
