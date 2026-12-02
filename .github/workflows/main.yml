@@ -32,11 +32,13 @@ jobs:
           PICKUP_OTP_TEST_PHONE: ${{ secrets.EVUDDY_PICKUP_OTP_TEST_PHONE }}
           NEXULAR_API_KEY: ${{ secrets.NEXULAR_API_KEY }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          STAFF_REPORTS_RESEND_API_KEY: ${{ secrets.STAFF_REPORTS_RESEND_API_KEY }}
+          STAFF_REPORTS_FROM_EMAIL: ${{ secrets.STAFF_REPORTS_FROM_EMAIL }}
         with:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
           key: ${{ secrets.SSH_KEY }}
-          envs: MAPS_KEY,PICKUP_OTP_TEST_PHONE,NEXULAR_API_KEY,CRON_SECRET
+          envs: MAPS_KEY,PICKUP_OTP_TEST_PHONE,NEXULAR_API_KEY,CRON_SECRET,STAFF_REPORTS_RESEND_API_KEY,STAFF_REPORTS_FROM_EMAIL
           command_timeout: 20m
           script: |
             cd ~/kebuone-website
@@ -60,6 +62,16 @@ jobs:
               grep -v '^CRON_SECRET=' .env.local > .env.local.new || true
               mv .env.local.new .env.local 2>/dev/null || true
               printf 'CRON_SECRET=%s\n' "$CRON_SECRET" >> .env.local
+            fi
+            if [ -n "$STAFF_REPORTS_RESEND_API_KEY" ]; then
+              grep -v '^STAFF_REPORTS_RESEND_API_KEY=' .env.local > .env.local.new || true
+              mv .env.local.new .env.local 2>/dev/null || true
+              printf 'STAFF_REPORTS_RESEND_API_KEY=%s\n' "$STAFF_REPORTS_RESEND_API_KEY" >> .env.local
+            fi
+            if [ -n "$STAFF_REPORTS_FROM_EMAIL" ]; then
+              grep -v '^STAFF_REPORTS_FROM_EMAIL=' .env.local > .env.local.new || true
+              mv .env.local.new .env.local 2>/dev/null || true
+              printf 'STAFF_REPORTS_FROM_EMAIL=%s\n' "$STAFF_REPORTS_FROM_EMAIL" >> .env.local
             fi
             chmod 600 .env.local
             chmod +x deploy.sh

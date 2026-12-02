@@ -33,7 +33,10 @@ type Report = {
   _id: string; username: string; displayName?: string; reportType: string; periodStart: string; periodEnd: string;
   department?: string; hasAttachment?: boolean; attachmentFileName?: string;
   summary: string; accomplishments?: string; blockers?: string; submittedAt: string; reviewStatus?: string; reviewNote?: string;
-  managerEmailStatus?: string; canForward?: boolean; canReview?: boolean; gigWorkerLeadCount?: number;
+  managerEmailStatus?: string; managerEmailIssue?: string; canForward?: boolean; canReview?: boolean; gigWorkerLeadCount?: number;
+};
+type ReportEmailSetup = {
+  provider: "Resend"; apiKeyConfigured: boolean; fromEmailConfigured: boolean; ready: boolean; missingSettings: string[];
 };
 type SalesMember = { _id: string; username: string; displayName: string; phone?: string; email?: string; workArea: string; reportingManagerEmail?: string; reportCcEmails?: string[]; isActive: boolean };
 type StaffMessage = { _id: string; fromUsername: string; fromDisplayName?: string; toUsername: string; text?: string; audioUrl?: string; readAt?: string | null; createdAt: string };
@@ -69,6 +72,19 @@ function defaultReportPeriod(type: string, today = indiaToday()) {
 }
 const isoIndiaDate = (value: string) => new Date(`${value}T00:00:00+05:30`).toISOString();
 const prettyDate = (value?: string | null) => value ? new Date(value).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "—";
+function reportEmailIssueLabel(issue?: string) {
+  switch (issue) {
+    case "MISSING_MANAGER_EMAIL": return "Reporting manager email is missing. Add it in Team Access or Sales team settings.";
+    case "INVALID_MANAGER_EMAIL": return "Reporting manager email is invalid. Correct it in Team Access or Sales team settings.";
+    case "MISSING_API_KEY": return "Resend API key is not configured on the app server.";
+    case "MISSING_FROM_EMAIL": return "Verified sender mailbox is not configured on the app server.";
+    case "INVALID_FROM_EMAIL": return "Sender must be a valid mailbox on a Resend-verified domain.";
+    case "PROVIDER_REJECTED": return "Resend rejected the message. Helpdesk should check the server mail log and verify the key and sender domain.";
+    case "PROVIDER_UNAVAILABLE": return "Resend could not be reached. Try again when the connection recovers.";
+    case "ATTACHMENT_READ_FAILED": return "The saved report PDF could not be read. Re-upload the PDF and resubmit.";
+    default: return "Email was not confirmed. Helpdesk can check setup and retry the saved report.";
+  }
+}
 
 async function readJson(url: string) {
   const response = await fetch(url, { cache: "no-store", credentials: "include" });
@@ -89,6 +105,7 @@ export default function StaffOperationsDashboard({ session }: { session: Session
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [activeShift, setActiveShift] = useState<Shift | null>(null);
   const [reports, setReports] = useState<Report[]>([]);
+  const [reportEmailSetup, setReportEmailSetup] = useState<ReportEmailSetup | null>(null);
   const [locations, setLocations] = useState<Location[]>([]);
   const [salesTeam, setSalesTeam] = useState<SalesMember[]>([]);
   const [staffMessages, setStaffMessages] = useState<StaffMessage[]>([]);
@@ -163,12 +180,13 @@ export default function StaffOperationsDashboard({ session }: { session: Session
       setReportHasMore(Boolean(reportData.pagination?.hasMore));
       setWorkArea(String(profileData.data?.workArea || ""));
       if (canManageOps) {
-        const [locationData, teamData, messageData] = await Promise.all([
-          readJson("/api/staff-ops/location"), readJson("/api/staff-ops/sales-team"), readJson("/api/staff-ops/messages"),
+        const [locationData, teamData, messageData, emailSetupData] = await Promise.all([
+          readJson("/api/staff-ops/location"), readJson("/api/staff-ops/sales-team"), readJson("/api/staff-ops/messages"), readJson("/api/staff-ops/email-status"),
         ]);
         setLocations(locationData.data || []);
         setSalesTeam(teamData.data || []);
         setStaffMessages(messageData.data || []);
+        setReportEmailSetup(emailSetupData.data || null);
       } else if (canAccessMessages) {
         const messageData = await readJson("/api/staff-ops/messages");
         setStaffMessages(messageData.data || []);
@@ -466,7 +484,9 @@ export default function StaffOperationsDashboard({ session }: { session: Session
       if (reportPdfInput.current) reportPdfInput.current.value = "";
       const leadCount = Number(data.data?.gigWorkerLeadCount) || 0;
       const leadSummary = isSales ? ` ${leadCount} gig-worker record${leadCount === 1 ? "" : "s"} included in the PDF.` : "";
-      setMessage(data.data?.emailStatus === "SENT" ? `Report${isSales ? " and lead PDF" : ""} sent to the configured reporting manager.${leadSummary}` : data.data?.emailStatus === "FAILED" ? `Report saved${leadSummary} Email delivery failed; ask Helpdesk to check the mail settings.` : `Report saved${leadSummary} Email delivery is not configured yet; the PDF download remains available here.`); await load();
+      setMessage(data.data?.emailStatus === "SENT"
+        ? `Report${isSales ? " and lead PDF" : ""} accepted by Resend for the reporting manager.${leadSummary} Ask the manager to check inbox and spam.`
+        : `Report saved${leadSummary} Email was not sent. ${data.data?.emailMessage || reportEmailIssueLabel(data.data?.emailIssue)}`); await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not submit report."); }
     finally { setBusy(false); }
   };
@@ -547,6 +567,13 @@ export default function StaffOperationsDashboard({ session }: { session: Session
 
       {error ? <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p> : null}
       {message ? <p role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p> : null}
+      {canManageOps && reportEmailSetup ? <section className={`mb-4 rounded-2xl border p-4 ${reportEmailSetup.ready ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`} aria-label="Staff report email setup">
+        <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-[#0A1134]">Staff report email · {reportEmailSetup.ready ? "settings loaded" : "setup incomplete"}</strong><span className={`rounded-full px-3 py-1 text-xs font-semibold ${reportEmailSetup.ready ? "bg-white text-emerald-800" : "bg-white text-amber-800"}`}>{reportEmailSetup.provider}</span></div>
+        {reportEmailSetup.ready
+          ? <p className="mt-2 text-sm text-emerald-900">The mail key and sender reached the app server. Resend still needs to accept a real message; verify a report sender domain and submit a test report before relying on email.</p>
+          : <><p className="mt-2 text-sm text-amber-900">Add these GitHub Actions repository secrets, then run <strong>Deploy to EC2</strong>:</p><ul className="mt-1 list-disc pl-5 text-sm text-amber-900">{reportEmailSetup.missingSettings.map((item) => <li key={item}><code>{item}</code></li>)}</ul></>}
+        <p className="mt-2 text-xs text-slate-600">Also set each employee’s reporting manager email and optional CC list in Team Access or Sales team settings.</p>
+      </section> : null}
       <nav className="no-print mb-5 flex flex-wrap gap-2" aria-label="Staff operations sections">
         {tabs.map(([id, label]) => <button key={id} type="button" onClick={() => setTab(id)} className={`rounded-full px-4 py-2 text-sm font-semibold ${tab === id ? "bg-[#0A1134] text-white" : "bg-white text-slate-700 ring-1 ring-slate-200"}`}>{label}</button>)}
         {canManageOps ? <button type="button" onClick={() => window.print()} className="ml-auto rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Print</button> : null}
@@ -634,7 +661,7 @@ export default function StaffOperationsDashboard({ session }: { session: Session
           </DashboardCard>
           <DashboardCard>
             <h2 className="text-lg font-bold text-[#0A1134]">Submitted reports</h2>
-              <div className="mt-3 space-y-3">{reports.map((report) => <article key={report._id} className="rounded-xl border border-slate-100 p-3"><div className="flex flex-wrap justify-between gap-2"><strong>{report.reportType} · {report.displayName || report.username} · {report.department || "Team"}</strong><span className="rounded-full bg-slate-100 px-3 py-1 text-xs">{report.reviewStatus || "SUBMITTED"}</span></div><p className="mt-1 text-xs text-slate-500">{prettyDate(report.periodStart)} – {prettyDate(report.periodEnd)} · submitted {prettyDate(report.submittedAt)}</p>{(Number(report.gigWorkerLeadCount) > 0 || (report.username === session?.username && isSales)) ? <p className="mt-1 text-xs text-emerald-800">Gig-worker records included: {report.gigWorkerLeadCount || 0}</p> : null}<p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{report.summary}</p>{report.hasAttachment ? <a href={`/api/staff-ops/reports/${report._id}/attachment`} className="mt-2 inline-block text-sm font-semibold text-emerald-800 underline">Download PDF · {report.attachmentFileName || "employee-report.pdf"}</a> : null}{report.reviewNote ? <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><strong>Manager feedback:</strong> {report.reviewNote}</p> : null}{report.username === session?.username && report.reviewStatus === "CHANGES_REQUESTED" ? <button onClick={() => editReport(report)} className="no-print mt-3 rounded-full bg-[#0A1134] px-4 py-2 text-xs font-bold text-white">Correct and resubmit</button> : null}{report.accomplishments ? <p className="mt-2 text-sm text-slate-600"><strong>Accomplishments:</strong> {report.accomplishments}</p> : null}{report.blockers ? <p className="mt-2 text-sm text-amber-800"><strong>Blockers:</strong> {report.blockers}</p> : null}<p className="mt-2 text-xs text-slate-500">Manager email: {report.managerEmailStatus || "NOT_CONFIGURED"}</p>{report.canForward ? <button onClick={() => void forwardReport(report)} className="no-print mt-3 rounded-full bg-[#0A1134] px-4 py-2 text-xs font-bold text-white">Forward to reporting manager by email</button> : null}{report.canReview && report.reviewStatus === "SUBMITTED" ? <div className="no-print mt-3 flex gap-2"><button onClick={() => void reviewReport(report, "REVIEWED")} className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">Mark reviewed</button><button onClick={() => void reviewReport(report, "CHANGES_REQUESTED")} className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">Request changes</button></div> : null}</article>)}{!reports.length ? <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-500">No reports submitted yet.</p> : null}</div>
+              <div className="mt-3 space-y-3">{reports.map((report) => <article key={report._id} className="rounded-xl border border-slate-100 p-3"><div className="flex flex-wrap justify-between gap-2"><strong>{report.reportType} · {report.displayName || report.username} · {report.department || "Team"}</strong><span className="rounded-full bg-slate-100 px-3 py-1 text-xs">{report.reviewStatus || "SUBMITTED"}</span></div><p className="mt-1 text-xs text-slate-500">{prettyDate(report.periodStart)} – {prettyDate(report.periodEnd)} · submitted {prettyDate(report.submittedAt)}</p>{(Number(report.gigWorkerLeadCount) > 0 || (report.username === session?.username && isSales)) ? <p className="mt-1 text-xs text-emerald-800">Gig-worker records included: {report.gigWorkerLeadCount || 0}</p> : null}<p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{report.summary}</p>{report.hasAttachment ? <a href={`/api/staff-ops/reports/${report._id}/attachment`} className="mt-2 inline-block text-sm font-semibold text-emerald-800 underline">Download PDF · {report.attachmentFileName || "employee-report.pdf"}</a> : null}{report.reviewNote ? <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><strong>Manager feedback:</strong> {report.reviewNote}</p> : null}{report.username === session?.username && report.reviewStatus === "CHANGES_REQUESTED" ? <button onClick={() => editReport(report)} className="no-print mt-3 rounded-full bg-[#0A1134] px-4 py-2 text-xs font-bold text-white">Correct and resubmit</button> : null}{report.accomplishments ? <p className="mt-2 text-sm text-slate-600"><strong>Accomplishments:</strong> {report.accomplishments}</p> : null}{report.blockers ? <p className="mt-2 text-sm text-amber-800"><strong>Blockers:</strong> {report.blockers}</p> : null}<p className="mt-2 text-xs text-slate-500">Manager email: {report.managerEmailStatus || "NOT_CONFIGURED"}</p>{report.managerEmailIssue ? <p className="mt-1 text-sm text-amber-800">{reportEmailIssueLabel(report.managerEmailIssue)}</p> : null}{report.canForward ? <button onClick={() => void forwardReport(report)} className="no-print mt-3 rounded-full bg-[#0A1134] px-4 py-2 text-xs font-bold text-white">{report.managerEmailStatus === "SENT" ? "Forward to reporting manager by email" : "Retry email delivery"}</button> : null}{report.canReview && report.reviewStatus === "SUBMITTED" ? <div className="no-print mt-3 flex gap-2"><button onClick={() => void reviewReport(report, "REVIEWED")} className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">Mark reviewed</button><button onClick={() => void reviewReport(report, "CHANGES_REQUESTED")} className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">Request changes</button></div> : null}</article>)}{!reports.length ? <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-500">No reports submitted yet.</p> : null}</div>
             <div className="no-print mt-4 flex items-center justify-between"><button disabled={reportPage <= 1} onClick={() => setReportPage((p) => Math.max(1, p - 1))} className="rounded-full border px-4 py-2 text-sm disabled:opacity-40">Previous</button><span className="text-sm text-slate-500">Page {reportPage}</span><button disabled={!reportHasMore} onClick={() => setReportPage((p) => p + 1)} className="rounded-full border px-4 py-2 text-sm disabled:opacity-40">Next</button></div>
           </DashboardCard>
         </div>

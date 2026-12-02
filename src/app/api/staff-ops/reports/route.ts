@@ -148,6 +148,14 @@ export async function POST(req: Request) {
     ...(uploadedPdf ? { reportPdf: { filename: uploadedPdf.fileName, contentBase64: uploadedPdf.contentBase64 } } : {}),
     ...(salesLeadReport ? { gigWorkerLeadCount: salesLeadReport.count, leadsPdf: salesLeadReport.leadsPdf } : {}),
   });
-  await StaffReport.updateOne({ _id: report._id }, { $set: { managerEmailStatus: emailResult.status, managerEmailSentAt: emailResult.status === "SENT" ? new Date() : null, managerEmailRecipients: emailResult.recipients }, $push: { emailHistory: { sentBy: gate.session.username, recipients: emailResult.recipients, sentAt: new Date(), status: emailResult.status, routeType: "SUBMISSION" } } });
-  return NextResponse.json({ success: true, data: { id: report._id, emailStatus: emailResult.status, gigWorkerLeadCount: salesLeadReport?.count ?? null } }, { status: 201 });
+  await StaffReport.updateOne({ _id: report._id }, {
+    $set: {
+      managerEmailStatus: emailResult.status,
+      managerEmailIssue: emailResult.issue || "",
+      managerEmailSentAt: emailResult.status === "SENT" ? new Date() : null,
+      managerEmailRecipients: emailResult.recipients,
+    },
+    $push: { emailHistory: { sentBy: gate.session.username, recipients: emailResult.recipients, sentAt: new Date(), status: emailResult.status, issue: emailResult.issue || "", routeType: "SUBMISSION" } },
+  });
+  return NextResponse.json({ success: true, data: { id: report._id, emailStatus: emailResult.status, emailIssue: emailResult.issue || "", emailMessage: emailResult.message, gigWorkerLeadCount: salesLeadReport?.count ?? null } }, { status: 201 });
 }

@@ -66,8 +66,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     ...(salesLeadReport ? { gigWorkerLeadCount: salesLeadReport.count, leadsPdf: salesLeadReport.leadsPdf } : {}),
   });
   await StaffReport.updateOne({ _id: report._id }, {
-    $set: { managerEmailStatus: result.status, managerEmailSentAt: result.status === "SENT" ? new Date() : null, managerEmailRecipients: result.recipients },
-    $push: { emailHistory: { sentBy: gate.session.username, recipients: result.recipients, sentAt: new Date(), status: result.status, routeType: "FORWARD" } },
+    $set: { managerEmailStatus: result.status, managerEmailIssue: result.issue || "", managerEmailSentAt: result.status === "SENT" ? new Date() : null, managerEmailRecipients: result.recipients },
+    $push: { emailHistory: { sentBy: gate.session.username, recipients: result.recipients, sentAt: new Date(), status: result.status, issue: result.issue || "", routeType: "FORWARD" } },
   });
-  return NextResponse.json({ success: result.status === "SENT", data: { emailStatus: result.status, recipients: result.recipients }, message: result.status === "SENT" ? "Report forwarded by email." : "Email could not be sent. Check the mail configuration and try again." }, { status: result.status === "SENT" ? 200 : 502 });
+  return NextResponse.json({ success: result.status === "SENT", data: { emailStatus: result.status, emailIssue: result.issue || "", recipients: result.recipients }, message: result.status === "SENT" ? "Report forwarded by email." : result.message }, { status: result.status === "SENT" ? 200 : 502 });
 }

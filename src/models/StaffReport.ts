@@ -20,6 +20,11 @@ const StaffReportSchema = new mongoose.Schema(
     reviewNote: { type: String, trim: true, maxlength: 1000, default: "" },
     submittedAt: { type: Date, required: true, default: Date.now },
     managerEmailStatus: { type: String, enum: ["SENT", "FAILED", "NOT_CONFIGURED"], default: "NOT_CONFIGURED" },
+    managerEmailIssue: {
+      type: String,
+      enum: ["", "MISSING_MANAGER_EMAIL", "INVALID_MANAGER_EMAIL", "MISSING_API_KEY", "MISSING_FROM_EMAIL", "INVALID_FROM_EMAIL", "PROVIDER_REJECTED", "PROVIDER_UNAVAILABLE", "ATTACHMENT_READ_FAILED"],
+      default: "",
+    },
     managerEmailSentAt: { type: Date, default: null },
     managerEmailRecipients: { type: [String], default: [] },
     emailHistory: [{
@@ -27,6 +32,11 @@ const StaffReportSchema = new mongoose.Schema(
       recipients: { type: [String], default: [] },
       sentAt: { type: Date, default: Date.now },
       status: { type: String, enum: ["SENT", "FAILED", "NOT_CONFIGURED"], default: "NOT_CONFIGURED" },
+      issue: {
+        type: String,
+        enum: ["", "MISSING_MANAGER_EMAIL", "INVALID_MANAGER_EMAIL", "MISSING_API_KEY", "MISSING_FROM_EMAIL", "INVALID_FROM_EMAIL", "PROVIDER_REJECTED", "PROVIDER_UNAVAILABLE", "ATTACHMENT_READ_FAILED"],
+        default: "",
+      },
       routeType: { type: String, enum: ["SUBMISSION", "FORWARD"], default: "SUBMISSION" },
     }],
   },
