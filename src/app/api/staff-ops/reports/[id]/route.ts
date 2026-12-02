@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 
 import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
-import { canManageStaffOperations, isSalesStaff, isStaffReportRecipient } from "@/lib/staffOpsAccess";
+import { canReviewStaffReport, isSalesStaff } from "@/lib/staffOpsAccess";
 import StaffReport from "@/models/StaffReport";
 import AdminStaff from "@/models/AdminStaff";
 import { sendStaffReportEmail } from "@/lib/staffReportEmail";
@@ -38,14 +38,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
   await connectDB();
   const isReviewAction = typeof body.reviewStatus === "string";
-  const currentReport = await StaffReport.findById(id).lean() as { username: string } | null;
+  const currentReport = await StaffReport.findById(id).select("username department").lean() as { username: string; department?: string } | null;
   if (!currentReport) return NextResponse.json({ success: false, message: "Report not found." }, { status: 404 });
-  const author = await AdminStaff.findOne({ username: currentReport.username }).select("displayName department reportingManagerEmail reportCcEmails").lean() as {
-    displayName?: string; department?: string; reportingManagerEmail?: string; reportCcEmails?: string[];
+  const author = await AdminStaff.findOne({ username: currentReport.username }).select("displayName department jobTitle reportingManagerEmail reportCcEmails").lean() as {
+    displayName?: string; department?: string; jobTitle?: string; reportingManagerEmail?: string; reportCcEmails?: string[];
   } | null;
-  const isRecipient = isStaffReportRecipient(gate.session, author);
-  if (isReviewAction && (currentReport.username === gate.session.username || (!canManageStaffOperations(gate.session) && !isRecipient))) {
-    return NextResponse.json({ success: false, message: "Only Helpdesk, HR, or a reporting manager/CC recipient can review this report." }, { status: 403 });
+  const reportAuthor = { ...author, department: currentReport.department || author?.department };
+  if (isReviewAction && !canReviewStaffReport(gate.session, currentReport.username, reportAuthor)) {
+    return NextResponse.json({ success: false, message: "You can review reports only within your team scope or reporting line." }, { status: 403 });
   }
   if (!isReviewAction) {
     const summary = String(body.summary || "").trim().slice(0, 5000);
@@ -169,9 +169,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const reviewNote = String(body.reviewNote || "").trim().slice(0, 1000);
   if (reviewStatus === "CHANGES_REQUESTED" && !reviewNote) {
     return NextResponse.json({ success: false, message: "Add a note explaining the requested changes." }, { status: 400 });
-  }
-  if (!canManageStaffOperations(gate.session) && !isRecipient) {
-    return NextResponse.json({ success: false, message: "You cannot review this report." }, { status: 403 });
   }
   const report = await StaffReport.findOneAndUpdate(
     { _id: id, username: { $ne: gate.session.username } },

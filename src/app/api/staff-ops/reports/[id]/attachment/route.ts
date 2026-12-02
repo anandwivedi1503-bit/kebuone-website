@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 
 import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
-import { canManageStaffOperations, isStaffReportRecipient } from "@/lib/staffOpsAccess";
+import { canAccessStaffReport } from "@/lib/staffOpsAccess";
 import { readStaffReportPdf } from "@/lib/staffReportAttachment";
 import AdminStaff from "@/models/AdminStaff";
 import StaffReport from "@/models/StaffReport";
@@ -22,10 +22,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   } | null;
   if (!report) return NextResponse.json({ success: false, message: "Report not found." }, { status: 404 });
   if (!report.attachmentPublicId) return NextResponse.json({ success: false, message: "This report has no PDF attachment." }, { status: 404 });
-  const author = await AdminStaff.findOne({ username: report.username }).select("reportingManagerEmail reportCcEmails").lean() as {
-    reportingManagerEmail?: string; reportCcEmails?: string[];
+  const author = await AdminStaff.findOne({ username: report.username }).select("department jobTitle reportingManagerEmail reportCcEmails").lean() as {
+    department?: string; jobTitle?: string; reportingManagerEmail?: string; reportCcEmails?: string[];
   } | null;
-  const allowed = report.username === gate.session.username || canManageStaffOperations(gate.session) || isStaffReportRecipient(gate.session, author);
+  const allowed = canAccessStaffReport(gate.session, report.username, author);
   if (!allowed) return NextResponse.json({ success: false, message: "You cannot access this report attachment." }, { status: 403 });
   try {
     const buffer = await readStaffReportPdf(report.attachmentPublicId);

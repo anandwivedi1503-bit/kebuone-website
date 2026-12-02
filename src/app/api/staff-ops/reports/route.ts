@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 
 import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
-import { canManageStaffOperations, isSalesStaff, isStaffReportRecipient } from "@/lib/staffOpsAccess";
+import { canAccessStaffReport, canReviewStaffReport, canViewAllStaffReports, isHelpdeskStaff, isSalesStaff } from "@/lib/staffOpsAccess";
 import AdminStaff from "@/models/AdminStaff";
 import StaffReport from "@/models/StaffReport";
 import { sendStaffReportEmail } from "@/lib/staffReportEmail";
-import { buildStaffReportLeadsPdf } from "@/lib/staffReportLeadsPdf";
+import { buildStaffReportLeadsPdf, countStaffReportLeads } from "@/lib/staffReportLeadsPdf";
 import { deleteStaffReportPdf, storeStaffReportPdf, storeStaffReportPdfBuffer } from "@/lib/staffReportAttachment";
 
 export const runtime = "nodejs";
@@ -21,7 +21,15 @@ export async function GET(req: Request) {
   await connectDB();
   const query: Record<string, unknown> = {};
   let visibleUsernames: string[] = [];
-  if (!canManageStaffOperations(gate.session)) {
+  if (!canViewAllStaffReports(gate.session) && isHelpdeskStaff(gate.session)) {
+    const salesStaff = await AdminStaff.find({
+      $or: [
+        { department: { $regex: "(^|\\s)sales(\\s|$)", $options: "i" } },
+        { jobTitle: { $regex: "(^|\\s)sales(\\s|$)", $options: "i" } },
+      ],
+    }).select("username").lean();
+    query.username = { $in: [...new Set([gate.session.username, ...salesStaff.map((member) => String(member.username))])] };
+  } else if (!canViewAllStaffReports(gate.session)) {
     const reportRecipients = gate.session.email
       ? await AdminStaff.find({
           $or: [
@@ -33,7 +41,7 @@ export async function GET(req: Request) {
     visibleUsernames = reportRecipients.map((member) => String(member.username));
     query.username = visibleUsernames.length ? { $in: [...visibleUsernames, gate.session.username] } : gate.session.username;
   }
-  else if (canManageStaffOperations(gate.session) && url.searchParams.get("username")) query.username = String(url.searchParams.get("username")).slice(0, 40);
+  if (canViewAllStaffReports(gate.session) && url.searchParams.get("username")) query.username = String(url.searchParams.get("username")).slice(0, 40);
   const type = String(url.searchParams.get("type") || "").toUpperCase();
   if (["DAILY", "WEEKLY", "MONTHLY"].includes(type)) query.reportType = type;
 
@@ -49,8 +57,15 @@ export async function GET(req: Request) {
   const staffByUser = new Map(staff.map((member) => [member.username, member]));
   const data = reports.map((report) => {
     const author = staffByUser.get(report.username);
-    const isRecipient = isStaffReportRecipient(gate.session, author);
     const salesReport = isSalesStaff({ role: "staff", department: report.department || author?.department, jobTitle: author?.jobTitle });
+    const canAccess = canAccessStaffReport(gate.session, report.username, {
+      ...author,
+      department: report.department || author?.department,
+    });
+    const canReview = canReviewStaffReport(gate.session, report.username, {
+      ...author,
+      department: report.department || author?.department,
+    });
     const safeReport: Record<string, unknown> = { ...report };
     delete safeReport.attachmentPublicId;
     delete safeReport.leadsPdfPublicId;
@@ -64,14 +79,15 @@ export async function GET(req: Request) {
       hasLeadsPdf: Boolean(report.leadsPdfPublicId) || salesReport,
       isSalesReport: salesReport,
       leadsPdfFileName: report.leadsPdfFileName || "",
-      canForward: Boolean(report.username === gate.session!.username || isRecipient || canManageStaffOperations(gate.session)),
-      canReview: Boolean(report.username !== gate.session!.username && (canManageStaffOperations(gate.session) || isRecipient)),
+      canForward: canAccess,
+      canReview,
     };
   });
   return NextResponse.json({ success: true, data, pagination: { page, limit, hasMore } });
 }
 
-async function handleStaffReportPost(req: Request) {
+async function handleStaffReportPost(req: Request, setStage: (stage: string) => void) {
+  setStage("authentication");
   const gate = await requireAdminDashboards("staffops");
   if (gate.error) return gate.error;
   if (!gate.session) return unauthorizedResponse();
@@ -107,6 +123,7 @@ async function handleStaffReportPost(req: Request) {
     return NextResponse.json({ success: false, message: "The date range does not match the selected report period." }, { status: 400 });
   }
 
+  setStage("database_connection");
   await connectDB();
   const exists = await StaffReport.exists({ username: gate.session.username, reportType, periodStart, periodEnd });
   if (exists) return NextResponse.json({ success: false, message: "A report for this period has already been submitted." }, { status: 409 });
@@ -114,11 +131,21 @@ async function handleStaffReportPost(req: Request) {
     displayName?: string; department?: string; reportingManagerEmail?: string; reportCcEmails?: string[];
   } | null;
   const employeeName = employee?.displayName || gate.session.displayName || gate.session.username;
-  const salesLeadReport = salesReport
-    ? await buildStaffReportLeadsPdf({ username: gate.session.username, employeeName, periodStart, periodEnd })
-    : null;
+  let salesLeadReport: { count: number; leadsPdf?: { filename: string; contentBase64: string } } | null = null;
+  let salesLeadPdfIssue = "";
+  if (salesReport) {
+    setStage("sales_leads_pdf_generation");
+    try {
+      salesLeadReport = await buildStaffReportLeadsPdf({ username: gate.session.username, employeeName, periodStart, periodEnd });
+    } catch (error) {
+      console.error("STAFF SALES LEADS PDF GENERATION FAILED:", error);
+      salesLeadPdfIssue = "The leads report was saved, but its PDF could not be generated. Use Download leads PDF or ask Helpdesk to retry.";
+      salesLeadReport = { count: await countStaffReportLeads({ username: gate.session.username, periodStart, periodEnd }) };
+    }
+  }
   let storedLeadsPdf: Awaited<ReturnType<typeof storeStaffReportPdfBuffer>> | null = null;
-  if (salesLeadReport) {
+  if (salesLeadReport?.leadsPdf) {
+    setStage("sales_leads_pdf_storage");
     try {
       storedLeadsPdf = await storeStaffReportPdfBuffer({
         buffer: Buffer.from(salesLeadReport.leadsPdf.contentBase64, "base64"),
@@ -134,6 +161,7 @@ async function handleStaffReportPost(req: Request) {
   }
   let uploadedPdf: Awaited<ReturnType<typeof storeStaffReportPdf>> | null = null;
   if (reportFile) {
+    setStage("employee_pdf_storage");
     try {
       uploadedPdf = await storeStaffReportPdf(reportFile, gate.session.username);
     } catch (error) {
@@ -143,6 +171,7 @@ async function handleStaffReportPost(req: Request) {
     }
   }
   let report;
+  setStage("report_database_save");
   try {
     report = await StaffReport.create({
       username: gate.session.username,
@@ -169,14 +198,19 @@ async function handleStaffReportPost(req: Request) {
     }
     throw error;
   }
+  setStage("report_email_delivery");
   const emailResult = await sendStaffReportEmail({
     reportId: String(report._id), employeeName,
     username: gate.session.username, managerEmail: employee?.reportingManagerEmail || "", ccEmails: employee?.reportCcEmails || [],
     reportType, periodStart, periodEnd, department: employee?.department || gate.session.department || "", summary,
     accomplishments: String(body.accomplishments || "").trim().slice(0, 3000), blockers: String(body.blockers || "").trim().slice(0, 2000),
     ...(uploadedPdf ? { reportPdf: { filename: uploadedPdf.fileName, contentBase64: uploadedPdf.contentBase64 } } : {}),
-    ...(salesLeadReport ? { gigWorkerLeadCount: salesLeadReport.count, leadsPdf: salesLeadReport.leadsPdf } : {}),
+    ...(salesLeadReport ? {
+      gigWorkerLeadCount: salesLeadReport.count,
+      ...(salesLeadReport.leadsPdf ? { leadsPdf: salesLeadReport.leadsPdf } : {}),
+    } : {}),
   });
+  setStage("report_email_status_save");
   try {
     await StaffReport.updateOne({ _id: report._id }, {
       $set: {
@@ -192,17 +226,30 @@ async function handleStaffReportPost(req: Request) {
     // just because email delivery metadata could not be written.
     console.error("STAFF REPORT EMAIL STATUS SAVE FAILED:", error);
   }
-  return NextResponse.json({ success: true, data: { id: report._id, emailStatus: emailResult.status, emailIssue: emailResult.issue || "", emailMessage: emailResult.message, gigWorkerLeadCount: salesLeadReport?.count ?? null, hasLeadsPdf: Boolean(salesLeadReport) } }, { status: 201 });
+  return NextResponse.json({ success: true, data: {
+    id: report._id,
+    emailStatus: emailResult.status,
+    emailIssue: emailResult.issue || "",
+    emailMessage: emailResult.message,
+    gigWorkerLeadCount: salesLeadReport?.count ?? null,
+    hasLeadsPdf: Boolean(salesLeadReport?.leadsPdf),
+    leadsPdfIssue: salesLeadPdfIssue,
+  } }, { status: 201 });
 }
 
 export async function POST(req: Request) {
+  let stage = "request_start";
   try {
-    return await handleStaffReportPost(req);
+    return await handleStaffReportPost(req, (currentStage) => { stage = currentStage; });
   } catch (error) {
-    console.error("STAFF REPORT SUBMISSION FAILED:", error);
+    console.error(`STAFF REPORT SUBMISSION FAILED at ${stage}:`, error);
     return NextResponse.json({
       success: false,
-      message: "The report could not be saved because the server encountered an error. Refresh Reports before retrying; if this continues, contact Helpdesk.",
+      message: stage === "report_database_save"
+        ? "The report could not be saved to the database. Refresh Reports before retrying; if this continues, contact Helpdesk."
+        : stage === "sales_leads_pdf_generation"
+          ? "The report could not be submitted because the gig-worker PDF step failed. Please retry; the server recorded the failing stage for Helpdesk."
+          : "The report could not be completed because the server encountered an error. Refresh Reports before retrying; if this continues, contact Helpdesk.",
     }, { status: 500 });
   }
 }
