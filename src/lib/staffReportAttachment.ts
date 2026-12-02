@@ -22,15 +22,12 @@ function isPdf(buffer: Buffer) {
   return buffer.length >= PDF_SIGNATURE.length && buffer.subarray(0, PDF_SIGNATURE.length).equals(PDF_SIGNATURE);
 }
 
-export async function storeStaffReportPdf(file: File, username: string): Promise<StoredStaffReportAttachment> {
-  if (file.size < 1 || file.size > MAX_REPORT_PDF_BYTES) {
+export async function storeStaffReportPdfBuffer(input: { buffer: Buffer; fileName: string; username: string }): Promise<StoredStaffReportAttachment> {
+  const { buffer, fileName, username } = input;
+  if (buffer.length < 1 || buffer.length > MAX_REPORT_PDF_BYTES) {
     throw new Error("Attach a PDF smaller than 4 MB.");
   }
-  if (file.type && file.type !== "application/pdf") {
-    throw new Error("Only PDF report attachments are accepted.");
-  }
-  const buffer = Buffer.from(await file.arrayBuffer());
-  if (buffer.length !== file.size || !isPdf(buffer)) {
+  if (!isPdf(buffer)) {
     throw new Error("The uploaded file is not a valid PDF.");
   }
 
@@ -51,10 +48,24 @@ export async function storeStaffReportPdf(file: File, username: string): Promise
 
   return {
     publicId: `staff-reports/${owner}/${publicId}`,
-    fileName: safeFileName(file.name),
+    fileName: safeFileName(fileName),
     sizeBytes: buffer.length,
     contentBase64: buffer.toString("base64"),
   };
+}
+
+export async function storeStaffReportPdf(file: File, username: string): Promise<StoredStaffReportAttachment> {
+  if (file.size < 1 || file.size > MAX_REPORT_PDF_BYTES) {
+    throw new Error("Attach a PDF smaller than 4 MB.");
+  }
+  if (file.type && file.type !== "application/pdf") {
+    throw new Error("Only PDF report attachments are accepted.");
+  }
+  const buffer = Buffer.from(await file.arrayBuffer());
+  if (buffer.length !== file.size) {
+    throw new Error("The uploaded file is not a valid PDF.");
+  }
+  return storeStaffReportPdfBuffer({ buffer, fileName: file.name, username });
 }
 
 export async function readStaffReportPdf(publicId: string) {

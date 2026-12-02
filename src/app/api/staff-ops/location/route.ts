@@ -63,7 +63,10 @@ export async function GET() {
   await connectDB();
   const activeStaff = await AdminStaff.find({
     isActive: true,
-    department: { $regex: "(^|\\s)sales(\\s|$)", $options: "i" },
+    $or: [
+      { department: { $regex: "(^|\\s)sales(\\s|$)", $options: "i" } },
+      { jobTitle: { $regex: "(^|\\s)sales(\\s|$)", $options: "i" } },
+    ],
   }).select("username displayName phone department").lean();
   const staffByUser = new Map(activeStaff.map((member) => [member.username, member]));
   const activeStaffUsernames = activeStaff.map((member) => member.username);

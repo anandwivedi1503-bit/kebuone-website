@@ -8,12 +8,13 @@ import StaffReport from "@/models/StaffReport";
 import AdminStaff from "@/models/AdminStaff";
 import { sendStaffReportEmail } from "@/lib/staffReportEmail";
 import { buildStaffReportLeadsPdf } from "@/lib/staffReportLeadsPdf";
-import { deleteStaffReportPdf, readStaffReportPdf, storeStaffReportPdf } from "@/lib/staffReportAttachment";
+import { deleteStaffReportPdf, readStaffReportPdf, storeStaffReportPdf, storeStaffReportPdfBuffer } from "@/lib/staffReportAttachment";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const gate = await requireAdminDashboards("staffops");
   if (gate.error) return gate.error;
   if (!gate.session) return unauthorizedResponse();
+  const salesReport = isSalesStaff(gate.session);
   const { id } = await params;
   if (!mongoose.isValidObjectId(id)) return NextResponse.json({ success: false, message: "Report not found." }, { status: 404 });
   const contentType = req.headers.get("content-type") || "";
@@ -25,7 +26,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     body = Object.fromEntries([...form.entries()].filter(([, value]) => typeof value === "string")) as Record<string, unknown>;
     const file = form.get("reportPdf");
     if (file && !(file instanceof File)) return NextResponse.json({ success: false, message: "Report attachment must be a PDF file." }, { status: 400 });
-    if (file instanceof File && file.size > 0) reportFile = file;
+    if (file instanceof File && file.size > 0) {
+      if (salesReport) return NextResponse.json({ success: false, message: "Sales reports automatically include the gig-worker leads PDF; no upload is needed." }, { status: 400 });
+      reportFile = file;
+    }
   } else {
     const parsedBody = await req.json().catch(() => ({}));
     body = parsedBody && typeof parsedBody === "object" && !Array.isArray(parsedBody)
@@ -45,12 +49,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
   if (!isReviewAction) {
     const summary = String(body.summary || "").trim().slice(0, 5000);
-    if (!summary) {
+    if (!salesReport && !summary) {
       return NextResponse.json({ success: false, message: "Enter an updated work summary." }, { status: 400 });
     }
     const editableReport = await StaffReport.findOne({ _id: id, username: gate.session.username, reviewStatus: "CHANGES_REQUESTED" }).lean() as {
       _id: mongoose.Types.ObjectId; reportType: string; periodStart: Date; periodEnd: Date;
       attachmentPublicId?: string; attachmentFileName?: string; attachmentSizeBytes?: number;
+      leadsPdfPublicId?: string;
     } | null;
     if (!editableReport) return NextResponse.json({ success: false, message: "Only a report returned for changes can be edited." }, { status: 409 });
     let uploadedPdf: Awaited<ReturnType<typeof storeStaffReportPdf>> | null = null;
@@ -100,7 +105,25 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const salesLeadReport = isSalesStaff(gate.session)
       ? await buildStaffReportLeadsPdf({ username: gate.session.username, employeeName, periodStart: report.periodStart, periodEnd: report.periodEnd })
       : null;
-    if (salesLeadReport) await StaffReport.updateOne({ _id: report._id }, { $set: { gigWorkerLeadCount: salesLeadReport.count } });
+    let storedLeadsPdf: Awaited<ReturnType<typeof storeStaffReportPdfBuffer>> | null = null;
+    if (salesLeadReport) {
+      try {
+        storedLeadsPdf = await storeStaffReportPdfBuffer({
+          buffer: Buffer.from(salesLeadReport.leadsPdf.contentBase64, "base64"),
+          fileName: salesLeadReport.leadsPdf.filename,
+          username: gate.session.username,
+        });
+      } catch (error) {
+        console.error("STAFF SALES LEADS PDF SAVE FAILED:", error);
+        storedLeadsPdf = null;
+      }
+    }
+    if (salesLeadReport) await StaffReport.updateOne({ _id: report._id }, { $set: {
+      gigWorkerLeadCount: salesLeadReport.count,
+      leadsPdfPublicId: storedLeadsPdf?.publicId || "",
+      leadsPdfFileName: storedLeadsPdf?.fileName || "",
+      leadsPdfSizeBytes: storedLeadsPdf?.sizeBytes || 0,
+    } });
     let reportPdf: { filename: string; contentBase64: string } | undefined;
     try {
       if (uploadedPdf) reportPdf = { filename: uploadedPdf.fileName, contentBase64: uploadedPdf.contentBase64 };
@@ -134,7 +157,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (uploadedPdf && editableReport.attachmentPublicId && uploadedPdf.publicId !== editableReport.attachmentPublicId) {
       await deleteStaffReportPdf(editableReport.attachmentPublicId);
     }
-    return NextResponse.json({ success: true, data: { id: report._id, emailStatus: emailResult.status, emailIssue: emailResult.issue || "", emailMessage: emailResult.message, gigWorkerLeadCount: salesLeadReport?.count ?? null } });
+    if (editableReport.leadsPdfPublicId && storedLeadsPdf?.publicId !== editableReport.leadsPdfPublicId) {
+      await deleteStaffReportPdf(editableReport.leadsPdfPublicId);
+    }
+    return NextResponse.json({ success: true, data: { id: report._id, emailStatus: emailResult.status, emailIssue: emailResult.issue || "", emailMessage: emailResult.message, gigWorkerLeadCount: salesLeadReport?.count ?? null, hasLeadsPdf: Boolean(salesLeadReport) } });
   }
   const reviewStatus = String(body.reviewStatus || "").toUpperCase();
   if (!["REVIEWED", "CHANGES_REQUESTED"].includes(reviewStatus)) {

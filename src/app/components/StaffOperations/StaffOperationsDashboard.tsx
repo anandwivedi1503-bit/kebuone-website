@@ -31,7 +31,7 @@ type Shift = {
 };
 type Report = {
   _id: string; username: string; displayName?: string; reportType: string; periodStart: string; periodEnd: string;
-  department?: string; hasAttachment?: boolean; attachmentFileName?: string;
+  department?: string; hasAttachment?: boolean; attachmentFileName?: string; hasLeadsPdf?: boolean; leadsPdfFileName?: string; isSalesReport?: boolean;
   summary: string; accomplishments?: string; blockers?: string; submittedAt: string; reviewStatus?: string; reviewNote?: string;
   managerEmailStatus?: string; managerEmailIssue?: string; canForward?: boolean; canReview?: boolean; gigWorkerLeadCount?: number;
 };
@@ -124,9 +124,9 @@ export default function StaffOperationsDashboard({ session }: { session: Session
   const [reportPage, setReportPage] = useState(1);
   const [reportHasMore, setReportHasMore] = useState(false);
   const [form, setForm] = useState<LeadForm>(emptyLead);
-  const [reportType, setReportType] = useState("WEEKLY");
-  const [periodStart, setPeriodStart] = useState(() => defaultReportPeriod("WEEKLY").start);
-  const [periodEnd, setPeriodEnd] = useState(() => defaultReportPeriod("WEEKLY").end);
+  const [reportType, setReportType] = useState(() => isSales ? "DAILY" : "WEEKLY");
+  const [periodStart, setPeriodStart] = useState(() => defaultReportPeriod(isSales ? "DAILY" : "WEEKLY").start);
+  const [periodEnd, setPeriodEnd] = useState(() => defaultReportPeriod(isSales ? "DAILY" : "WEEKLY").end);
   const [periodLeadCount, setPeriodLeadCount] = useState<number | null>(null);
   const [periodCountLoading, setPeriodCountLoading] = useState(false);
   const [leadCountRevision, setLeadCountRevision] = useState(0);
@@ -134,7 +134,6 @@ export default function StaffOperationsDashboard({ session }: { session: Session
   const [accomplishments, setAccomplishments] = useState("");
   const [blockers, setBlockers] = useState("");
   const [editingReportId, setEditingReportId] = useState<string | null>(null);
-  const [trackLocation, setTrackLocation] = useState(false);
   const [workMode, setWorkMode] = useState<"OFFICE" | "WORK_FROM_HOME">("OFFICE");
   const [shareAttendanceLocation, setShareAttendanceLocation] = useState(false);
   const [attendanceType, setAttendanceType] = useState<"FULL_DAY" | "HALF_DAY" | "SHORT_LEAVE">("FULL_DAY");
@@ -304,24 +303,38 @@ export default function StaffOperationsDashboard({ session }: { session: Session
 
   const sendPosition = useCallback(async (position: GeolocationPosition, force = false) => {
     const now = Date.now();
-    if (!force && now - lastLocationSentAt.current < 60_000) return;
+    if (!force && now - lastLocationSentAt.current < 60_000) return true;
     lastLocationSentAt.current = now;
     try {
-      await fetch("/api/staff-ops/location", {
+      const response = await fetch("/api/staff-ops/location", {
         method: "POST", credentials: "include", headers: jsonHeaders,
         body: JSON.stringify({ latitude: position.coords.latitude, longitude: position.coords.longitude, accuracyMeters: position.coords.accuracy }),
       });
-    } catch { /* The next GPS update retries while the shift remains active. */ }
+      return response.ok;
+    } catch { return false; }
   }, []);
 
   useEffect(() => {
     if (!activeShift?.active || !activeShift.locationTrackingEnabled || !navigator.geolocation) return;
+    let disposed = false;
+    const onPosition = (position: GeolocationPosition) => {
+      void sendPosition(position);
+    };
     watchId.current = navigator.geolocation.watchPosition(
-      (position) => { void sendPosition(position); },
+      onPosition,
       () => setError("Location permission or GPS is unavailable. Keep this page open and check device location settings."),
       { enableHighAccuracy: true, maximumAge: 30_000, timeout: 20_000 }
     );
+    const refreshPosition = () => {
+      if (disposed || document.visibilityState !== "visible") return;
+      navigator.geolocation.getCurrentPosition(onPosition, () => undefined, { enableHighAccuracy: true, maximumAge: 30_000, timeout: 20_000 });
+    };
+    const refreshTimer = window.setInterval(refreshPosition, 60_000);
+    document.addEventListener("visibilitychange", refreshPosition);
     return () => {
+      disposed = true;
+      window.clearInterval(refreshTimer);
+      document.removeEventListener("visibilitychange", refreshPosition);
       if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current);
       watchId.current = null;
     };
@@ -338,18 +351,24 @@ export default function StaffOperationsDashboard({ session }: { session: Session
       const selectedWorkMode = action === "check_in" ? (isSales ? "SALES_FIELD" : workMode) : (activeShift?.workMode || (isSales ? "SALES_FIELD" : "OFFICE"));
       const shouldCaptureLocation = isSales || (selectedWorkMode === "WORK_FROM_HOME" && (action === "check_in" ? shareAttendanceLocation : activeShift?.attendanceLocationSharingEnabled === true));
       const position = shouldCaptureLocation ? await getPosition() : null;
+      if (action === "check_in" && isSales && !position) {
+        throw new Error("Turn on phone Location and allow this website to access it, then start your shift again.");
+      }
       const response = await fetch("/api/staff-ops/attendance", {
         method: "POST", credentials: "include", headers: jsonHeaders,
         body: JSON.stringify({
           action,
           ...(action === "check_in" ? { workMode: selectedWorkMode, attendanceType, attendanceNote, shareAttendanceLocation } : {}),
-          locationTrackingEnabled: action === "check_in" && trackLocation,
+          locationTrackingEnabled: action === "check_in" && isSales,
           ...(position ? { latitude: position.coords.latitude, longitude: position.coords.longitude, accuracyMeters: position.coords.accuracy } : {}),
         }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.message || "Could not update attendance.");
-      if (position && trackLocation && action === "check_in") void sendPosition(position, true);
+      if (position && isSales && action === "check_in") {
+        const locationStarted = await sendPosition(position, true);
+        if (!locationStarted) setError("Shift started, but the live map has not received your first GPS update yet. Keep this page open and check location permission.");
+      }
       setMessage(`${action === "check_in" ? "Shift started." : "Shift ended."}${shouldCaptureLocation ? position ? " Attendance location recorded." : " Attendance saved, but location was unavailable." : ""}${action === "check_out" ? " Continuous location sharing has stopped." : ""}`);
       await load();
     } catch (cause) {
@@ -484,9 +503,11 @@ export default function StaffOperationsDashboard({ session }: { session: Session
       if (reportPdfInput.current) reportPdfInput.current.value = "";
       const leadCount = Number(data.data?.gigWorkerLeadCount) || 0;
       const leadSummary = isSales ? ` ${leadCount} gig-worker record${leadCount === 1 ? "" : "s"} included in the PDF.` : "";
-      setMessage(data.data?.emailStatus === "SENT"
-        ? `Report${isSales ? " and lead PDF" : ""} accepted by Resend for the reporting manager.${leadSummary} Ask the manager to check inbox and spam.`
-        : `Report saved${leadSummary} Email was not sent. ${data.data?.emailMessage || reportEmailIssueLabel(data.data?.emailIssue)}`); await load();
+      setMessage(isSales
+        ? `Leads report submitted. Its PDF is available in your Reports and Helpdesk portal.${leadSummary}${data.data?.emailStatus === "SENT" ? " It was also emailed to the configured recipients." : " Email is not configured yet; Helpdesk can download and forward the PDF."}`
+        : data.data?.emailStatus === "SENT"
+          ? "Report accepted by Resend for the reporting manager. Ask the manager to check inbox and spam."
+          : `Report saved. Email was not sent. ${data.data?.emailMessage || reportEmailIssueLabel(data.data?.emailIssue)}`); await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not submit report."); }
     finally { setBusy(false); }
   };
@@ -509,11 +530,6 @@ export default function StaffOperationsDashboard({ session }: { session: Session
     const link = document.createElement("a");
     link.href = `/api/staff-ops/leads/export${format === "pdf" ? "?format=pdf" : ""}`;
     link.click();
-  };
-
-  const exportPeriodLeadsPdf = () => {
-    const query = new URLSearchParams({ format: "pdf", from: periodStart, to: periodEnd });
-    downloadFile(`/api/staff-ops/leads/export?${query.toString()}`);
   };
 
   const changeReportType = (nextType: string) => {
@@ -577,7 +593,7 @@ export default function StaffOperationsDashboard({ session }: { session: Session
       <nav className="no-print mb-5 flex flex-wrap gap-2" aria-label="Staff operations sections">
         {tabs.map(([id, label]) => <button key={id} type="button" onClick={() => setTab(id)} className={`rounded-full px-4 py-2 text-sm font-semibold ${tab === id ? "bg-[#0A1134] text-white" : "bg-white text-slate-700 ring-1 ring-slate-200"}`}>{label}</button>)}
         {canManageOps ? <button type="button" onClick={() => window.print()} className="ml-auto rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Print</button> : null}
-        {canManageLeads ? <><button type="button" onClick={() => exportLeads("csv")} className={`${isSales ? "ml-auto" : ""} rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200`}>Download leads CSV (Excel)</button><button type="button" onClick={() => exportLeads("pdf")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Download leads PDF</button></> : null}
+        {canManageOps ? <><button type="button" onClick={() => exportLeads("csv")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Download leads CSV (Excel)</button><button type="button" onClick={() => exportLeads("pdf")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Download leads PDF</button></> : isSales ? <button type="button" onClick={() => exportLeads("pdf")} className="ml-auto rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Download leads PDF</button> : null}
         {canManageAttendance ? <button type="button" onClick={() => downloadFile("/api/staff-ops/export?type=attendance")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Attendance CSV</button> : null}
         {canManageOps ? <button type="button" onClick={() => downloadFile("/api/staff-ops/export?type=reports")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Reports CSV</button> : null}
       </nav>
@@ -628,10 +644,10 @@ export default function StaffOperationsDashboard({ session }: { session: Session
             {!activeShift && !isSales ? <label className="mt-4 grid gap-1 text-sm font-medium text-slate-600">Work mode<select value={workMode} onChange={(event) => setWorkMode(event.target.value as "OFFICE" | "WORK_FROM_HOME")} className="h-11 rounded-xl border border-slate-200 px-3 text-slate-900"><option value="OFFICE">Office</option><option value="WORK_FROM_HOME">Work from home</option></select></label> : null}
             {!activeShift && !isSales && workMode === "WORK_FROM_HOME" ? <label className="mt-3 flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700"><input type="checkbox" checked={shareAttendanceLocation} onChange={(event) => setShareAttendanceLocation(event.target.checked)} className="mt-1" /><span><strong>Share my location at check-in and check-out</strong><span className="mt-1 block text-xs text-slate-500">This saves two one-time location snapshots for HR. It does not track your movement between them.</span></span></label> : null}
             {!activeShift ? <><label className="mt-3 grid gap-1 text-sm font-medium text-slate-600">Attendance type<select value={attendanceType} onChange={(event) => setAttendanceType(event.target.value as "FULL_DAY" | "HALF_DAY" | "SHORT_LEAVE")} className="h-11 rounded-xl border border-slate-200 px-3 text-slate-900"><option value="FULL_DAY">Full day</option><option value="HALF_DAY">Half day</option><option value="SHORT_LEAVE">Short leave</option></select></label>{attendanceType === "SHORT_LEAVE" ? <textarea required maxLength={500} value={attendanceNote} onChange={(event) => setAttendanceNote(event.target.value)} placeholder="Short-leave note for HR" rows={2} className="mt-2 rounded-xl border border-slate-200 p-3" /> : null}</> : <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">Mode: <strong>{activeShift.workMode === "WORK_FROM_HOME" ? "Work from home" : activeShift.workMode === "SALES_FIELD" ? "Sales field" : "Office"}</strong> · Type: <strong>{activeShift.attendanceType === "SHORT_LEAVE" ? "Short leave" : activeShift.attendanceType === "HALF_DAY" ? "Half day" : "Full day"}</strong>{activeShift.attendanceNote ? ` · ${activeShift.attendanceNote}` : ""}</p>}
-            {isSales && !activeShift ? <><p className="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">Sales field shifts request one location snapshot at check-in and check-out. You can separately opt in to continuous GPS while this page is running.</p><label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700"><input type="checkbox" checked={trackLocation} onChange={(e) => setTrackLocation(e.target.checked)} className="mt-1" /><span><strong>Share my location during this Sales shift</strong><span className="mt-1 block text-xs text-slate-500">Continuous sharing stops at checkout. GPS history is automatically deleted after 30 days. Browser tracking may pause when the page is backgrounded or the phone is locked.</span></span></label></> : isSales && activeShift ? <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{activeShift.locationTrackingEnabled ? "Sales continuous location sharing is on." : "Continuous location sharing is off."} Attendance still requests a location snapshot at checkout. Sharing stops when you check out.</p> : null}
+            {isSales && !activeShift ? <p className="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-700"><strong>Live location is required during Sales shifts.</strong> Allow location access when the browser asks. Keep this page open during the shift; the browser may pause GPS if the phone locks or puts the page in the background. Sharing ends when you tap End shift.</p> : isSales && activeShift ? <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{activeShift.locationTrackingEnabled ? "Live location sharing is on while this page is active." : "Live location sharing is off for this shift."} The Helpdesk map refreshes every 30 seconds. Sharing stops when you tap End shift.</p> : null}
             {!isSales && !activeShift ? <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">For work from home, location is collected only if you select the sharing option above. If GPS permission is unavailable, attendance still records and HR sees that the location was unavailable.</p> : null}
             <button disabled={busy} onClick={() => void handleShift(activeShift ? "check_out" : "check_in")} className={`mt-4 h-11 w-full rounded-xl font-bold text-white disabled:opacity-60 ${activeShift ? "bg-slate-700" : "bg-[#18B368]"}`}>{activeShift ? "End shift" : "Start shift"}</button>
-            {isSales ? <p className="mt-2 text-xs text-slate-500">GPS permission is requested at check-in and check-out. If GPS or permission is unavailable, attendance still saves without coordinates. Locked-screen tracking needs a dedicated native staff app.</p> : null}
+            {isSales ? <p className="mt-2 text-xs text-slate-500">A live GPS point is required to start a Sales shift. Allow location access and keep this page open while on shift. Locked-screen tracking needs a dedicated native staff app.</p> : null}
           </DashboardCard>
           <DashboardCard>
             <h2 className="text-lg font-bold text-[#0A1134]">{canManageAttendance ? "Team attendance" : "My shift history"}</h2>
@@ -648,20 +664,44 @@ export default function StaffOperationsDashboard({ session }: { session: Session
             <h2 className="text-lg font-bold text-[#0A1134]">{editingReportId ? "Edit requested report" : "Submit a report"}</h2>
             <form onSubmit={submitReport} className="mt-4 grid gap-3">
               {editingReportId ? <p className="text-sm text-slate-500">Correcting the {reportType.toLowerCase()} report for {periodStart} – {periodEnd}.</p> : <><select value={reportType} onChange={(e) => changeReportType(e.target.value)} className="h-11 rounded-xl border border-slate-200 px-3"><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option></select><div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1 text-sm">Period start<input required type="date" value={periodStart} onChange={(e) => setPeriodStart(e.target.value)} className="h-11 rounded-xl border border-slate-200 px-3" /></label><label className="grid gap-1 text-sm">Period end<input required type="date" value={periodEnd} onChange={(e) => setPeriodEnd(e.target.value)} className="h-11 rounded-xl border border-slate-200 px-3" /></label></div></>}
-              {isSales && !editingReportId ? <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900"><p>Gig-worker leads in this period: <strong>{periodCountLoading ? "Counting…" : periodLeadCount == null ? "Unavailable" : periodLeadCount}</strong></p><p className="mt-1 text-xs">Submitting sends the report and a PDF of these records to your reporting manager, with configured CC recipients. A copy can also be downloaded here.</p><button type="button" onClick={exportPeriodLeadsPdf} className="mt-2 rounded-full bg-white px-3 py-2 text-xs font-semibold text-emerald-900 ring-1 ring-emerald-200">Download period PDF</button></div> : null}
+              {isSales && !editingReportId ? <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900"><p>Gig-worker leads in this period: <strong>{periodCountLoading ? "Counting…" : periodLeadCount == null ? "Unavailable" : periodLeadCount}</strong></p><p className="mt-1 text-xs">Submit once. The PDF will be available in your Reports and the Helpdesk portal. Email is sent when the mail setup is ready.</p></div> : null}
               {editingReportId && reports.find((item) => item._id === editingReportId)?.hasAttachment ? <a href={`/api/staff-ops/reports/${editingReportId}/attachment`} className="text-sm font-semibold text-emerald-800 underline">Download the currently attached PDF</a> : null}
-              <textarea required maxLength={5000} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Work summary" rows={4} className="rounded-xl border border-slate-200 p-3" />
-              <textarea maxLength={3000} value={accomplishments} onChange={(e) => setAccomplishments(e.target.value)} placeholder="Key accomplishments" rows={3} className="rounded-xl border border-slate-200 p-3" />
-              <textarea maxLength={2000} value={blockers} onChange={(e) => setBlockers(e.target.value)} placeholder="Blockers or help needed" rows={3} className="rounded-xl border border-slate-200 p-3" />
-              <label className="grid gap-1 text-sm font-medium text-slate-600">Attach report PDF (optional, up to 4 MB)<input ref={reportPdfInput} type="file" accept="application/pdf,.pdf" onChange={(event) => setReportPdf(event.target.files?.[0] || null)} className="rounded-xl border border-slate-200 p-3 text-sm text-slate-700" /></label>
-              {reportPdf ? <p className="text-xs text-slate-500">Selected: {reportPdf.name} · uploaded securely with report submission</p> : null}
-              <p className="text-xs text-slate-500">Your reporting manager and configured CC recipients receive this report by email. They can also view it in their EVUDDY dashboard and forward it to their own manager.</p>
-              <div className="flex gap-2"><button disabled={busy} className="h-11 flex-1 rounded-xl bg-[#18B368] font-bold text-white disabled:opacity-60">{busy ? "Submitting…" : editingReportId ? "Resubmit corrected report" : "Submit report"}</button>{editingReportId ? <button type="button" onClick={() => { setEditingReportId(null); setSummary(""); setAccomplishments(""); setBlockers(""); setReportPdf(null); if (reportPdfInput.current) reportPdfInput.current.value = ""; }} className="h-11 rounded-xl border border-slate-200 px-4 font-semibold text-slate-700">Cancel</button> : null}</div>
+              {isSales ? <>
+                <textarea maxLength={2000} value={blockers} onChange={(e) => setBlockers(e.target.value)} placeholder="Help needed (optional)" rows={3} className="rounded-xl border border-slate-200 p-3" />
+              </> : <>
+                <textarea required maxLength={5000} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Work summary" rows={4} className="rounded-xl border border-slate-200 p-3" />
+                <textarea maxLength={3000} value={accomplishments} onChange={(e) => setAccomplishments(e.target.value)} placeholder="Key accomplishments" rows={3} className="rounded-xl border border-slate-200 p-3" />
+                <textarea maxLength={2000} value={blockers} onChange={(e) => setBlockers(e.target.value)} placeholder="Blockers or help needed" rows={3} className="rounded-xl border border-slate-200 p-3" />
+                <label className="grid gap-1 text-sm font-medium text-slate-600">Attach report PDF (optional, up to 4 MB)<input ref={reportPdfInput} type="file" accept="application/pdf,.pdf" onChange={(event) => setReportPdf(event.target.files?.[0] || null)} className="rounded-xl border border-slate-200 p-3 text-sm text-slate-700" /></label>
+                {reportPdf ? <p className="text-xs text-slate-500">Selected: {reportPdf.name} · uploaded securely with report submission</p> : null}
+                <p className="text-xs text-slate-500">Your reporting manager and configured CC recipients receive this report by email. They can also view it in their EVUDDY dashboard and forward it to their own manager.</p>
+              </>}
+              <div className="flex gap-2"><button disabled={busy} className="h-11 flex-1 rounded-xl bg-[#18B368] font-bold text-white disabled:opacity-60">{busy ? "Submitting…" : editingReportId ? "Resubmit corrected report" : isSales ? "Submit leads report" : "Submit report"}</button>{editingReportId ? <button type="button" onClick={() => { setEditingReportId(null); setSummary(""); setAccomplishments(""); setBlockers(""); setReportPdf(null); if (reportPdfInput.current) reportPdfInput.current.value = ""; }} className="h-11 rounded-xl border border-slate-200 px-4 font-semibold text-slate-700">Cancel</button> : null}</div>
             </form>
           </DashboardCard>
           <DashboardCard>
             <h2 className="text-lg font-bold text-[#0A1134]">Submitted reports</h2>
-              <div className="mt-3 space-y-3">{reports.map((report) => <article key={report._id} className="rounded-xl border border-slate-100 p-3"><div className="flex flex-wrap justify-between gap-2"><strong>{report.reportType} · {report.displayName || report.username} · {report.department || "Team"}</strong><span className="rounded-full bg-slate-100 px-3 py-1 text-xs">{report.reviewStatus || "SUBMITTED"}</span></div><p className="mt-1 text-xs text-slate-500">{prettyDate(report.periodStart)} – {prettyDate(report.periodEnd)} · submitted {prettyDate(report.submittedAt)}</p>{(Number(report.gigWorkerLeadCount) > 0 || (report.username === session?.username && isSales)) ? <p className="mt-1 text-xs text-emerald-800">Gig-worker records included: {report.gigWorkerLeadCount || 0}</p> : null}<p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{report.summary}</p>{report.hasAttachment ? <a href={`/api/staff-ops/reports/${report._id}/attachment`} className="mt-2 inline-block text-sm font-semibold text-emerald-800 underline">Download PDF · {report.attachmentFileName || "employee-report.pdf"}</a> : null}{report.reviewNote ? <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><strong>Manager feedback:</strong> {report.reviewNote}</p> : null}{report.username === session?.username && report.reviewStatus === "CHANGES_REQUESTED" ? <button onClick={() => editReport(report)} className="no-print mt-3 rounded-full bg-[#0A1134] px-4 py-2 text-xs font-bold text-white">Correct and resubmit</button> : null}{report.accomplishments ? <p className="mt-2 text-sm text-slate-600"><strong>Accomplishments:</strong> {report.accomplishments}</p> : null}{report.blockers ? <p className="mt-2 text-sm text-amber-800"><strong>Blockers:</strong> {report.blockers}</p> : null}<p className="mt-2 text-xs text-slate-500">Manager email: {report.managerEmailStatus || "NOT_CONFIGURED"}</p>{report.managerEmailIssue ? <p className="mt-1 text-sm text-amber-800">{reportEmailIssueLabel(report.managerEmailIssue)}</p> : null}{report.canForward ? <button onClick={() => void forwardReport(report)} className="no-print mt-3 rounded-full bg-[#0A1134] px-4 py-2 text-xs font-bold text-white">{report.managerEmailStatus === "SENT" ? "Forward to reporting manager by email" : "Retry email delivery"}</button> : null}{report.canReview && report.reviewStatus === "SUBMITTED" ? <div className="no-print mt-3 flex gap-2"><button onClick={() => void reviewReport(report, "REVIEWED")} className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">Mark reviewed</button><button onClick={() => void reviewReport(report, "CHANGES_REQUESTED")} className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">Request changes</button></div> : null}</article>)}{!reports.length ? <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-500">No reports submitted yet.</p> : null}</div>
+              <div className="mt-3 space-y-3">{reports.map((report) => {
+                const salesReport = Boolean(report.isSalesReport);
+                return <article key={report._id} className="rounded-xl border border-slate-100 p-3">
+                  <div className="flex flex-wrap justify-between gap-2"><strong>{report.reportType} · {report.displayName || report.username} · {report.department || "Team"}</strong><span className="rounded-full bg-slate-100 px-3 py-1 text-xs">{report.reviewStatus || "SUBMITTED"}</span></div>
+                  <p className="mt-1 text-xs text-slate-500">{prettyDate(report.periodStart)} – {prettyDate(report.periodEnd)} · submitted {prettyDate(report.submittedAt)}</p>
+                  {(Number(report.gigWorkerLeadCount) > 0 || (report.username === session?.username && isSales)) ? <p className="mt-1 text-xs text-emerald-800">Gig-worker records included: {report.gigWorkerLeadCount || 0}</p> : null}
+                  {report.summary ? <p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{report.summary}</p> : null}
+                  {report.hasLeadsPdf ? <a href={`/api/staff-ops/reports/${report._id}/leads-pdf`} className="mt-2 inline-block rounded-full bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-900">Download gig-worker leads PDF</a> : null}
+                  {report.hasAttachment ? <a href={`/api/staff-ops/reports/${report._id}/attachment`} className="mt-2 inline-block text-sm font-semibold text-emerald-800 underline">Download PDF · {report.attachmentFileName || "employee-report.pdf"}</a> : null}
+                  {report.reviewNote ? <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><strong>Manager feedback:</strong> {report.reviewNote}</p> : null}
+                  {report.username === session?.username && report.reviewStatus === "CHANGES_REQUESTED" ? <button onClick={() => editReport(report)} className="no-print mt-3 rounded-full bg-[#0A1134] px-4 py-2 text-xs font-bold text-white">Correct and resubmit</button> : null}
+                  {!salesReport && report.accomplishments ? <p className="mt-2 text-sm text-slate-600"><strong>Accomplishments:</strong> {report.accomplishments}</p> : null}
+                  {report.blockers ? <p className="mt-2 text-sm text-amber-800"><strong>{salesReport ? "Help needed:" : "Blockers:"}</strong> {report.blockers}</p> : null}
+                  {(!salesReport || canManageOps) ? <>
+                    <p className="mt-2 text-xs text-slate-500">Manager email: {report.managerEmailStatus || "NOT_CONFIGURED"}</p>
+                    {report.managerEmailIssue ? <p className="mt-1 text-sm text-amber-800">{reportEmailIssueLabel(report.managerEmailIssue)}</p> : null}
+                    {report.canForward ? <button onClick={() => void forwardReport(report)} className="no-print mt-3 rounded-full bg-[#0A1134] px-4 py-2 text-xs font-bold text-white">{report.managerEmailStatus === "SENT" ? "Forward to reporting manager by email" : "Retry email delivery"}</button> : null}
+                  </> : null}
+                  {report.canReview && report.reviewStatus === "SUBMITTED" ? <div className="no-print mt-3 flex flex-wrap gap-2"><button onClick={() => void reviewReport(report, "REVIEWED")} className="rounded-full bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">Mark reviewed</button><button onClick={() => void reviewReport(report, "CHANGES_REQUESTED")} className="rounded-full bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">Request changes</button></div> : null}
+                </article>;
+              })}{!reports.length ? <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-500">No reports submitted yet.</p> : null}</div>
             <div className="no-print mt-4 flex items-center justify-between"><button disabled={reportPage <= 1} onClick={() => setReportPage((p) => Math.max(1, p - 1))} className="rounded-full border px-4 py-2 text-sm disabled:opacity-40">Previous</button><span className="text-sm text-slate-500">Page {reportPage}</span><button disabled={!reportHasMore} onClick={() => setReportPage((p) => p + 1)} className="rounded-full border px-4 py-2 text-sm disabled:opacity-40">Next</button></div>
           </DashboardCard>
         </div>
@@ -670,7 +710,7 @@ export default function StaffOperationsDashboard({ session }: { session: Session
       {tab === "locations" && canManageOps ? (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(300px,0.8fr)]">
           <DashboardCard>
-            <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-bold text-[#0A1134]">Sales employees currently on shift</h2><p className="text-sm text-slate-500">Only opted-in Sales locations appear. The map refreshes every 30 seconds and shows each point’s timestamp.</p></div><button onClick={() => void load()} className="rounded-full border px-3 py-2 text-sm">Refresh</button></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-bold text-[#0A1134]">Sales employees currently on shift</h2><p className="text-sm text-slate-500">Sales shifts share live location until check-out. The map refreshes every 30 seconds and shows each point’s timestamp.</p></div><button onClick={() => void load()} className="rounded-full border px-3 py-2 text-sm">Refresh</button></div>
             <div ref={mapElement} className="mt-4 h-[360px] w-full rounded-xl bg-slate-100 sm:h-[480px]" />
             {mapError ? <p className="mt-2 text-sm text-amber-700">{mapError}</p> : null}
           </DashboardCard>
