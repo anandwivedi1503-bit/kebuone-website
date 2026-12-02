@@ -71,7 +71,7 @@ export async function GET(req: Request) {
   return NextResponse.json({ success: true, data, pagination: { page, limit, hasMore } });
 }
 
-export async function POST(req: Request) {
+async function handleStaffReportPost(req: Request) {
   const gate = await requireAdminDashboards("staffops");
   if (gate.error) return gate.error;
   if (!gate.session) return unauthorizedResponse();
@@ -84,8 +84,8 @@ export async function POST(req: Request) {
     if (!form) return NextResponse.json({ success: false, message: "Could not read the report form." }, { status: 400 });
     body = Object.fromEntries([...form.entries()].filter(([, value]) => typeof value === "string")) as Record<string, unknown>;
     const file = form.get("reportPdf");
-    if (file && !(file instanceof File)) return NextResponse.json({ success: false, message: "Report attachment must be a PDF file." }, { status: 400 });
-    if (file instanceof File && file.size > 0) {
+    if (typeof file === "string" && file.trim()) return NextResponse.json({ success: false, message: "Report attachment must be a PDF file." }, { status: 400 });
+    if (file !== null && typeof file !== "string" && file.size > 0) {
       if (salesReport) return NextResponse.json({ success: false, message: "Sales reports automatically include the gig-worker leads PDF; no upload is needed." }, { status: 400 });
       reportFile = file;
     }
@@ -177,14 +177,32 @@ export async function POST(req: Request) {
     ...(uploadedPdf ? { reportPdf: { filename: uploadedPdf.fileName, contentBase64: uploadedPdf.contentBase64 } } : {}),
     ...(salesLeadReport ? { gigWorkerLeadCount: salesLeadReport.count, leadsPdf: salesLeadReport.leadsPdf } : {}),
   });
-  await StaffReport.updateOne({ _id: report._id }, {
-    $set: {
-      managerEmailStatus: emailResult.status,
-      managerEmailIssue: emailResult.issue || "",
-      managerEmailSentAt: emailResult.status === "SENT" ? new Date() : null,
-      managerEmailRecipients: emailResult.recipients,
-    },
-    $push: { emailHistory: { sentBy: gate.session.username, recipients: emailResult.recipients, sentAt: new Date(), status: emailResult.status, issue: emailResult.issue || "", routeType: "SUBMISSION" } },
-  });
+  try {
+    await StaffReport.updateOne({ _id: report._id }, {
+      $set: {
+        managerEmailStatus: emailResult.status,
+        managerEmailIssue: emailResult.issue || "",
+        managerEmailSentAt: emailResult.status === "SENT" ? new Date() : null,
+        managerEmailRecipients: emailResult.recipients,
+      },
+      $push: { emailHistory: { sentBy: gate.session.username, recipients: emailResult.recipients, sentAt: new Date(), status: emailResult.status, issue: emailResult.issue || "", routeType: "SUBMISSION" } },
+    });
+  } catch (error) {
+    // The report itself is already saved. Do not tell the employee it failed
+    // just because email delivery metadata could not be written.
+    console.error("STAFF REPORT EMAIL STATUS SAVE FAILED:", error);
+  }
   return NextResponse.json({ success: true, data: { id: report._id, emailStatus: emailResult.status, emailIssue: emailResult.issue || "", emailMessage: emailResult.message, gigWorkerLeadCount: salesLeadReport?.count ?? null, hasLeadsPdf: Boolean(salesLeadReport) } }, { status: 201 });
+}
+
+export async function POST(req: Request) {
+  try {
+    return await handleStaffReportPost(req);
+  } catch (error) {
+    console.error("STAFF REPORT SUBMISSION FAILED:", error);
+    return NextResponse.json({
+      success: false,
+      message: "The report could not be saved because the server encountered an error. Refresh Reports before retrying; if this continues, contact Helpdesk.",
+    }, { status: 500 });
+  }
 }

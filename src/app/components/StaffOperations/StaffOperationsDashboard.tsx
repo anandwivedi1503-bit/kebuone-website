@@ -388,7 +388,38 @@ export default function StaffOperationsDashboard({ session }: { session: Session
     finally { setBusy(false); }
   };
 
-  const downloadFile = (url: string) => { const link = document.createElement("a"); link.href = url; link.click(); };
+  const downloadFile = async (url: string, fallbackFileName: string) => {
+    setError("");
+    try {
+      const response = await fetch(url, { cache: "no-store", credentials: "include" });
+      const contentType = response.headers.get("content-type") || "";
+      if (!response.ok) {
+        const data = contentType.includes("application/json") ? await response.json().catch(() => ({})) : {};
+        throw new Error(data.message || `Download failed (HTTP ${response.status}). Please refresh the portal and try again.`);
+      }
+      if (contentType.includes("application/json")) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.message || "The server did not return a file. Please refresh the portal and try again.");
+      }
+      const blob = await response.blob();
+      if (!blob.size) throw new Error("The downloaded file was empty. Please try again.");
+      const disposition = response.headers.get("content-disposition") || "";
+      const encodedName = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+      const plainName = disposition.match(/filename="?([^";]+)"?/i)?.[1];
+      let fileName = fallbackFileName;
+      try { fileName = encodedName ? decodeURIComponent(encodedName) : plainName || fallbackFileName; } catch { fileName = plainName || fallbackFileName; }
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not download the file. Please try again.");
+    }
+  };
 
   const createSalesMember = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
@@ -483,22 +514,40 @@ export default function StaffOperationsDashboard({ session }: { session: Session
   const submitReport = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
     try {
-      const payload = new FormData();
-      payload.set("summary", summary);
-      payload.set("accomplishments", accomplishments);
-      payload.set("blockers", blockers);
-      if (!editingReportId) {
-        payload.set("reportType", reportType);
-        payload.set("periodStart", isoIndiaDate(periodStart));
-        payload.set("periodEnd", isoIndiaDate(periodEnd));
+      let body: BodyInit;
+      let headers: HeadersInit | undefined;
+      if (isSales) {
+        body = JSON.stringify({
+          summary: "",
+          accomplishments: "",
+          blockers,
+          ...(!editingReportId ? {
+            reportType,
+            periodStart: isoIndiaDate(periodStart),
+            periodEnd: isoIndiaDate(periodEnd),
+          } : {}),
+        });
+        headers = jsonHeaders;
+      } else {
+        const payload = new FormData();
+        payload.set("summary", summary);
+        payload.set("accomplishments", accomplishments);
+        payload.set("blockers", blockers);
+        if (!editingReportId) {
+          payload.set("reportType", reportType);
+          payload.set("periodStart", isoIndiaDate(periodStart));
+          payload.set("periodEnd", isoIndiaDate(periodEnd));
+        }
+        if (reportPdf) payload.set("reportPdf", reportPdf, reportPdf.name);
+        body = payload;
       }
-      if (reportPdf) payload.set("reportPdf", reportPdf, reportPdf.name);
       const response = await fetch(editingReportId ? `/api/staff-ops/reports/${editingReportId}` : "/api/staff-ops/reports", {
         method: editingReportId ? "PATCH" : "POST", credentials: "include",
-        body: payload,
+        ...(headers ? { headers } : {}),
+        body,
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.success) throw new Error(data.message || "Could not submit report.");
+      if (!response.ok || !data.success) throw new Error(data.message || `Could not submit report (HTTP ${response.status}). Refresh Reports before retrying.`);
       setSummary(""); setAccomplishments(""); setBlockers(""); setEditingReportId(null); setReportPdf(null);
       if (reportPdfInput.current) reportPdfInput.current.value = "";
       const leadCount = Number(data.data?.gigWorkerLeadCount) || 0;
@@ -527,9 +576,7 @@ export default function StaffOperationsDashboard({ session }: { session: Session
   };
 
   const exportLeads = (format: "csv" | "pdf") => {
-    const link = document.createElement("a");
-    link.href = `/api/staff-ops/leads/export${format === "pdf" ? "?format=pdf" : ""}`;
-    link.click();
+    void downloadFile(`/api/staff-ops/leads/export${format === "pdf" ? "?format=pdf" : ""}`, format === "pdf" ? "evuddy-gig-worker-leads.pdf" : "evuddy-gig-worker-leads.csv");
   };
 
   const changeReportType = (nextType: string) => {
@@ -594,8 +641,8 @@ export default function StaffOperationsDashboard({ session }: { session: Session
         {tabs.map(([id, label]) => <button key={id} type="button" onClick={() => setTab(id)} className={`rounded-full px-4 py-2 text-sm font-semibold ${tab === id ? "bg-[#0A1134] text-white" : "bg-white text-slate-700 ring-1 ring-slate-200"}`}>{label}</button>)}
         {canManageOps ? <button type="button" onClick={() => window.print()} className="ml-auto rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Print</button> : null}
         {canManageOps ? <><button type="button" onClick={() => exportLeads("csv")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Download leads CSV (Excel)</button><button type="button" onClick={() => exportLeads("pdf")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Download leads PDF</button></> : isSales ? <button type="button" onClick={() => exportLeads("pdf")} className="ml-auto rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Download leads PDF</button> : null}
-        {canManageAttendance ? <button type="button" onClick={() => downloadFile("/api/staff-ops/export?type=attendance")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Attendance CSV</button> : null}
-        {canManageOps ? <button type="button" onClick={() => downloadFile("/api/staff-ops/export?type=reports")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Reports CSV</button> : null}
+        {canManageAttendance ? <button type="button" onClick={() => void downloadFile("/api/staff-ops/export?type=attendance", "evuddy-attendance.csv")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Attendance CSV</button> : null}
+        {canManageOps ? <button type="button" onClick={() => void downloadFile("/api/staff-ops/export?type=reports", "evuddy-staff-reports.csv")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Reports CSV</button> : null}
       </nav>
 
       {tab === "leads" ? (
@@ -688,8 +735,8 @@ export default function StaffOperationsDashboard({ session }: { session: Session
                   <p className="mt-1 text-xs text-slate-500">{prettyDate(report.periodStart)} – {prettyDate(report.periodEnd)} · submitted {prettyDate(report.submittedAt)}</p>
                   {(Number(report.gigWorkerLeadCount) > 0 || (report.username === session?.username && isSales)) ? <p className="mt-1 text-xs text-emerald-800">Gig-worker records included: {report.gigWorkerLeadCount || 0}</p> : null}
                   {report.summary ? <p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{report.summary}</p> : null}
-                  {report.hasLeadsPdf ? <a href={`/api/staff-ops/reports/${report._id}/leads-pdf`} className="mt-2 inline-block rounded-full bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-900">Download gig-worker leads PDF</a> : null}
-                  {report.hasAttachment ? <a href={`/api/staff-ops/reports/${report._id}/attachment`} className="mt-2 inline-block text-sm font-semibold text-emerald-800 underline">Download PDF · {report.attachmentFileName || "employee-report.pdf"}</a> : null}
+                  {report.hasLeadsPdf ? <button type="button" onClick={() => void downloadFile(`/api/staff-ops/reports/${report._id}/leads-pdf`, report.leadsPdfFileName || "evuddy-gig-worker-leads.pdf")} className="mt-2 inline-block rounded-full bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-900">Download gig-worker leads PDF</button> : null}
+                  {report.hasAttachment ? <button type="button" onClick={() => void downloadFile(`/api/staff-ops/reports/${report._id}/attachment`, report.attachmentFileName || "employee-report.pdf")} className="mt-2 inline-block text-sm font-semibold text-emerald-800 underline">Download PDF · {report.attachmentFileName || "employee-report.pdf"}</button> : null}
                   {report.reviewNote ? <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><strong>Manager feedback:</strong> {report.reviewNote}</p> : null}
                   {report.username === session?.username && report.reviewStatus === "CHANGES_REQUESTED" ? <button onClick={() => editReport(report)} className="no-print mt-3 rounded-full bg-[#0A1134] px-4 py-2 text-xs font-bold text-white">Correct and resubmit</button> : null}
                   {!salesReport && report.accomplishments ? <p className="mt-2 text-sm text-slate-600"><strong>Accomplishments:</strong> {report.accomplishments}</p> : null}
