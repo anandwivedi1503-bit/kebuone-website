@@ -121,15 +121,20 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
           ...(reportPdf ? { reportPdf } : {}),
           ...(salesLeadReport ? { gigWorkerLeadCount: salesLeadReport.count, leadsPdf: salesLeadReport.leadsPdf } : {}),
         })
-      : { status: "FAILED" as const, recipients: [] as string[] };
+      : {
+          status: "FAILED" as const,
+          recipients: [] as string[],
+          issue: "ATTACHMENT_READ_FAILED" as const,
+          message: "The report was saved, but its PDF could not be read for email. Re-upload the PDF and resubmit.",
+        };
     await StaffReport.updateOne({ _id: report._id }, {
-      $set: { managerEmailStatus: emailResult.status, managerEmailSentAt: emailResult.status === "SENT" ? new Date() : null, managerEmailRecipients: emailResult.recipients },
-      $push: { emailHistory: { sentBy: gate.session.username, recipients: emailResult.recipients, sentAt: new Date(), status: emailResult.status, routeType: "SUBMISSION" } },
+      $set: { managerEmailStatus: emailResult.status, managerEmailIssue: emailResult.issue || "", managerEmailSentAt: emailResult.status === "SENT" ? new Date() : null, managerEmailRecipients: emailResult.recipients },
+      $push: { emailHistory: { sentBy: gate.session.username, recipients: emailResult.recipients, sentAt: new Date(), status: emailResult.status, issue: emailResult.issue || "", routeType: "SUBMISSION" } },
     });
     if (uploadedPdf && editableReport.attachmentPublicId && uploadedPdf.publicId !== editableReport.attachmentPublicId) {
       await deleteStaffReportPdf(editableReport.attachmentPublicId);
     }
-    return NextResponse.json({ success: true, data: { id: report._id, emailStatus: emailResult.status, gigWorkerLeadCount: salesLeadReport?.count ?? null } });
+    return NextResponse.json({ success: true, data: { id: report._id, emailStatus: emailResult.status, emailIssue: emailResult.issue || "", emailMessage: emailResult.message, gigWorkerLeadCount: salesLeadReport?.count ?? null } });
   }
   const reviewStatus = String(body.reviewStatus || "").toUpperCase();
   if (!["REVIEWED", "CHANGES_REQUESTED"].includes(reviewStatus)) {

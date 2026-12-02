@@ -35,7 +35,7 @@ export async function GET(req: Request) {
   const encoder = new TextEncoder();
   const header = type === "attendance"
     ? ["Employee", "Login", "Department", "Shift date (IST)", "Work mode", "Attendance type", "Attendance note", "Share attendance location", "Start time", "End time", "Active", "Start latitude", "Start longitude", "Start location status", "End latitude", "End longitude", "End location status", "Continuous Sales GPS"]
-    : ["Employee", "Login", "Department", "Report type", "Period start", "Period end", "Submitted at", "Review status", "Email status", "Attachment", "Summary", "Accomplishments", "Blockers"];
+    : ["Employee", "Login", "Department", "Report type", "Period start", "Period end", "Submitted at", "Review status", "Email status", "Email issue", "Attachment", "Summary", "Accomplishments", "Blockers"];
   let headerPending = true;
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -64,7 +64,7 @@ export async function GET(req: Request) {
         const lines = batch.map((row) => {
           if (type !== "attendance") {
             const author = staffByUsername.get(String(row.username));
-            return [author?.displayName || row.username, row.username, row.department || author?.department || "", row.reportType, row.periodStart, row.periodEnd, row.submittedAt, row.reviewStatus, row.managerEmailStatus, row.attachmentFileName || "", row.summary, row.accomplishments, row.blockers].map(cell).join(",") + "\r\n";
+            return [author?.displayName || row.username, row.username, row.department || author?.department || "", row.reportType, row.periodStart, row.periodEnd, row.submittedAt, row.reviewStatus, row.managerEmailStatus, row.managerEmailIssue || "", row.attachmentFileName || "", row.summary, row.accomplishments, row.blockers].map(cell).join(",") + "\r\n";
           }
           const locations = snapshotByShift.get(String(row._id)) || [];
           const start = locations.find((location) => location.captureType === "CHECK_IN");
