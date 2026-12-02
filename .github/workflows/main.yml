@@ -76,3 +76,6 @@ jobs:
             chmod 600 .env.local
             chmod +x deploy.sh
             ./deploy.sh
+            if [ -f scripts/install-unpaid-sweep-cron.sh ]; then
+              sh scripts/install-unpaid-sweep-cron.sh "$HOME/kebuone-website" || echo "Host cron installation failed; GitHub Actions remains the fallback."
+            fi

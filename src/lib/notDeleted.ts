@@ -1,6 +1,5 @@
 export const NOT_DELETED_FILTER = {
-  $or: [
-    { isDeleted: false },
-    { isDeleted: { $exists: false } },
-  ],
+  // Query predicate also composes safely with other top-level $or filters.
+  // Missing and null legacy flags are treated as not deleted.
+  isDeleted: { $ne: true },
 };

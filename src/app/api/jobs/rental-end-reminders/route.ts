@@ -10,7 +10,7 @@ import Booking from "@/models/Booking";
 export const runtime = "nodejs";
 
 const NOT_DELETED = {
-  $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
+  isDeleted: { $ne: true },
 };
 const NOT_SENT = { $in: [null] };
 const NOT_RTO = { $nin: [/^rto$/i, /rent\s*to\s*own/i] };

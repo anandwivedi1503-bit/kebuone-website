@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/mongodb";
-import { getScaleIndexStatus } from "@/lib/ensureScaleIndexes";
+import { ensureScaleIndexes } from "@/lib/ensureScaleIndexes";
 import { clientIp, rateLimitAllowed } from "@/lib/rateLimit";
 import { readJobHeartbeat } from "@/lib/jobHeartbeat";
 
@@ -19,12 +19,13 @@ export async function GET(req: Request) {
     }
 
     await connectDB();
+    const scaleIndexes = await ensureScaleIndexes();
     const unpaidJob = await readJobHeartbeat("unpaidSweep").catch(() => null);
 
     return NextResponse.json({
       success: true,
       database: mongoose.connection.readyState === 1,
-      scaleIndexes: getScaleIndexStatus(),
+      scaleIndexes,
       timestamp: new Date(),
       unpaidJob,
     });
