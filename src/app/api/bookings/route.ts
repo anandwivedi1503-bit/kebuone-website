@@ -2,6 +2,7 @@ import Rider from "@/models/Rider";
 import Vehicle from "@/models/Vehicle";
 import { API_DASHBOARDS } from "@/lib/adminCan";
 import { isAdminAuthenticated, requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
+import { resolveBookingActor } from "@/lib/bookingActor";
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/mongodb";
@@ -342,30 +343,34 @@ const hubAliases = Array.from(
         ? Math.min(72, Math.max(1, Math.round(rentalHoursRaw) || 1))
         : 1;
     const referenceBy = clean(body.referenceBy).slice(0, 80);
-    const isAdminRequest = await isAdminAuthenticated().catch(
-      () => false
-    );
-    if (isAdminRequest) {
+    const hasAdminSession = await isAdminAuthenticated().catch(() => false);
+    let adminCanWriteBookings = false;
+    let adminAccessError: Response | null = null;
+    if (hasAdminSession) {
       const gate = await requireAdminDashboards(...API_DASHBOARDS.bookingsWrite);
-      if (gate.error) {
-        await session.abortTransaction();
-        await session.endSession();
-        return gate.error;
-      }
+      adminCanWriteBookings = !gate.error;
+      adminAccessError = gate.error;
     }
-    const firebaseUser = isAdminRequest
+    const firebaseUser = adminCanWriteBookings
       ? null
       : await getVerifiedFirebaseUser(req, body.firebaseIdToken);
+    const actor = resolveBookingActor({
+      hasAdminSession,
+      adminCanWriteBookings,
+      riderAuthenticated: firebasePhoneMatches(firebaseUser, userPhone),
+    });
+    const isAdminRequest = actor.actor === "admin";
 
     const errors: string[] = [];
     if (
-      !isAdminRequest &&
-      !firebasePhoneMatches(firebaseUser, userPhone)
+      actor.actor === null
     ) {
       await session.abortTransaction();
       await session.endSession();
 
-      return unauthorizedResponse();
+      return actor.error === "forbidden"
+        ? adminAccessError ?? unauthorizedResponse()
+        : unauthorizedResponse();
     }
 
     const riderLookupFilters: Record<string, unknown>[] = [];
