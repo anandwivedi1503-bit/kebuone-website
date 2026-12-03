@@ -274,7 +274,7 @@ function DocumentLink({
    MAIN COMPONENT
 ========================================================= */
 
-export default function KYCDashboard() {
+export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: boolean }) {
   const [riders, setRiders] =
     useState<Rider[]>([]);
 
@@ -297,6 +297,7 @@ export default function KYCDashboard() {
     useState(() => consumeOpsFocus());
 
   const [deskRider, setDeskRider] = useState<Rider | null>(null);
+  const helpdeskPanelRef = useRef<HTMLDivElement>(null);
   const riderCursorRef = useRef("");
   const loadingMoreRef = useRef(false);
   const [hasMoreRiders, setHasMoreRiders] = useState(false);
@@ -438,8 +439,16 @@ export default function KYCDashboard() {
   useEffect(() => {
     void loadRiders();
 
-    return startOpsPoll(loadRiders);
+    return startOpsPoll(loadRiders, 15_000);
   }, [loadRiders]);
+
+  useEffect(() => {
+    if (!deskRider || !helpdeskPanelRef.current) return;
+    const frame = window.requestAnimationFrame(() =>
+      helpdeskPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    );
+    return () => window.cancelAnimationFrame(frame);
+  }, [deskRider]);
 
   /* =======================================================
      KYC KPI COUNTS
@@ -881,7 +890,7 @@ export default function KYCDashboard() {
 
       <SectionHeader
         title="KYC Applications"
-        subtitle={`Sheet download uses ${selectedNetwork.toLowerCase()}. This list updates live every few seconds.`}
+        subtitle={`Sheet download uses ${selectedNetwork.toLowerCase()}. This list refreshes every 15 seconds and when you return to the tab.`}
         rightContent={
           <DashboardActions
             filename={sheetName}
@@ -896,13 +905,16 @@ export default function KYCDashboard() {
       =================================================== */}
 
       {deskRider ? (
+        <div ref={helpdeskPanelRef}>
         <OpsContactRail
+          key={riderApiId(deskRider)}
           title={`KYC · ${deskRider.fullName || deskRider.riderId}`}
           phone={deskRider.phone}
           email={deskRider.email}
           entityLabel="Rider"
           entityId={deskRider.riderId || deskRider._id}
           notes={deskRider.helpdeskNotes || ""}
+          onClose={() => setDeskRider(null)}
           onSaveNotes={async (notes) => {
             const res = await fetch(`/api/riders/${deskRider._id}`, {
               method: "PATCH",
@@ -910,7 +922,9 @@ export default function KYCDashboard() {
               body: JSON.stringify({ helpdeskNotes: notes }),
             });
             const data = await res.json();
-            if (!data.success) throw new Error();
+            if (!res.ok || !data.success) {
+              throw new Error(data.message || "Could not save helpdesk notes.");
+            }
             setDeskRider({ ...deskRider, helpdeskNotes: notes });
             setRiders((rows) =>
               rows.map((r) =>
@@ -919,6 +933,7 @@ export default function KYCDashboard() {
             );
           }}
         />
+        </div>
       ) : null}
 
       <DashboardCard
@@ -940,7 +955,74 @@ export default function KYCDashboard() {
           </select>
         </div>
 
-        <div className="overflow-x-auto rounded-3xl">
+        <div className="space-y-3 lg:hidden">
+          {visibleRiders.length === 0 ? (
+            <p className="rounded-2xl bg-slate-50 p-5 text-sm text-slate-500">
+              No KYC records match these filters.
+            </p>
+          ) : visibleRiders.map((rider) => {
+            const id = riderApiId(rider);
+            const isProcessing = processingId === id;
+            const statusClass = rider.kycStatus === "Approved"
+              ? "bg-emerald-50 text-emerald-800"
+              : rider.kycStatus === "Rejected"
+                ? "bg-rose-50 text-rose-800"
+                : rider.kycStatus === "Pending"
+                  ? "bg-amber-50 text-amber-800"
+                  : "bg-slate-100 text-slate-700";
+            return (
+              <article key={rider._id || rider.riderId} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="break-all text-xs font-bold text-pink-600">{rider.riderId || "—"}</p>
+                    <h3 className="mt-1 truncate font-semibold text-slate-900">{rider.fullName || "—"}</h3>
+                    <p className="mt-1 text-sm text-slate-600">{rider.phone || "—"}</p>
+                    {rider.email ? <p className="break-all text-xs text-slate-500">{rider.email}</p> : null}
+                  </div>
+                  <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${statusClass}`}>
+                    {rider.kycStatus || "Unknown"}
+                  </span>
+                </div>
+                <p className="mt-3 text-xs text-slate-500">
+                  {normalizeComingThrough(rider)} · {rider.createdAt ? new Date(rider.createdAt).toLocaleDateString("en-IN") : "Date unavailable"}
+                </p>
+                <details className="mt-3 rounded-xl bg-slate-50 p-3">
+                  <summary className="cursor-pointer text-sm font-semibold text-slate-700">KYC documents</summary>
+                  <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                    <div><dt className="text-slate-500">Aadhaar front</dt><dd className="mt-1"><DocumentLink url={rider.aadhaarFrontUrl} /></dd></div>
+                    <div><dt className="text-slate-500">Aadhaar back</dt><dd className="mt-1"><DocumentLink url={rider.aadhaarBackUrl} /></dd></div>
+                    <div><dt className="text-slate-500">License front</dt><dd className="mt-1"><DocumentLink url={rider.licenseFrontUrl} /></dd></div>
+                    <div><dt className="text-slate-500">License back</dt><dd className="mt-1"><DocumentLink url={rider.licenseBackUrl} /></dd></div>
+                    <div><dt className="text-slate-500">Profile photo</dt><dd className="mt-1"><DocumentLink url={rider.profilePhotoUrl} /></dd></div>
+                  </dl>
+                  {rider.rejectedReason ? <p className="mt-3 text-xs text-rose-700">Reason: {rider.rejectedReason}</p> : null}
+                </details>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => setDeskRider(rider)} className="rounded-xl bg-violet-700 px-3 py-2.5 text-xs font-semibold text-white">Helpdesk</button>
+                  {canOpenUsers ? (
+                    <button type="button" onClick={() => openOpsDesk("users", rider.phone || rider.riderId)} className="rounded-xl bg-slate-900 px-3 py-2.5 text-xs font-semibold text-white">Open user</button>
+                  ) : (
+                    <button type="button" disabled title="This login does not have Users dashboard access." className="rounded-xl bg-slate-100 px-3 py-2.5 text-xs font-semibold text-slate-400">Users access needed</button>
+                  )}
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {rider.kycStatus === "Approved" ? (
+                    <span className="rounded-xl bg-emerald-50 px-3 py-2.5 text-center text-xs font-bold text-emerald-700">Approved</span>
+                  ) : (
+                    <button type="button" disabled={Boolean(processingId)} onClick={() => void approveRider(rider)} className="rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">{isProcessing ? "Processing…" : "Approve"}</button>
+                  )}
+                  {rider.kycStatus === "Rejected" ? (
+                    <span className="rounded-xl bg-rose-50 px-3 py-2.5 text-center text-xs font-bold text-rose-700">Rejected</span>
+                  ) : (
+                    <button type="button" disabled={Boolean(processingId)} onClick={() => void rejectRider(rider)} className="rounded-xl bg-rose-600 px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">{isProcessing ? "Processing…" : "Reject"}</button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+        <div className="hidden overflow-x-auto rounded-3xl lg:block">
           <table className="min-w-[1400px] w-full">
             <thead>
               <tr className="border-b border-pink-100 bg-pink-50">
@@ -1235,15 +1317,24 @@ export default function KYCDashboard() {
                           >
                             Helpdesk
                           </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openOpsDesk("users", rider.phone || rider.riderId)
-                            }
-                            className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
-                          >
-                            Open user
-                          </button>
+                          {canOpenUsers ? (
+                            <button
+                              type="button"
+                              onClick={() => openOpsDesk("users", rider.phone || rider.riderId)}
+                              className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
+                            >
+                              Open user
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled
+                              title="This login does not have Users dashboard access."
+                              className="rounded-xl bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-400"
+                            >
+                              Users access needed
+                            </button>
+                          )}
                         </div>
                       </td>
 

@@ -611,6 +611,7 @@ export async function PATCH(
       totalAmount: booking.totalAmount,
       gstAmount: booking.gstAmount,
       securityDeposit: booking.securityDeposit,
+      firstRideFree: booking.firstRideFree,
     };
 
     if (

@@ -733,7 +733,7 @@ export default function UserManagement() {
     <PageContainer>
       <DashboardHeader
         title="User Management"
-        subtitle="Live rider ledger from MongoDB — same records as KYC, Wallet and Bookings. Zeros mean no riders yet, not sample data."
+        subtitle="Live rider records shared with KYC, Wallet and Bookings."
       />
 
       {/* ===================================================

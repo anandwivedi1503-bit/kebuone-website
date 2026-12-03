@@ -277,9 +277,6 @@ function TeamCard({ member }: { member: TeamMember }) {
                 .join("")
                 .slice(0, 2)}
             </p>
-            <p className="mt-3 text-[11px] font-medium uppercase tracking-[0.16em] text-[#5F6B63]">
-              Poster coming soon
-            </p>
           </div>
         </div>
       )}

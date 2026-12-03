@@ -33,6 +33,7 @@ import {
   isUnpaidReserveTimedOut,
   UNPAID_RESERVE_TTL_MS,
 } from "../src/lib/bookingReserveTimeout";
+import { hasPickupPaymentMinimum, pickupPaymentThreshold } from "../src/lib/pickupPaymentRule";
 import {
   isRecentCompletedRide,
   isUnpaidGhostAfterCompleted,
@@ -48,6 +49,32 @@ assert.equal(partial.paymentStatus, "Partial");
 assert.equal(partial.rideStatus, "Booked");
 assert.equal(partial.pickupOTP, undefined);
 assert.equal(partial.vehicleStatus, "Booked");
+
+const firstRideFreeBooking = {
+  paymentDue: 2500,
+  pendingAmount: 2500,
+  receivedAmount: 0,
+  securityDeposit: 2500,
+  rateApplied: 0,
+  totalAmount: 0,
+  gstAmount: 0,
+  firstRideFree: true,
+  rentalMode: "Daily",
+};
+assert.equal(pickupPaymentThreshold(firstRideFreeBooking), 2500);
+assert.equal(minRiderPaymentInr(firstRideFreeBooking).min, 2500);
+assert.equal(
+  validateRiderPaymentAmount(firstRideFreeBooking, 1250).ok,
+  false,
+  "A half-deposit payment must not unlock a free first ride"
+);
+assert.equal(
+  validateRiderPaymentAmount(firstRideFreeBooking, 2500).ok,
+  true,
+  "The full refundable deposit should unlock a free first ride"
+);
+assert.equal(hasPickupPaymentMinimum(firstRideFreeBooking, 1250), false);
+assert.equal(hasPickupPaymentMinimum(firstRideFreeBooking, 2500), true);
 
 const reuse = nextPaymentProgress(
   { rideStatus: "Ready For Pickup", pickupOTP: "654321", pickupOTPExpiry: new Date() },

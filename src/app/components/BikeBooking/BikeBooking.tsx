@@ -16,6 +16,11 @@ import { gstBreakdownInclusive } from "@/lib/gst";
 import { downloadHtmlFile } from "@/lib/dashboardExport";
 import { notifyBrowser } from "@/lib/notifyBrowser";
 import { CATALOG_RATES, COMPANY_SECURITY_DEPOSIT, catalogRate } from "@/lib/rentalPlans";
+import {
+  getRiderPayableRentalFare,
+  isBookableRentalPlan,
+  normalizeRiderRentalMode,
+} from "@/lib/riderRentalPlan";
 import { MicSlot, PREMIUM_BTN, PREMIUM_FIELD } from "../FormVoice/FormVoiceDock";
 import { BOOKING_BTN_OUTLINE, BOOKING_BTN_PRIMARY, BOOKING_BTN_SECONDARY } from "@/lib/bookingUi";
 import RideSwipeControl from "./RideSwipeControl";
@@ -70,6 +75,7 @@ type MineBooking = {
   rateApplied?: number;
   totalAmount?: number;
   gstAmount?: number;
+  firstRideFree?: boolean;
 };
 
 type RazorpayResponse = {
@@ -189,7 +195,7 @@ const [loading, setLoading] = useState(true);
   const [bikeSearch, setBikeSearch] = useState(() => loadRentalDraft()?.bikeSearch || "");
   const [rentalMode, setRentalMode] = useState<
     "Hourly" | "Daily" | "Weekly" | "Monthly"
-  >(() => loadRentalDraft()?.rentalMode || "Daily");
+  >(() => normalizeRiderRentalMode(loadRentalDraft()?.rentalMode));
   const [rentalHours, setRentalHours] = useState(() => {
     const draft = loadRentalDraft()?.rentalHours;
     const n = Number(draft);
@@ -293,6 +299,7 @@ const [pickupOtp, setPickupOtp] = useState("");
         : "Daily") as "Hourly" | "Daily" | "Weekly" | "Monthly"
     );
     setIsRentToOwn(String(active.rentalMode || "") === "Rent To Own");
+    setFirstRideFree(active.firstRideFree === true);
     const testMode = Boolean(active.pickupOtpTestMode);
     setPickupOtpTestMode(testMode);
     const due = Number(active.paymentDue || 0);
@@ -311,6 +318,7 @@ const [pickupOtp, setPickupOtp] = useState("");
         rateApplied: active.rateApplied,
         totalAmount: active.totalAmount,
         gstAmount: active.gstAmount,
+        firstRideFree: active.firstRideFree === true,
       }, { pickupOtpTestMode: testMode });
       setPaymentAmount(
         String(bounds.firstPayment && bounds.min > 0 ? bounds.min : payDue)
@@ -954,7 +962,12 @@ const getPlanRate = (bike: Vehicle | undefined, mode: string) => {
   return catalogRate("Monthly", bike?.monthlyRate);
 };
 
-const rentalAmount = firstRideFree ? 0 : getPlanRate(currentBike, rentalMode);
+const catalogRentalAmount = getPlanRate(currentBike, rentalMode);
+const rentalAmount = getRiderPayableRentalFare({
+  catalogRate: catalogRentalAmount,
+  firstRideFree,
+  rentToOwn: isRentToOwn,
+});
 const tax = gstBreakdownInclusive(rentalAmount);
 const securityDeposit = amount(currentBike?.securityDeposit) || COMPANY_SECURITY_DEPOSIT;
 const payableAmount =
@@ -970,6 +983,7 @@ const pickupPaymentBounds = minRiderPaymentInr({
   rateApplied: rentalAmount,
   totalAmount: rentalAmount,
   gstAmount: tax.gstAmount,
+  firstRideFree,
 }, { pickupOtpTestMode });
 const pickupPaymentMet = !pickupPaymentBounds.firstPayment;
 const remainingPayLocked =
@@ -1092,7 +1106,11 @@ setStep(2);
       return;
     }
 
-    if (rentalAmount <= 0) {
+    if (!isBookableRentalPlan({
+      mode: rentalMode,
+      catalogRate: catalogRentalAmount,
+      securityDeposit,
+    })) {
       setError("Selected rental plan does not have a valid price.");
       return;
     }
@@ -1230,6 +1248,8 @@ referenceBy,
       bookingMongoIdRef.current = String(bookingData.data?._id || "");
       const testMode = Boolean(bookingData.data.pickupOtpTestMode);
       setPickupOtpTestMode(testMode);
+      const bookingFirstRideFree = bookingData.data.firstRideFree === true;
+      setFirstRideFree(bookingFirstRideFree);
       const reservedTotal = Number(
         bookingData.data.paymentDue ||
           bookingData.data.pendingAmount ||
@@ -1245,6 +1265,7 @@ referenceBy,
         rateApplied: bookingData.data.rateApplied ?? rentalAmount,
         totalAmount: bookingData.data.totalAmount ?? rentalAmount,
         gstAmount: bookingData.data.gstAmount ?? tax.gstAmount,
+        firstRideFree: bookingFirstRideFree,
       }, { pickupOtpTestMode: testMode });
       setPaymentAmount(
         String(firstBounds.min > 0 ? firstBounds.min : reservedTotal)
@@ -1270,7 +1291,9 @@ referenceBy,
       );
       setBookingDone(true);
       setMessage(
-        `Scooter reserved for 30 minutes. First payment must be at least 50% of the total (₹${firstBounds.halfRental?.toFixed(2) ?? firstBounds.min.toFixed(2)}). Pickup OTP is issued after that payment.`
+        bookingFirstRideFree
+          ? `Scooter reserved for 30 minutes. Your first rental fare is free; pay the full refundable security deposit (₹${firstBounds.min.toFixed(2)}) to unlock Pickup OTP.`
+          : `Scooter reserved for 30 minutes. First payment must be at least 50% of the total (₹${firstBounds.halfRental?.toFixed(2) ?? firstBounds.min.toFixed(2)}). Pickup OTP is issued after that payment.`
       );
       setStep(4);
     } catch (error) {
@@ -1309,6 +1332,7 @@ referenceBy,
         totalAmount: rentalAmount,
         gstAmount: tax.gstAmount,
         rentalMode: isRentToOwn ? "Rent To Own" : rentalMode,
+        firstRideFree,
       },
       payNow,
       { pickupOtpTestMode }
@@ -1516,6 +1540,7 @@ referenceBy,
       pickupOTP?: string;
       pickupOTPVerified?: boolean;
       pickupOtpTestMode?: boolean;
+      firstRideFree?: boolean;
       rideEndOTP?: string;
     };
     data?: {
@@ -1529,10 +1554,14 @@ referenceBy,
       pickupOTP?: string;
       pickupOTPVerified?: boolean;
       pickupOtpTestMode?: boolean;
+      firstRideFree?: boolean;
       rideEndOTP?: string;
     };
   }) => {
     const bookingRecord = data.booking || data.data || {};
+    if (typeof bookingRecord.firstRideFree === "boolean") {
+      setFirstRideFree(bookingRecord.firstRideFree);
+    }
     const remaining = Number(
       Number(
         data.pendingAmount ??
@@ -1564,6 +1593,7 @@ referenceBy,
       totalAmount: rentalAmount,
       gstAmount: tax.gstAmount,
       rentalMode: isRentToOwn ? "Rent To Own" : rentalMode,
+      firstRideFree: bookingRecord.firstRideFree === true || firstRideFree,
     }, { pickupOtpTestMode: pickupTestModeAfterPayment });
     const pickupPaymentMetAfterPayment = !nextPickupBounds.firstPayment;
     if (Number.isFinite(due) && due > 0) {
@@ -1753,6 +1783,7 @@ referenceBy,
         totalAmount: rentalAmount,
         gstAmount: tax.gstAmount,
         rentalMode: isRentToOwn ? "Rent To Own" : rentalMode,
+        firstRideFree,
       },
       payNow,
       { pickupOtpTestMode }
@@ -2820,11 +2851,17 @@ text-[#0F172A]
     : remainingPayLocked
       ? pickupOtp || pickupOtpVerified
         ? "Pickup OTP is issued. Razorpay will charge only the remaining due."
-        : "The 50% pickup payment is met. Pickup OTP is being prepared; the balance can be paid during the ride."
+        : firstRideFree
+          ? "The refundable security deposit is paid. Pickup OTP is being prepared."
+          : "The 50% pickup payment is met. Pickup OTP is being prepared; the balance can be paid during the ride."
       : bookingDone
         ? paidAmount > 0.009 && pickupPaymentBounds.firstPayment
-          ? `Pay at least ₹${pickupPaymentBounds.min.toFixed(2)} more to reach 50% of the total and unlock pickup OTP. The rest can be paid during the ride.`
-          : "Your scooter is reserved. First payment must be at least 50% of the total. Pickup OTP is issued after that payment. Remaining can be paid during the ride."
+          ? firstRideFree
+            ? `Pay ₹${pickupPaymentBounds.min.toFixed(2)} more to complete the refundable security deposit and unlock pickup OTP.`
+            : `Pay at least ₹${pickupPaymentBounds.min.toFixed(2)} more to reach 50% of the total and unlock pickup OTP. The rest can be paid during the ride.`
+          : firstRideFree
+            ? "Your first rental fare is free. Pay the full refundable security deposit to receive Pickup OTP."
+            : "Your scooter is reserved. First payment must be at least 50% of the total. Pickup OTP is issued after that payment. Remaining can be paid during the ride."
         : "Reserve a scooter first. Razorpay opens after the reservation is saved."}
 </p>
 </div>
@@ -2863,9 +2900,13 @@ PAYMENT AMOUNT
 {remainingPayLocked
   ? "Remaining due only. This is the amount Razorpay will charge now."
   : riderPayBounds.firstPayment
-    ? paidAmount > 0.009
-      ? `Pay at least ₹${riderPayBounds.min.toFixed(2)} more to reach 50% of the total (₹${(riderPayBounds.halfRental ?? riderPayBounds.min).toFixed(2)}). Pickup OTP is issued after that.`
-      : `First payment must be at least 50% of the total (₹${(riderPayBounds.halfRental ?? riderPayBounds.min).toFixed(2)}), up to ₹${riderPayBounds.max.toFixed(2)}. Pickup OTP is issued after the first payment.`
+    ? firstRideFree
+      ? paidAmount > 0.009
+        ? `Pay ₹${riderPayBounds.min.toFixed(2)} more to complete the refundable security deposit before Pickup OTP.`
+        : `Pay the full refundable security deposit (₹${riderPayBounds.min.toFixed(2)}) to receive Pickup OTP.`
+      : paidAmount > 0.009
+        ? `Pay at least ₹${riderPayBounds.min.toFixed(2)} more to reach 50% of the total (₹${(riderPayBounds.halfRental ?? riderPayBounds.min).toFixed(2)}). Pickup OTP is issued after that.`
+        : `First payment must be at least 50% of the total (₹${(riderPayBounds.halfRental ?? riderPayBounds.min).toFixed(2)}), up to ₹${riderPayBounds.max.toFixed(2)}. Pickup OTP is issued after the first payment.`
     : `Pay between ₹${riderPayBounds.min.toFixed(2)} and ₹${riderPayBounds.max.toFixed(2)}.`}
 </p>
 {remainingPayLocked ? (
@@ -3042,8 +3083,12 @@ focus:ring-[#18B368]/10
                     ) : rideStatus === "In Ride" ? null : (
                       <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
                         {pickupPaymentMet
-                          ? "The 50% pickup payment is met. Pickup OTP is being prepared; keep this page open."
-                          : `Pay at least ₹${pickupPaymentBounds.min.toFixed(2)} more to reach 50% of the total and unlock pickup OTP.`}
+                          ? firstRideFree
+                            ? "The full refundable security deposit is paid. Pickup OTP is being prepared; keep this page open."
+                            : "The 50% pickup payment is met. Pickup OTP is being prepared; keep this page open."
+                          : firstRideFree
+                            ? `Pay ₹${pickupPaymentBounds.min.toFixed(2)} more to complete the refundable security deposit and unlock pickup OTP.`
+                            : `Pay at least ₹${pickupPaymentBounds.min.toFixed(2)} more to reach 50% of the total and unlock pickup OTP.`}
                       </div>
                     )}
 
@@ -3096,7 +3141,9 @@ focus:ring-[#18B368]/10
                   </div>
                 ) : bookingDone ? (
                   <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
-                    Reserve is holding the scooter. Pay at least 50% of the total to get pickup OTP. The remaining balance can be paid during the ride.
+                    {firstRideFree
+                      ? "Your first rental fare is free. Pay the full refundable security deposit to get Pickup OTP."
+                      : "Reserve is holding the scooter. Pay at least 50% of the total to get pickup OTP. The remaining balance can be paid during the ride."}
                   </div>
                 ) : null}
 

@@ -213,7 +213,9 @@ export default function DashboardContainer() {
           {activeDashboard === "vehicles" && show("vehicles") && (
             <VehicleManagement />
           )}
-          {activeDashboard === "kyc" && show("kyc") && <KYCDashboard />}
+          {activeDashboard === "kyc" && show("kyc") && (
+            <KYCDashboard canOpenUsers={show("users")} />
+          )}
           {activeDashboard === "bookings" && show("bookings") && <BookingDashboard />}
           {activeDashboard === "renttoown" && show("renttoown") && (
             <RentToOwnDashboard />
