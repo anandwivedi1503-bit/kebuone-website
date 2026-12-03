@@ -77,7 +77,13 @@ assert.equal(hasPickupPaymentMinimum(firstRideFreeBooking, 1250), false);
 assert.equal(hasPickupPaymentMinimum(firstRideFreeBooking, 2500), true);
 
 const reuse = nextPaymentProgress(
-  { rideStatus: "Ready For Pickup", pickupOTP: "654321", pickupOTPExpiry: new Date() },
+  {
+    rideStatus: "Ready For Pickup",
+    pickupOTP: "654321",
+    // Keep the test expiry safely in the future; using new Date() can age out
+    // between constructing the fixture and checking whether it is expired.
+    pickupOTPExpiry: new Date(Date.now() + 60_000),
+  },
   2000,
   0
 );
