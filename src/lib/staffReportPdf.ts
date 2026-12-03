@@ -47,7 +47,18 @@ function dateInIst(value: Date | string | null | undefined) {
 export function staffReportPdfFileName(report: Pick<StaffReportPdfData, "reportType" | "username" | "periodStart">) {
   const username = safeText(report.username, "staff").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60) || "staff";
   const periodStart = new Date(report.periodStart);
-  const date = Number.isFinite(periodStart.getTime()) ? periodStart.toISOString().slice(0, 10) : "undated";
+  const istDateParts = Number.isFinite(periodStart.getTime())
+    ? new Intl.DateTimeFormat("en-IN", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(periodStart)
+    : [];
+  const dateParts = Object.fromEntries(istDateParts.map(({ type, value }) => [type, value]));
+  const date = dateParts.year && dateParts.month && dateParts.day
+    ? `${dateParts.year}-${dateParts.month}-${dateParts.day}`
+    : "undated";
   const reportType = safeText(report.reportType, "report").toLowerCase().replace(/[^a-z0-9_-]/g, "") || "report";
   return `evuddy-${reportType}-report-${username}-${date}.pdf`;
 }
