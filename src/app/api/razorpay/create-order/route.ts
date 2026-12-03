@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated, requireAdminDashboards } from "@/lib/adminAuth";
 import { API_DASHBOARDS } from "@/lib/adminCan";
+import { resolveBookingActor } from "@/lib/bookingActor";
 import { getRazorpayClient, getRazorpayConfig } from "@/lib/razorpay/config";
 import { connectDB } from "@/lib/mongodb";
 import {
@@ -121,28 +122,37 @@ export async function POST(req: Request) {
       );
     }
 
-    const isAdminRequest = await isAdminAuthenticated().catch(() => false);
-    if (isAdminRequest) {
+    const hasAdminSession = await isAdminAuthenticated().catch(() => false);
+    let adminCanWriteBookings = false;
+    let adminAccessError: Response | null = null;
+    if (hasAdminSession) {
       const gate = await requireAdminDashboards(...API_DASHBOARDS.bookingsWrite);
-      if (gate.error) return gate.error;
+      adminCanWriteBookings = !gate.error;
+      adminAccessError = gate.error;
+    }
+
+    const firebaseUser = adminCanWriteBookings
+      ? null
+      : await getVerifiedFirebaseUser(req, body.firebaseIdToken);
+    const riderAuthenticated = firebaseUserOwnsRider(firebaseUser, {
+      firebaseUid: rider.firebaseUid,
+      phone: rider.phone,
+      userPhone: booking.userPhone,
+    });
+    const actor = resolveBookingActor({
+      hasAdminSession,
+      adminCanWriteBookings,
+      riderAuthenticated,
+    });
+    const isAdminRequest = actor.actor === "admin";
+
+    if (actor.actor === null) {
+      return actor.error === "forbidden"
+        ? adminAccessError ?? riderPayUnauthorizedResponse()
+        : riderPayUnauthorizedResponse();
     }
 
     if (!isAdminRequest) {
-      const firebaseUser = await getVerifiedFirebaseUser(
-        req,
-        body.firebaseIdToken
-      );
-
-      if (
-        !firebaseUserOwnsRider(firebaseUser, {
-          firebaseUid: rider.firebaseUid,
-          phone: rider.phone,
-          userPhone: booking.userPhone,
-        })
-      ) {
-        return riderPayUnauthorizedResponse();
-      }
-
       if (firebaseUser?.uid && !rider.firebaseUid) {
         rider.firebaseUid = firebaseUser.uid;
         await rider.save();
@@ -302,8 +312,7 @@ export async function POST(req: Request) {
     }
 
     if (wantsWallet) {
-      const adminSession = await isAdminAuthenticated().catch(() => false);
-      if (!adminSession) {
+      if (!isAdminRequest) {
         return NextResponse.json(
           {
             success: false,

@@ -1193,6 +1193,8 @@ setStep(2);
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
+          "X-Evuddy-Client": "web",
+          "X-Evuddy-Client-Capabilities": "pickupCityAck,firstPaymentHalfRental",
         },
         body: JSON.stringify({
           bookingRequestId: crypto.randomUUID(),
