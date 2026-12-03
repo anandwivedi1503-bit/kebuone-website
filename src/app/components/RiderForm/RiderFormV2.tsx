@@ -162,63 +162,62 @@ useEffect(() => {
 }, []);
 
 useEffect(() => {
-
   if (!submitted) return;
-
-  const riderId =
-    localStorage.getItem("kebu_rider_id");
-
+  const riderId = window.localStorage.getItem("kebu_rider_id");
   if (!riderId) return;
 
-  const interval = setInterval(async () => {
-
+  let active = true;
+  let inFlight = false;
+  let redirecting = false;
+  const refreshApproval = async () => {
+    if (!active || inFlight || redirecting || document.visibilityState === "hidden") return;
+    inFlight = true;
     try {
       const token = await auth.currentUser?.getIdToken();
+      if (!active || !token) return;
 
-      if (!token) return;
+      const response = await fetch(`/api/riders/${encodeURIComponent(riderId)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      if (!response.ok) return;
 
-      const response =
-        await fetch(`/api/riders/${riderId}`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
+      const data = await response.json();
+      if (!active || !data.success) return;
 
-      const data =
-        await response.json();
+      setApprovalStatus(data.data.approvalStatus);
+      setBookingEnabled(data.data.bookingEnabled);
 
-      if (!data.success) return;
+      if (data.data.bookingEnabled && data.data.approvalStatus === "Approved") {
+        redirecting = true;
+        window.localStorage.setItem("kebu_rider_id", String(data.data.riderId || riderId));
+        markRiderPlanReady();
+        markBookEvOtpSession();
+        clearRegistrationDraft();
+        window.location.replace("/ride-options");
+      }
+    } catch {
+      // Keep the pending screen available; the next poll retries.
+    } finally {
+      inFlight = false;
+    }
+  };
 
-      setApprovalStatus(
-        data.data.approvalStatus
-      );
+  void refreshApproval();
+  const interval = window.setInterval(() => void refreshApproval(), 10_000);
+  const onFocus = () => void refreshApproval();
+  const onVisibility = () => {
+    if (document.visibilityState === "visible") void refreshApproval();
+  };
+  window.addEventListener("focus", onFocus);
+  document.addEventListener("visibilitychange", onVisibility);
 
-      setBookingEnabled(
-        data.data.bookingEnabled
-      );
-
-      if (
-  data.data.bookingEnabled &&
-  data.data.approvalStatus === "Approved"
- ) {
-  localStorage.setItem(
-    "kebu_rider_id",
-    data.data.riderId
-  );
-
-  clearInterval(interval);
-  markRiderPlanReady();
-  markBookEvOtpSession();
-  clearRegistrationDraft();
-  window.location.replace("/ride-options");
-}
-
-    } catch {}
-
-  }, 10000);
-
-  return () => clearInterval(interval);
-
+  return () => {
+    active = false;
+    window.clearInterval(interval);
+    window.removeEventListener("focus", onFocus);
+    document.removeEventListener("visibilitychange", onVisibility);
+  };
 }, [submitted]);
 const nameRegex = /^[A-Za-z][A-Za-z\s'.-]{2,79}$/;
 const phoneRegex = /^[6-9]\d{9}$/;

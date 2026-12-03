@@ -110,6 +110,15 @@ export function validateRiderPaymentAmount(
   }
 
   if (amount < min - 0.001 || amount > max + 0.001) {
+    if (booking.firstRideFree === true && !options?.pickupOtpTestMode) {
+      const alreadyReceived = money(booking.receivedAmount);
+      return {
+        ok: false,
+        message: alreadyReceived > 0.009
+          ? `Pay ₹${min.toFixed(2)} more to complete the refundable security deposit (₹${halfRental?.toFixed(2) ?? min.toFixed(2)}).`
+          : `Pay the full refundable security deposit (₹${halfRental?.toFixed(2) ?? min.toFixed(2)}) to unlock pickup.`,
+      };
+    }
     if (minimumIsMet && halfRental !== undefined && !options?.allowLegacyCapturedPayment) {
       const alreadyReceived = money(booking.receivedAmount);
       return {

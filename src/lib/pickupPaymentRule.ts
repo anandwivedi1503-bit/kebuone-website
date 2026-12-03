@@ -10,6 +10,7 @@ export type PickupPaymentSource = {
   totalAmount?: unknown;
   gstAmount?: unknown;
   securityDeposit?: unknown;
+  firstRideFree?: unknown;
   userPhone?: unknown;
   pickupOtpTestMode?: boolean;
 };
@@ -35,6 +36,9 @@ export function pickupPaymentThreshold(booking: PickupPaymentSource) {
 
   if (isRentToOwnBooking(booking)) return totalPayable;
   if (isPickupOtpTestRider(booking)) return Math.min(totalPayable, 1);
+  // A free first rental has no fare component: the full due is the refundable
+  // security deposit. Require that entire amount before issuing pickup OTP.
+  if (booking.firstRideFree === true) return totalPayable;
   return Math.min(totalPayable, Math.max(1, money(totalPayable * 0.5)));
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Mail, MessageCircle, Phone } from "lucide-react";
+import { Mail, MessageCircle, Phone, X } from "lucide-react";
 import { useState } from "react";
 
 import { HELPDESK_EMAIL, HELPDESK_TEL, HELPDESK_PHONE_DISPLAY } from "@/lib/contact";
@@ -12,6 +12,7 @@ type Props = {
   entityLabel: string;
   entityId: string;
   notes?: string;
+  onClose?: () => void;
   onSaveNotes: (notes: string) => Promise<void>;
 };
 
@@ -22,6 +23,7 @@ export default function OpsContactRail({
   entityLabel,
   entityId,
   notes: initialNotes = "",
+  onClose,
   onSaveNotes,
 }: Props) {
   const [notes, setNotes] = useState(initialNotes);
@@ -42,8 +44,8 @@ export default function OpsContactRail({
     try {
       await onSaveNotes(notes.trim());
       setMsg("Notes saved for the desk.");
-    } catch {
-      setMsg("Could not save notes.");
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : "Could not save notes.");
     } finally {
       setSaving(false);
     }
@@ -51,8 +53,22 @@ export default function OpsContactRail({
 
   return (
     <div className="ops-glass-card mb-6 overflow-hidden border border-slate-200/80 bg-gradient-to-br from-white/95 via-sky-50/40 to-emerald-50/50 p-5 shadow-[0_20px_60px_rgba(10,17,52,0.08)] backdrop-blur-xl sm:p-6">
-      <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-violet-600">Helpdesk reach</p>
-      <h3 className="mt-1 text-lg font-semibold text-[#0a1134]">{title}</h3>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-violet-600">Helpdesk reach</p>
+          <h3 className="mt-1 text-lg font-semibold text-[#0a1134]">{title}</h3>
+        </div>
+        {onClose ? (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close helpdesk panel"
+            className="rounded-full p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          >
+            <X size={18} />
+          </button>
+        ) : null}
+      </div>
       <p className="mt-1 text-sm text-slate-500">
         Call, email, or WhatsApp from this laptop. Notes stay on {entityLabel} {entityId}.
       </p>

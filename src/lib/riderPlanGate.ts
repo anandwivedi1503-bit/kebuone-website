@@ -2,6 +2,7 @@ import { signOut } from "firebase/auth";
 
 import { firebaseAuth } from "@/lib/firebase";
 import { isUnpaidPrePaymentReserve } from "@/lib/unpaidPrePaymentReserve";
+import { normalizeRiderRentalMode } from "@/lib/riderRentalPlan";
 
 export const RIDER_SESSION_EVENT = "kebu-rider-session";
 export const RIDER_ACCOUNT_OPEN_EVENT = "kebu-open-rider-account";
@@ -341,7 +342,7 @@ export function loadRentalDraft(): RentalWizardDraft | null {
     if (draft && Number(draft.step) === 4) removeKey(RENTAL_DRAFT_KEY);
     return null;
   }
-  return draft;
+  return { ...draft, rentalMode: normalizeRiderRentalMode(draft.rentalMode) };
 }
 
 export function saveRentalDraft(draft: RentalWizardDraft) {
