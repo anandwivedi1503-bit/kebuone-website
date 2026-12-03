@@ -53,7 +53,7 @@ export default function HomePlans() {
   ];
 
   return (
-    <section id="plans" className="relative scroll-mt-28 bg-[#FBF9F5] py-20 sm:scroll-mt-40 sm:py-28">
+    <section id="plans" className="relative scroll-mt-28 bg-[#FBF9F5] py-14 sm:scroll-mt-40 sm:py-28">
       <div className="relative mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
         <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
@@ -77,12 +77,12 @@ export default function HomePlans() {
           </Link>
         </div>
 
-        <div className="mt-12 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-8 grid gap-3 sm:mt-12 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
           {plans.map((plan) => (
             <Link
               key={plan.name}
               href="/ride-options"
-              className={`group overflow-hidden bg-white ring-1 transition hover:-translate-y-0.5 ${
+              className={`group overflow-hidden rounded-2xl bg-white ring-1 transition hover:-translate-y-0.5 ${
                 plan.featured ? "ring-[#1F6B4A]/30" : "ring-[#E4DDD2]"
               }`}
             >
