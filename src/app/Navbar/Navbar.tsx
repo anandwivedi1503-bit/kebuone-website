@@ -112,7 +112,7 @@ function NavbarInner() {
     >
       <div className="nav-shell">
         <Link href="/" className="nav-logo">
-          <FestiveLogo src="/Evuddy-logo-dark-E.png" alt="EVUDDY" />
+          <FestiveLogo src="/brand/evuddy-logo-compact.png" alt="EVUDDY" />
         </Link>
 
         <div className="nav-desktop-row min-w-0 flex-1 items-center justify-center gap-[clamp(0.4rem,1vw,1.5rem)]">
@@ -177,11 +177,11 @@ function NavbarInner() {
             <div className="nav-drawer" role="dialog" aria-label="Site menu">
               <div className="flex items-center justify-between border-b px-4 py-6">
                 <Image
-                  src="/Evuddy-logo-dark-E.png"
+                  src="/brand/evuddy-logo-compact.png"
                   alt="EVUDDY"
                   width={180}
-                  height={55}
-                  className="h-11 w-auto"
+                  height={54}
+                  className="h-12 w-auto"
                 />
                 <label
                   htmlFor="evuddy-nav-menu"

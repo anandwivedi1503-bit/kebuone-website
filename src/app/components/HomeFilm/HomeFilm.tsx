@@ -57,7 +57,7 @@ export default function HomeFilm() {
   return (
     <section className="relative bg-[#1C1917]">
       <div ref={frameRef} className="relative overflow-hidden">
-        <div className="relative h-[min(72svh,560px)] w-full sm:h-auto sm:aspect-[3/2] lg:aspect-[16/9]">
+        <div className="relative h-[min(56svh,440px)] w-full sm:h-auto sm:aspect-[3/2] lg:aspect-[16/9]">
           <img
             src={BRAND.filmPoster}
             alt="Rider on an EVUDDY scooter at dusk"
