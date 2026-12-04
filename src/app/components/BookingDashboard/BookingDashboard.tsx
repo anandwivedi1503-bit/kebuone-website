@@ -1025,7 +1025,10 @@ transition
 </td>
 
 <td className="px-6 py-5">
-{booking.rentalMode || "-"}
+<div>{booking.rentalMode || "-"}</div>
+{booking.rentalPlanName && booking.rentalMode !== "Hourly" && booking.rentalMode !== "Rent To Own" ? (
+  <div className="mt-1 text-xs font-semibold text-emerald-700">{booking.rentalPlanName}</div>
+) : null}
 </td>
 
 <td className="px-6 py-5">
@@ -1716,6 +1719,19 @@ Booking Details
 <p><b>Booking ID :</b> {selectedBooking.bookingId}</p>
 
 <p><b>Rental Mode :</b> {selectedBooking.rentalMode}</p>
+{selectedBooking.rentalMode !== "Hourly" &&
+ selectedBooking.rentalMode !== "Rent To Own" &&
+ selectedBooking.rentalPlanName ? (
+  <>
+    <p><b>Rental plan :</b> {selectedBooking.rentalPlanName}</p>
+    <p><b>Battery swaps :</b> {selectedBooking.batterySwapsUnlimited
+      ? "Unlimited"
+      : selectedBooking.batterySwapsIncluded > 0
+        ? `${selectedBooking.batterySwapsIncluded} included`
+        : "Charged as used"}</p>
+    <p><b>Service :</b> {selectedBooking.rentalServiceLevel || "-"}</p>
+  </>
+) : null}
 {selectedBooking.rentalMode === "Rent To Own" ? (
   <>
     <p><b>Certificate :</b> {selectedBooking.rtoCertificateNumber || "-"}</p>

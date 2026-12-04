@@ -44,7 +44,7 @@ const FAQ: { keys: string[]; href?: string; en: string; hi: string }[] = [
     ],
     href: "/ride-options",
     en: "Book in four steps: (1) Register with phone OTP and finish KYC. (2) Open Book EV, pick city, hub and scooter. (3) Pay rent + 5% GST + refundable deposit with Razorpay, or wallet if you have balance. (4) Show the pickup OTP at the hub. I can open ride options — I cannot take payment.",
-    hi: "बिल्कुल जी! स्कूटर बुक करना आसान है — चार साफ़ कदम:\n1) फोन OTP से रजिस्टर कीजिए, KYC पूरा कीजिए।\n2) Book EV खोलिए — शहर, हब और स्कूटर चुनिए।\n3) किराया + 5% GST + जमा (आमतौर पर ₹2,500) Razorpay या वॉलेट से दीजिए।\n4) हब पर Pickup OTP दिखाइए — यार्ड अनलॉक करेगा।\nमैं पेज खोल दूँगी, पैसे या OTP नहीं लूँगी। और कुछ पूछना है?",
+    hi: "बिल्कुल जी! स्कूटर बुक करना आसान है — चार साफ़ कदम:\n1) फोन OTP से रजिस्टर कीजिए, KYC पूरा कीजिए।\n2) Book EV खोलिए — शहर, हब और स्कूटर चुनिए।\n3) किराया + 5% GST + checkout पर चुना refundable deposit Razorpay या वॉलेट से दीजिए।\n4) हब पर Pickup OTP दिखाइए — यार्ड अनलॉक करेगा।\nमैं पेज खोल दूँगी, पैसे या OTP नहीं लूँगी। और कुछ पूछना है?",
   },
   {
     keys: [
@@ -66,8 +66,8 @@ const FAQ: { keys: string[]; href?: string; en: string; hi: string }[] = [
       "charges",
     ],
     href: "/book-bike?flow=rental",
-    en: "Listed rates (a scooter can differ): Hourly ₹60, Daily ₹250, Weekly ₹1,750, Monthly ₹7,500 — GST included. Rentals and Rent to Own also take a refundable security deposit of ₹2,500.",
-    hi: "किराया साफ़ है:\n• घंटे का — ₹60 (GST शामिल)\n• दिन का — ₹250 (GST शामिल)\n• हफ़्ते का — ₹1,750 (GST शामिल)\n• महीने का — ₹7,500 (GST शामिल)\nसामान्य किराये और Rent to Own पर ₹2,500 जमा (वापस मिलने वाला) भी होता है। Book EV पर लाइव स्कूटर देख सकते हैं।",
+    en: "Hourly rental is ₹60/hour. EVUDDY rental tiers are Lite (₹199/day, ₹1,393/week, ₹5,970/month), Plus (₹230/day, ₹1,610/week, ₹6,900/month), Pro (₹249/day, ₹1,743/week, ₹7,470/month), and Prime (₹130/day, ₹910/week, ₹3,900/month), with GST included. A separate refundable deposit is selected at checkout from the options shown for the scooter.",
+    hi: "घंटे का किराया ₹60 प्रति घंटा है। EVUDDY प्लान: Lite ₹199/दिन, ₹1,393/सप्ताह, ₹5,970/महीना; Plus ₹230/दिन, ₹1,610/सप्ताह, ₹6,900/महीना; Pro ₹249/दिन, ₹1,743/सप्ताह, ₹7,470/महीना; Prime ₹130/दिन, ₹910/सप्ताह, ₹3,900/महीना (GST शामिल)। अलग refundable deposit scooter के लिए checkout पर दिखाए गए विकल्पों में से चुना जाता है।",
   },
   {
     keys: ["deposit", "wallet", "refund", "जमा", "वॉलेट", "रिफंड", "डिपॉजिट", "security"],
@@ -78,8 +78,8 @@ const FAQ: { keys: string[]; href?: string; en: string; hi: string }[] = [
   {
     keys: ["own", "rto", "installment", "18", "रेंट टू ओन", "अपना", "ownership", "किस्त"],
     href: "/rent-to-own",
-    en: "Rent to Own is ₹300 GST included every day for 20 months, plus a one-time refundable security deposit of ₹2,500. You get a daily receipt. After successful days, ownership transfers.",
-    hi: "Rent to Own मतलब स्कूटर धीरे-धीरे अपना बनाना:\n• रोज़ ₹300 (GST शामिल)\n• 20 महीने\n• एक बार ₹2,500 सिक्योरिटी डिपॉजिट (वापस मिलने वाला)\n• रोज़ रसीद मिलती है\nपूरे सफल दिनों के बाद मालिकाना हक ट्रांसफर होता है। यह सामान्य किराये से अलग प्लान है — चाहें तो पेज खोल दूँ।",
+    en: "Rent to Own is ₹300 GST included every day for 20 months, plus a one-time refundable security deposit selected at checkout. You get a daily receipt. After successful days, ownership transfers.",
+    hi: "Rent to Own मतलब स्कूटर धीरे-धीरे अपना बनाना:\n• रोज़ ₹300 (GST शामिल)\n• 20 महीने\n• checkout पर चुना हुआ refundable security deposit\n• रोज़ रसीद मिलती है\nपूरे सफल दिनों के बाद मालिकाना हक ट्रांसफर होता है। यह सामान्य किराये से अलग प्लान है — चाहें तो पेज खोल दूँ।",
   },
   {
     keys: ["razorpay", "pay", "upi", "card", "पेमेंट", "भुगतान", "gst", "payment"],
@@ -182,7 +182,7 @@ const FAQ: { keys: string[]; href?: string; en: string; hi: string }[] = [
   {
     keys: ["terms", "शर्त", "नियम", "कानून", "conditions", "t&c", "agreement"],
     href: "/terms-and-conditions",
-    en: "Terms (/terms-and-conditions): complete KYC, follow hub pickup, pay rental or RTO dues. Rates are GST included; ₹2,500 refundable deposit on rentals and Rent to Own; RTO is ₹300/day GST included for 20 months. Misuse, damage or unpaid dues can block booking.",
+    en: "Terms (/terms-and-conditions): complete KYC, follow hub pickup, and pay rental or RTO dues. Rental rates include GST. Select the refundable deposit shown for the scooter at checkout. Rent to Own is ₹300/day including GST for 20 months. Misuse, damage or unpaid dues can block booking.",
     hi: "नियम (/terms-and-conditions): KYC, हब पिकअप नियम, किराया/RTO भुगतान। किराये पर 5% GST; सामान्य किराये पर जमा; Rent to Own में डिपॉजिट नहीं। दुरुपयोग/नुकसान/बाकी बिल से बुकिंग ब्लॉक हो सकती है।",
   },
   {

@@ -28,6 +28,7 @@ export type RentalWizardDraft = {
   hub: string;
   selectedBike: string;
   rentalMode: RentalModeDraft;
+  rentalPlanId?: string;
   rentalHours?: number;
   bikeSearch: string;
   referenceBy: string;
@@ -56,6 +57,7 @@ export type RtoWizardDraft = {
   address: string;
   agreed: boolean;
   riderEmail: string;
+  securityDeposit?: number;
 };
 
 function emitRiderSession() {

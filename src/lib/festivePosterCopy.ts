@@ -1,8 +1,8 @@
-import { CATALOG_RATES, RTO_PLAN } from "@/lib/rentalPlans";
+import { RENTAL_PLAN_TIERS, RTO_PLAN } from "@/lib/rentalPlans";
 
 const PRICING = {
   left: {
-    stat: String(CATALOG_RATES.Daily),
+    stat: String(Math.min(...RENTAL_PLAN_TIERS.map((plan) => plan.rates.Daily))),
     prefix: "₹",
     line1: "Daily rent",
     line2: "GST included",

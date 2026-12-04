@@ -25,7 +25,10 @@ assert.equal(blocked?.navigate, undefined);
 
 const rates = faqAnswer("What are the rental rates?", "en");
 assert.ok((rates.score || 0) >= 2);
-assert.match(rates.answer, /250/);
+assert.match(rates.answer, /₹60\/hour/);
+for (const dailyRate of ["₹199/day", "₹230/day", "₹249/day", "₹130/day"]) {
+  assert.ok(rates.answer.includes(dailyRate), `Missing current rental rate: ${dailyRate}`);
+}
 
 const hindiBook = faqAnswer("स्कूटर कैसे बुक करें?", "hi");
 assert.ok((hindiBook.score || 0) >= 2);

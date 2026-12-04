@@ -23,7 +23,7 @@ const pillars = [
   },
   {
     title: "Rent to Own",
-    text: "₹300 a day GST included for 20 months, plus a one-time refundable security deposit of ₹2,500. Daily receipt. Then the scooter is yours.",
+    text: "₹300 a day GST included for 20 months, plus a refundable security deposit selected before payment. Daily receipt. Then the scooter is yours.",
   },
 ];
 

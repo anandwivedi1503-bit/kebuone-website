@@ -1,9 +1,69 @@
+/**
+ * Public rental catalogue shared by booking UI and booking API.
+ * CATALOG_RATES remains the compatibility price for older app clients that do
+ * not send a tier ID. New bookings should always select an EVUDDY tier.
+ */
 export const CATALOG_RATES = {
   Hourly: 60,
   Daily: 250,
   Weekly: 1750,
   Monthly: 7500,
 } as const;
+
+export const RENTAL_PLAN_TIERS = [
+  {
+    id: "lite",
+    name: "EVUDDY Lite",
+    rates: { Daily: 199, Weekly: 1393, Monthly: 5970 },
+    includedBatterySwaps: 2,
+    unlimitedBatterySwaps: false,
+    batterySwapLabel: "2 battery swaps included",
+    serviceLabel: "Basic maintenance support",
+    description: "A practical everyday ride with two battery swaps included.",
+  },
+  {
+    id: "plus",
+    name: "EVUDDY Plus",
+    rates: { Daily: 230, Weekly: 1610, Monthly: 6900 },
+    includedBatterySwaps: 3,
+    unlimitedBatterySwaps: false,
+    batterySwapLabel: "3 battery swaps included",
+    serviceLabel: "Maintenance support",
+    description: "More swap flexibility for a busy week on the road.",
+  },
+  {
+    id: "pro",
+    name: "EVUDDY Pro",
+    rates: { Daily: 249, Weekly: 1743, Monthly: 7470 },
+    includedBatterySwaps: 0,
+    unlimitedBatterySwaps: true,
+    batterySwapLabel: "Unlimited battery swaps",
+    serviceLabel: "Priority service",
+    description: "Unlimited swaps with priority service support.",
+  },
+  {
+    id: "prime",
+    name: "EVUDDY Prime",
+    rates: { Daily: 130, Weekly: 910, Monthly: 3900 },
+    includedBatterySwaps: 0,
+    unlimitedBatterySwaps: false,
+    batterySwapLabel: "Pay for battery swaps as used",
+    serviceLabel: "Basic maintenance support",
+    description: "A lower rental price; battery swaps are billed separately.",
+  },
+] as const;
+
+export type RentalPlanId = (typeof RENTAL_PLAN_TIERS)[number]["id"];
+export type RentalTierDuration = keyof (typeof RENTAL_PLAN_TIERS)[number]["rates"];
+
+export function rentalPlanById(id: unknown) {
+  const normalized = String(id || "").trim().toLowerCase();
+  return RENTAL_PLAN_TIERS.find((plan) => plan.id === normalized);
+}
+
+export function rentalTierRate(mode: RentalTierDuration, planId: unknown) {
+  return rentalPlanById(planId)?.rates[mode];
+}
 
 /** Refundable security deposit on rentals and Rent to Own. GST is not charged on deposit. */
 export const COMPANY_SECURITY_DEPOSIT = 2500;

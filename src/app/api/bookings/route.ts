@@ -19,6 +19,8 @@ import { gstBreakdownInclusive, money } from "@/lib/gst";
 import {
   COMPANY_SECURITY_DEPOSIT,
   catalogRate,
+  rentalPlanById,
+  rentalTierRate,
   rtoContractDays,
   rtoDailyRate,
   rtoInstallment,
@@ -337,6 +339,8 @@ const hubAliases = Array.from(
   )
 );
     const rentalMode = clean(body.rentalMode);
+    const requestedRentalPlanId = clean(body.rentalPlanId).toLowerCase();
+    const requestedRentalPlan = rentalPlanById(requestedRentalPlanId);
     const rentalHoursRaw = Number(body.rentalHours);
     const rentalHours =
       rentalMode === "Hourly"
@@ -593,6 +597,14 @@ if (!hasValidHub) {
   errors.push("Pickup hub is required.");
 }
     if (!rentalModes.includes(rentalMode)) errors.push("Valid rental mode is required.");
+    if (
+      requestedRentalPlanId &&
+      rentalMode !== "Hourly" &&
+      rentalMode !== "Rent To Own" &&
+      !requestedRentalPlan
+    ) {
+      errors.push("Choose a valid EVUDDY rental plan.");
+    }
 
     const rtoNomineeName = clean(body.rtoNomineeName).slice(0, 80);
     const rtoNomineeRelation = clean(body.rtoNomineeRelation).slice(0, 40);
@@ -874,15 +886,41 @@ await session.endSession();
 
     const rentalStartDate = new Date();
 
+const rentalPlan =
+  rentalMode !== "Hourly" && rentalMode !== "Rent To Own"
+    ? requestedRentalPlan
+    : undefined;
+
+const requestedDeposit =
+  body.securityDeposit === undefined || body.securityDeposit === null || body.securityDeposit === ""
+    ? null
+    : Number(body.securityDeposit);
+const configuredDeposit = money(
+  vehicle.securityDeposit > 0 ? vehicle.securityDeposit : COMPANY_SECURITY_DEPOSIT
+);
+const allowedDepositChoices = new Set([1500, 2000, COMPANY_SECURITY_DEPOSIT]);
+if (
+  requestedDeposit !== null &&
+  (!Number.isFinite(requestedDeposit) ||
+    ( !allowedDepositChoices.has(requestedDeposit) && requestedDeposit !== configuredDeposit))
+) {
+  await session.abortTransaction();
+  await session.endSession();
+  return NextResponse.json(
+    { success: false, errors: ["Choose an approved refundable security deposit amount."] },
+    { status: 400 }
+  );
+}
+
 const catalogRental =
   rentalMode === "Hourly"
     ? money(catalogRate("Hourly", vehicle.hourlyRate) * rentalHours)
     : rentalMode === "Daily"
-    ? catalogRate("Daily", vehicle.dailyRate)
+    ? (rentalTierRate("Daily", rentalPlan?.id) ?? catalogRate("Daily", vehicle.dailyRate))
     : rentalMode === "Weekly"
-    ? catalogRate("Weekly", vehicle.weeklyRate)
+    ? (rentalTierRate("Weekly", rentalPlan?.id) ?? catalogRate("Weekly", vehicle.weeklyRate))
     : rentalMode === "Monthly"
-    ? catalogRate("Monthly", vehicle.monthlyRate)
+    ? (rentalTierRate("Monthly", rentalPlan?.id) ?? catalogRate("Monthly", vehicle.monthlyRate))
     : rentalMode === "Rent To Own"
     ? rtoInstallment(vehicle.rentToOwnDailyRate)
     : 0;
@@ -941,9 +979,7 @@ switch (rentalMode) {
     );
 }
 
-const securityDeposit = money(
-  vehicle.securityDeposit > 0 ? vehicle.securityDeposit : COMPANY_SECURITY_DEPOSIT
-);
+const securityDeposit = money(requestedDeposit ?? configuredDeposit);
 const tax = gstBreakdownInclusive(rentalAmount);
 const payableAmount = money(tax.totalWithGst + securityDeposit);
 
@@ -1010,16 +1046,30 @@ new mongoose.Types.ObjectId().toString(),
 
       rentalMode,
 
+      rentalPlanId:
+        rentalPlan?.id ||
+        (rentalMode === "Hourly" ? "hourly" : rentalMode === "Rent To Own" ? "rent-to-own" : "legacy-standard"),
+
+      rentalPlanName:
+        rentalPlan?.name ||
+        (rentalMode === "Hourly" ? "Hourly rental" : rentalMode === "Rent To Own" ? "Rent to Own" : "Standard rental"),
+
+      batterySwapsIncluded: rentalPlan?.includedBatterySwaps || 0,
+
+      batterySwapsUnlimited: Boolean(rentalPlan?.unlimitedBatterySwaps),
+
+      rentalServiceLevel: rentalPlan?.serviceLabel || "",
+
       rentalHours: rentalMode === "Hourly" ? rentalHours : undefined,
 
 dailyRate:
-  catalogRate("Daily", vehicle.dailyRate),
+  rentalPlan?.rates.Daily ?? catalogRate("Daily", vehicle.dailyRate),
 
 weeklyRate:
-  catalogRate("Weekly", vehicle.weeklyRate),
+  rentalPlan?.rates.Weekly ?? catalogRate("Weekly", vehicle.weeklyRate),
 
 monthlyRate:
-  catalogRate("Monthly", vehicle.monthlyRate),
+  rentalPlan?.rates.Monthly ?? catalogRate("Monthly", vehicle.monthlyRate),
 
 hourlyRate:
   catalogRate("Hourly", vehicle.hourlyRate),

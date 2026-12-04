@@ -126,6 +126,36 @@ chassisNumber: {
       default: "Daily",
     },
 
+    // Immutable snapshot of the selected EVUDDY rental tier at booking time.
+    rentalPlanId: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: "",
+      maxlength: 40,
+    },
+    rentalPlanName: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 80,
+    },
+    batterySwapsIncluded: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    batterySwapsUnlimited: {
+      type: Boolean,
+      default: false,
+    },
+    rentalServiceLevel: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 100,
+    },
+
     dailyRate: {
       type: Number,
       default: 0,

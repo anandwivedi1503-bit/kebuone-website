@@ -431,7 +431,7 @@ return(
 
 <DashboardHeader
 title="Wallet Dashboard"
-subtitle="Wallet holds the ₹2,500 security deposit. After a completed ride, return that deposit from this rider card (Razorpay or wallet credit) or from Refunds."
+subtitle="Wallet tracks each rider’s refundable security-deposit balance. After a completed ride, return the booking’s recorded amount from this rider card (Razorpay or wallet credit) or from Refunds."
 />
 
 <OpsMoneyStrip />

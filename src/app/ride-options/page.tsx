@@ -14,7 +14,7 @@ import { auth } from "@/lib/firebase";
 import Navbar from "@/app/Navbar/Navbar";
 import Footer from "@/app/components/Footer/Footer";
 import OperatingCitiesNotice from "@/app/components/Brand/OperatingCitiesNotice";
-import { CATALOG_RATES, RTO_PLAN } from "@/lib/rentalPlans";
+import { CATALOG_RATES, RENTAL_PLAN_TIERS, RTO_PLAN } from "@/lib/rentalPlans";
 import SessionExit from "@/app/components/SessionExit/SessionExit";
 import RiderIdleGuard from "@/app/components/RiderIdleGuard/RiderIdleGuard";
 import { readSmsOtpCode } from "@/lib/webOtpAutofill";
@@ -35,6 +35,11 @@ const formatINR = (amount: number) =>
     currency: "INR",
     maximumFractionDigits: 0,
   }).format(amount);
+
+const rentalPriceRange = (duration: "Daily" | "Weekly" | "Monthly") => {
+  const prices = RENTAL_PLAN_TIERS.map((plan) => plan.rates[duration]);
+  return `${formatINR(Math.min(...prices))}–${formatINR(Math.max(...prices))}`;
+};
 
 const phoneRegex = /^[6-9]\d{9}$/;
 const OTP_COOLDOWN_SECONDS = 90;
@@ -588,13 +593,13 @@ export default function RideOptionsPage() {
                   Hourly {formatINR(CATALOG_RATES.Hourly)}
                 </span>
                 <span className="rounded-xl bg-[#F7FBF8] px-3 py-2 font-semibold">
-                  Daily {formatINR(CATALOG_RATES.Daily)}
+                  Daily {rentalPriceRange("Daily")}
                 </span>
                 <span className="rounded-xl bg-[#F7FBF8] px-3 py-2 font-semibold">
-                  Weekly {formatINR(CATALOG_RATES.Weekly)}
+                  Weekly {rentalPriceRange("Weekly")}
                 </span>
                 <span className="rounded-xl bg-[#F7FBF8] px-3 py-2 font-semibold">
-                  Monthly {formatINR(CATALOG_RATES.Monthly)}
+                  Monthly {rentalPriceRange("Monthly")}
                 </span>
               </div>
               <span className="mt-6 inline-flex items-center gap-2 font-bold text-[#18B368]">
@@ -620,7 +625,7 @@ export default function RideOptionsPage() {
               </p>
               <div className="mt-5 rounded-2xl bg-white/8 p-4 text-sm">
                 <p>
-                  Pay now: <b>{formatINR(RTO_PLAN.dailyRate)}</b> GST included + ₹2,500 deposit
+                  Pay now: <b>{formatINR(RTO_PLAN.dailyRate)}</b> GST included + refundable deposit selected at checkout
                 </p>
                 <p className="mt-1 text-white/70">Refundable deposit. Own after {RTO_PLAN.tenureMonths} months.</p>
               </div>
