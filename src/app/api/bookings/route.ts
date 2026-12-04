@@ -17,8 +17,10 @@ import {
 import { ensureRiderWallet } from "@/lib/ensureRiderWallet";
 import { gstBreakdownInclusive, money } from "@/lib/gst";
 import {
-  COMPANY_SECURITY_DEPOSIT,
+  MINIMUM_SECURITY_DEPOSIT,
   catalogRate,
+  getConfiguredSecurityDeposit,
+  getSecurityDepositChoices,
   rentalPlanById,
   rentalTierRate,
   rtoContractDays,
@@ -892,22 +894,33 @@ const rentalPlan =
     : undefined;
 
 const requestedDeposit =
-  body.securityDeposit === undefined || body.securityDeposit === null || body.securityDeposit === ""
+  body.securityDeposit === undefined ||
+  body.securityDeposit === null ||
+  body.securityDeposit === ""
     ? null
     : Number(body.securityDeposit);
 const configuredDeposit = money(
-  vehicle.securityDeposit > 0 ? vehicle.securityDeposit : COMPANY_SECURITY_DEPOSIT
+  getConfiguredSecurityDeposit(vehicle.securityDeposit)
 );
-const allowedDepositChoices = new Set([1500, 2000, COMPANY_SECURITY_DEPOSIT]);
+const allowedDepositChoices = new Set(
+  getSecurityDepositChoices(configuredDeposit)
+);
 if (
   requestedDeposit !== null &&
   (!Number.isFinite(requestedDeposit) ||
-    ( !allowedDepositChoices.has(requestedDeposit) && requestedDeposit !== configuredDeposit))
+    requestedDeposit < MINIMUM_SECURITY_DEPOSIT ||
+    (!allowedDepositChoices.has(requestedDeposit) &&
+      requestedDeposit !== configuredDeposit))
 ) {
   await session.abortTransaction();
   await session.endSession();
   return NextResponse.json(
-    { success: false, errors: ["Choose an approved refundable security deposit amount."] },
+    {
+      success: false,
+      errors: [
+        "Security deposit must be at least ₹1,500. Choose a listed refundable amount.",
+      ],
+    },
     { status: 400 }
   );
 }

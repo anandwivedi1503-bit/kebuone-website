@@ -18,6 +18,8 @@ import { notifyBrowser } from "@/lib/notifyBrowser";
 import {
   CATALOG_RATES,
   COMPANY_SECURITY_DEPOSIT,
+  getConfiguredSecurityDeposit,
+  getSecurityDepositChoices,
   RENTAL_PLAN_TIERS,
   catalogRate,
   rentalPlanById,
@@ -855,8 +857,7 @@ useEffect(() => {
 
   useEffect(() => {
     if (bookingDone) return;
-    const configured = amount(currentBike?.securityDeposit);
-    setDepositChoice(configured > 0 ? configured : COMPANY_SECURITY_DEPOSIT);
+    setDepositChoice(getConfiguredSecurityDeposit(currentBike?.securityDeposit));
   }, [currentBike?.vehicleId, currentBike?.securityDeposit, bookingDone]);
 
   const cityOptions = useMemo(() => {
@@ -995,7 +996,7 @@ const rentalAmount = getRiderPayableRentalFare({
   rentToOwn: isRentToOwn,
 });
 const tax = gstBreakdownInclusive(rentalAmount);
-const configuredSecurityDeposit = amount(currentBike?.securityDeposit) || COMPANY_SECURITY_DEPOSIT;
+const configuredSecurityDeposit = getConfiguredSecurityDeposit(currentBike?.securityDeposit);
 const selectedSecurityDeposit = depositChoice;
 const securityDeposit = selectedSecurityDeposit;
 const payableAmount =
@@ -2885,14 +2886,12 @@ text-[#0F172A]
         onChange={(event) => setDepositChoice(Number(event.target.value))}
         className="h-12 rounded-xl border border-[#D5E0D7] bg-white px-3 text-base font-bold text-[#173B29] outline-none focus:border-[#16804D] focus:ring-2 focus:ring-[#16804D]/15"
       >
-        {Array.from(new Set([1500, 2000, COMPANY_SECURITY_DEPOSIT, configuredSecurityDeposit]))
-          .sort((a, b) => a - b)
-          .map((deposit) => (
+        {getSecurityDepositChoices(configuredSecurityDeposit).map((deposit) => (
             <option key={deposit} value={deposit}>{formatINR(deposit)}</option>
-          ))}
+        ))}
       </select>
       <span className="text-xs font-normal leading-5 text-[#69776E]">
-        Choose a listed amount. The deposit is held separately from rent and refunded after scooter return and clearance.
+        Choose at least ₹1,500. The exact amount shown here is recorded as your refundable deposit and included in the total before payment.
       </span>
     </label>
 

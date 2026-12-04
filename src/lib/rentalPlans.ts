@@ -67,6 +67,29 @@ export function rentalTierRate(mode: RentalTierDuration, planId: unknown) {
 
 /** Refundable security deposit on rentals and Rent to Own. GST is not charged on deposit. */
 export const COMPANY_SECURITY_DEPOSIT = 2500;
+export const MINIMUM_SECURITY_DEPOSIT = 1500;
+
+/** Bad or legacy vehicle settings fall back to the company default. */
+export function getConfiguredSecurityDeposit(value: unknown) {
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount >= MINIMUM_SECURITY_DEPOSIT
+    ? Number(amount.toFixed(2))
+    : COMPANY_SECURITY_DEPOSIT;
+}
+
+/** Listed rider choices plus a valid per-vehicle configured amount. */
+export function getSecurityDepositChoices(configured?: unknown) {
+  const values = new Set([
+    MINIMUM_SECURITY_DEPOSIT,
+    2000,
+    COMPANY_SECURITY_DEPOSIT,
+  ]);
+  const amount = Number(configured);
+  if (Number.isFinite(amount) && amount >= MINIMUM_SECURITY_DEPOSIT) {
+    values.add(Number(amount.toFixed(2)));
+  }
+  return Array.from(values).sort((a, b) => a - b);
+}
 
 export const RTO_PLAN = {
   dailyRate: 300,

@@ -10,7 +10,7 @@ import KPIGrid from "../DashboardUI/KPIGrid";
 import KPICard from "../DashboardUI/KPICard";
 import SectionHeader from "../DashboardUI/SectionHeader";
 import ActionButton from "../DashboardUI/ActionButton";
-import { CATALOG_RATES, COMPANY_SECURITY_DEPOSIT, RTO_PLAN } from "@/lib/rentalPlans";
+import { CATALOG_RATES, COMPANY_SECURITY_DEPOSIT, MINIMUM_SECURITY_DEPOSIT, RTO_PLAN } from "@/lib/rentalPlans";
 
 export default function VehicleManagement() {
 
@@ -821,6 +821,8 @@ Security Deposit
 
 <input
 type="number"
+min={MINIMUM_SECURITY_DEPOSIT}
+step="0.01"
 value={formData.securityDeposit}
 onChange={(e)=>
 setFormData({
@@ -842,6 +844,9 @@ focus:ring-pink-200
 focus:border-[#FF165E]
 "
 />
+<p className="mt-2 text-xs text-slate-500">
+Minimum ₹1,500; the chosen deposit is shown to the rider before payment.
+</p>
 
 </div>
 
