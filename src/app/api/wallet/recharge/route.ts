@@ -11,7 +11,7 @@ export async function POST() {
     {
       success: false,
       message:
-        "Wallet is only the ₹2,500 security-deposit hold. Do not recharge. Refund deposits and cancelled/failed bookings from Refunds via Razorpay.",
+        "Wallet tracks refundable security-deposit holds. Do not recharge. Refund deposits and cancelled/failed bookings from Refunds via Razorpay.",
     },
     { status: 400 }
   );

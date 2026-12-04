@@ -11,9 +11,9 @@ import {
 
 const facts = [
   { label: "Hourly", value: "₹60" },
-  { label: "Daily", value: "₹250" },
-  { label: "Weekly", value: "₹1,750" },
-  { label: "Monthly", value: "₹7,500" },
+  { label: "Daily", value: "From ₹130" },
+  { label: "Weekly", value: "From ₹910" },
+  { label: "Monthly", value: "From ₹3,900" },
 ];
 
 const pillars = [
@@ -25,7 +25,7 @@ const pillars = [
   {
     icon: ShieldCheck,
     title: "Rent to Own",
-    text: "₹300 a day GST included for 20 months, plus a one-time refundable security deposit of ₹2,500. Daily receipt. Then the scooter is yours.",
+    text: "₹300 a day GST included for 20 months, plus a refundable security deposit selected before payment. Daily receipt. Then the scooter is yours.",
   },
   {
     icon: Building2,
@@ -66,7 +66,7 @@ export default function AboutUs() {
       <BrandSplit
         eyebrow="Riders"
         title="A scooter when you need it. An asset if you want it."
-        text="Hourly to monthly plans for daily riders. Fares are GST included. Rentals and Rent to Own include a refundable ₹2,500 deposit."
+        text="Hourly to monthly plans for daily riders. Fares are GST included. Choose the refundable deposit amount shown for your scooter before payment."
         image={BRAND.cityCommute}
         alt="EVUDDY rental scooter on a city commute"
       />
@@ -93,7 +93,7 @@ export default function AboutUs() {
             </h2>
             <p className="mt-5 max-w-xl text-[15px] leading-8 text-[#5C635E]">
               Published fares are GST included (CGST 2.5% + SGST 2.5% already in the price).
-              Security deposit of ₹2,500 on rentals and Rent to Own is refundable and not taxed.
+              A refundable security deposit is shown separately at checkout for rentals and Rent to Own; GST is not charged on the deposit.
             </p>
           </div>
           <div className="border-t border-[#E4DDD2] pt-6 lg:border-t-0 lg:border-l lg:pl-10 lg:pt-0">

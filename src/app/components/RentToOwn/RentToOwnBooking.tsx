@@ -118,6 +118,9 @@ export default function RentToOwnBooking() {
   const [emergencyPhone, setEmergencyPhone] = useState(() => loadRtoDraft()?.emergencyPhone || "");
   const [address, setAddress] = useState(() => loadRtoDraft()?.address || "");
   const [agreed, setAgreed] = useState(() => Boolean(loadRtoDraft()?.agreed));
+  const [depositChoice, setDepositChoice] = useState<number>(
+    () => loadRtoDraft()?.securityDeposit || COMPANY_SECURITY_DEPOSIT
+  );
 
   const [bookingId, setBookingId] = useState("");
   const [bookingMongoId, setBookingMongoId] = useState("");
@@ -144,11 +147,15 @@ export default function RentToOwnBooking() {
   const installment = rtoInstallment();
   const contractValue = rtoContractValue(undefined, tenureMonths);
   const tax = gstBreakdownInclusive(installment);
-  const securityDeposit = money(
+  const configuredSecurityDeposit = money(
     Number(currentBike?.securityDeposit || 0) > 0
       ? currentBike?.securityDeposit
       : COMPANY_SECURITY_DEPOSIT
   );
+  const securityDeposit = money(depositChoice || configuredSecurityDeposit);
+  const depositChoices = Array.from(
+    new Set([1500, 2000, COMPANY_SECURITY_DEPOSIT, configuredSecurityDeposit])
+  ).sort((a, b) => a - b);
   const payableAmount = tax.totalWithGst + securityDeposit;
 
   const filteredHubs = useMemo(() => {
@@ -250,6 +257,7 @@ export default function RentToOwnBooking() {
         address,
         agreed,
         riderEmail,
+        securityDeposit,
       });
       markRiderBookingLock();
       setChosenPlan("rto");
@@ -268,6 +276,7 @@ export default function RentToOwnBooking() {
       address,
       agreed,
       riderEmail,
+      securityDeposit,
     });
   }, [
     step,
@@ -282,6 +291,7 @@ export default function RentToOwnBooking() {
     address,
     agreed,
     riderEmail,
+    securityDeposit,
     bookingId,
   ]);
 
@@ -366,6 +376,7 @@ export default function RentToOwnBooking() {
           setPickupOtp(String(active.pickupOTP || ""));
           setRideStatus(String(active.rideStatus || ""));
           setPickupOtpVerified(Boolean(active.pickupOTPVerified));
+          setDepositChoice(Number(active.securityDeposit || COMPANY_SECURITY_DEPOSIT));
           setPaymentSuccess(Number(active.pendingAmount || 0) <= 0.009);
           setCity(String(active.pickupCity || city || ""));
           setHub(String(active.startHub || active.pickupHubName || ""));
@@ -451,6 +462,7 @@ export default function RentToOwnBooking() {
           rtoPermanentAddress: address.trim(),
           rtoOccupation: occupation.trim(),
           rtoAgreementAccepted: true,
+          securityDeposit,
         }),
       });
       const bookingData = await bookingRes.json();
@@ -816,7 +828,15 @@ export default function RentToOwnBooking() {
                   <button
                     key={bike._id}
                     type="button"
-                    onClick={() => setSelectedBike(bike.vehicleId)}
+                    onClick={() => {
+                      setSelectedBike(bike.vehicleId);
+                      setDepositChoice(
+                        Number(bike.securityDeposit || 0) > 0
+                          ? Number(bike.securityDeposit)
+                          : COMPANY_SECURITY_DEPOSIT
+                      );
+                      setAgreed(false);
+                    }}
                     className={`min-h-[7rem] rounded-2xl border p-4 text-left ${
                       selectedBike === bike.vehicleId
                         ? "border-[#18B368] bg-[#F0FDF4]"
@@ -910,6 +930,24 @@ export default function RentToOwnBooking() {
               value={address}
               onChange={setAddress}
             />
+            <label className="block space-y-2 text-sm font-semibold text-[#24342A]">
+              Refundable security deposit
+              <select
+                value={String(securityDeposit)}
+                onChange={(event) => {
+                  setDepositChoice(Number(event.target.value));
+                  setAgreed(false);
+                }}
+                className={inputClass}
+              >
+                {depositChoices.map((deposit) => (
+                  <option key={deposit} value={deposit}>{formatINR(deposit)}</option>
+                ))}
+              </select>
+              <span className="block text-xs font-normal leading-5 text-slate-500">
+                Select a listed amount. The deposit is held separately from rent and returned after scooter return and clearance.
+              </span>
+            </label>
             <label className="flex items-start gap-3 text-sm text-slate-600">
               <input
                 type="checkbox"

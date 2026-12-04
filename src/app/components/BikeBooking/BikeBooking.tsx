@@ -15,7 +15,15 @@ import {
 import { gstBreakdownInclusive } from "@/lib/gst";
 import { downloadHtmlFile } from "@/lib/dashboardExport";
 import { notifyBrowser } from "@/lib/notifyBrowser";
-import { CATALOG_RATES, COMPANY_SECURITY_DEPOSIT, catalogRate } from "@/lib/rentalPlans";
+import {
+  CATALOG_RATES,
+  COMPANY_SECURITY_DEPOSIT,
+  RENTAL_PLAN_TIERS,
+  catalogRate,
+  rentalPlanById,
+  rentalTierRate,
+  type RentalTierDuration,
+} from "@/lib/rentalPlans";
 import {
   getRiderPayableRentalFare,
   isBookableRentalPlan,
@@ -59,6 +67,8 @@ type MineBooking = {
   pickupHubName?: string;
   pickupCity?: string;
   rentalMode?: string;
+  rentalPlanId?: string;
+  rentalPlanName?: string;
   paymentDue?: number;
   receivedAmount?: number;
   pendingAmount?: number;
@@ -196,6 +206,8 @@ const [loading, setLoading] = useState(true);
   const [rentalMode, setRentalMode] = useState<
     "Hourly" | "Daily" | "Weekly" | "Monthly"
   >(() => normalizeRiderRentalMode(loadRentalDraft()?.rentalMode));
+  const [rentalPlanId, setRentalPlanId] = useState(() => loadRentalDraft()?.rentalPlanId || "lite");
+  const [depositChoice, setDepositChoice] = useState(COMPANY_SECURITY_DEPOSIT);
   const [rentalHours, setRentalHours] = useState(() => {
     const draft = loadRentalDraft()?.rentalHours;
     const n = Number(draft);
@@ -298,6 +310,7 @@ const [pickupOtp, setPickupOtp] = useState("");
         ? active.rentalMode
         : "Daily") as "Hourly" | "Daily" | "Weekly" | "Monthly"
     );
+    if (active.rentalPlanId) setRentalPlanId(active.rentalPlanId);
     setIsRentToOwn(String(active.rentalMode || "") === "Rent To Own");
     setFirstRideFree(active.firstRideFree === true);
     const testMode = Boolean(active.pickupOtpTestMode);
@@ -595,11 +608,12 @@ useEffect(() => {
     hub,
     selectedBike,
     rentalMode,
+    rentalPlanId,
     rentalHours: rentalMode === "Hourly" ? rentalHours : 1,
     bikeSearch,
     referenceBy,
   });
-}, [step, city, hub, selectedBike, rentalMode, rentalHours, bikeSearch, referenceBy, bookingDone, rideStatus]);
+}, [step, city, hub, selectedBike, rentalMode, rentalPlanId, rentalHours, bikeSearch, referenceBy, bookingDone, rideStatus]);
 
 useEffect(() => {
   if (!city) return;
@@ -839,6 +853,12 @@ useEffect(() => {
     reservedBike ||
     vehicles.find((bike) => bike.vehicleId === selectedBike);
 
+  useEffect(() => {
+    if (bookingDone) return;
+    const configured = amount(currentBike?.securityDeposit);
+    setDepositChoice(configured > 0 ? configured : COMPANY_SECURITY_DEPOSIT);
+  }, [currentBike?.vehicleId, currentBike?.securityDeposit, bookingDone]);
+
   const cityOptions = useMemo(() => {
   return cities
     .map((item) => item.cityName?.trim())
@@ -957,10 +977,16 @@ const getPlanRate = (bike: Vehicle | undefined, mode: string) => {
     const perHour = catalogRate("Hourly", bike?.hourlyRate);
     return Number((perHour * rentalHours).toFixed(2));
   }
+  const tierMode = mode as RentalTierDuration;
+  const tierRate = rentalTierRate(tierMode, rentalPlanId);
+  if (tierRate) return tierRate;
   if (mode === "Daily") return catalogRate("Daily", bike?.dailyRate);
   if (mode === "Weekly") return catalogRate("Weekly", bike?.weeklyRate);
   return catalogRate("Monthly", bike?.monthlyRate);
 };
+
+const selectedRentalTier =
+  rentalPlanById(rentalPlanId) ?? RENTAL_PLAN_TIERS[0];
 
 const catalogRentalAmount = getPlanRate(currentBike, rentalMode);
 const rentalAmount = getRiderPayableRentalFare({
@@ -969,15 +995,17 @@ const rentalAmount = getRiderPayableRentalFare({
   rentToOwn: isRentToOwn,
 });
 const tax = gstBreakdownInclusive(rentalAmount);
-const securityDeposit = amount(currentBike?.securityDeposit) || COMPANY_SECURITY_DEPOSIT;
+const configuredSecurityDeposit = amount(currentBike?.securityDeposit) || COMPANY_SECURITY_DEPOSIT;
+const selectedSecurityDeposit = depositChoice;
+const securityDeposit = selectedSecurityDeposit;
 const payableAmount =
   bookingTotal > 0
     ? bookingTotal
-    : Number((tax.totalWithGst + securityDeposit).toFixed(2));
+    : Number((tax.totalWithGst + selectedSecurityDeposit).toFixed(2));
 const amountDue = bookingDone ? pendingAmount : payableAmount;
 const pickupPaymentBounds = minRiderPaymentInr({
   paymentDue: payableAmount,
-  securityDeposit,
+  securityDeposit: selectedSecurityDeposit,
   receivedAmount: paidAmount,
   pendingAmount,
   rateApplied: rentalAmount,
@@ -1217,6 +1245,8 @@ hubAliases: [
 city,
 pickupCity: city,
 rentalMode,
+          rentalPlanId: rentalMode === "Hourly" ? undefined : rentalPlanId,
+          securityDeposit: selectedSecurityDeposit,
 rentalHours: rentalMode === "Hourly" ? rentalHours : undefined,
 referenceBy,
           firebaseIdToken: token,
@@ -1252,6 +1282,7 @@ referenceBy,
       setPickupOtpTestMode(testMode);
       const bookingFirstRideFree = bookingData.data.firstRideFree === true;
       setFirstRideFree(bookingFirstRideFree);
+      setDepositChoice(Number(bookingData.data.securityDeposit || selectedSecurityDeposit));
       const reservedTotal = Number(
         bookingData.data.paymentDue ||
           bookingData.data.pendingAmount ||
@@ -2141,13 +2172,13 @@ step > index + 1
             className="min-w-0 overflow-x-hidden rounded-[28px] border border-white bg-white/95 p-4 pb-28 shadow-[0_40px_120px_rgba(15,23,42,.12)] backdrop-blur-xl print:hidden sm:rounded-[36px] sm:p-6 md:p-10 md:pb-10"
           >
             <div className="mb-6 rounded-[24px] border border-[#E6EBE7] bg-white p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#6B736E]">Plans · GST included</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#6B736E]">{selectedRentalTier.name} · GST included</p>
               <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {[
                   ["Hourly", CATALOG_RATES.Hourly, "/hr"],
-                  ["Daily", CATALOG_RATES.Daily, "/day"],
-                  ["Weekly", CATALOG_RATES.Weekly, "/wk"],
-                  ["Monthly", CATALOG_RATES.Monthly, "/mo"],
+                  ["Daily", selectedRentalTier.rates.Daily, "/day"],
+                  ["Weekly", selectedRentalTier.rates.Weekly, "/wk"],
+                  ["Monthly", selectedRentalTier.rates.Monthly, "/mo"],
                 ].map(([name, price, unit]) => (
                   <span key={String(name)} className="rounded-[18px] bg-[#F7F4EE] px-3 py-3">
                     <span className="block text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B736E]">
@@ -2362,11 +2393,70 @@ cursor-pointer
                     >
                       <span className="block text-sm sm:text-base">{item}</span>
                       <span className={`block text-xs font-semibold ${rentalMode === item ? "text-white/90" : "text-slate-500"}`}>
-                        {formatINR(CATALOG_RATES[item])}
+                        {formatINR(
+                          item === "Hourly"
+                            ? catalogRate("Hourly")
+                            : rentalTierRate(item as RentalTierDuration, rentalPlanId) || CATALOG_RATES[item]
+                        )}
+                        {item === "Hourly" ? "/hr" : item === "Daily" ? "/day" : item === "Weekly" ? "/wk" : "/mo"}
                       </span>
                     </button>
                   ))}
                 </div>
+
+                {rentalMode !== "Hourly" ? (
+                  <section className="mb-5 rounded-[26px] border border-[#DDE8DF] bg-[#F7FAF7] p-4 sm:p-5" aria-label="Choose rental plan">
+                    <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#537061]">Service level</p>
+                        <h3 className="mt-1 text-lg font-bold tracking-tight text-[#17261D]">Choose your EVUDDY plan</h3>
+                      </div>
+                      <p className="text-xs text-[#718078]">{rentalMode} fare · GST included</p>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                      {RENTAL_PLAN_TIERS.map((plan) => {
+                        const active = rentalPlanId === plan.id;
+                        return (
+                          <button
+                            key={plan.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setRentalPlanId(plan.id)}
+                            className={`rounded-[20px] border p-4 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18754B] ${
+                              active
+                                ? "border-[#176A43] bg-[#14271D] text-white shadow-[0_12px_28px_rgba(20,39,29,.16)]"
+                                : "border-[#E0E8E1] bg-white text-[#17261D] hover:border-[#91B99D] hover:shadow-sm"
+                            }`}
+                          >
+                            <span className="flex items-start justify-between gap-2">
+                              <span className="text-[15px] font-bold">{plan.name}</span>
+                              {active ? <CheckCircle2 size={17} className="shrink-0 text-[#8FE0A8]" aria-hidden="true" /> : null}
+                            </span>
+                            <span className={`mt-2 block text-[27px] font-black tracking-[-0.04em] ${active ? "text-white" : "text-[#14271D]"}`}>
+                              {formatINR(plan.rates[rentalMode as RentalTierDuration])}
+                              <span className={`ml-1 text-xs font-semibold tracking-normal ${active ? "text-white/60" : "text-[#7A857D]"}`}>
+                                {rentalMode === "Daily" ? "/day" : rentalMode === "Weekly" ? "/week" : "/month"}
+                              </span>
+                            </span>
+                            <span className={`mt-2 block text-xs leading-5 ${active ? "text-white/75" : "text-[#66736A]"}`}>
+                              {plan.batterySwapLabel}
+                            </span>
+                            <span className={`mt-2 block border-t pt-2 text-[11px] font-semibold ${active ? "border-white/15 text-[#B6E5C2]" : "border-[#EDF0EC] text-[#28714A]"}`}>
+                              {plan.serviceLabel}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-3 text-[11px] leading-5 text-[#718078]">
+                      Hourly rental stays at {formatINR(catalogRate("Hourly"))} per hour. Choose a refundable deposit at checkout; it is shown separately from rent.
+                    </p>
+                  </section>
+                ) : (
+                  <div className="mb-5 rounded-2xl border border-[#DDE8DF] bg-[#F7FAF7] px-4 py-3 text-sm text-[#53635A]">
+                    Hourly rental is {formatINR(catalogRate("Hourly"))} per hour across plans. Choose the number of hours below.
+                  </div>
+                )}
 
                 {rentalMode === "Hourly" ? (
                   <div className="mb-5 rounded-2xl border border-[#18B368]/15 bg-[#F4FFF8] px-4 py-4">
@@ -2787,6 +2877,24 @@ text-[#0F172A]
       label="GST included (5%)"
       value={formatINR(tax.gstAmount)}
     />
+
+    <label className="flex flex-col gap-2 rounded-2xl border border-[#DDE8DF] bg-[#F7FAF7] p-4 text-sm font-semibold text-[#24342A]">
+      Security deposit · refundable
+      <select
+        value={String(selectedSecurityDeposit)}
+        onChange={(event) => setDepositChoice(Number(event.target.value))}
+        className="h-12 rounded-xl border border-[#D5E0D7] bg-white px-3 text-base font-bold text-[#173B29] outline-none focus:border-[#16804D] focus:ring-2 focus:ring-[#16804D]/15"
+      >
+        {Array.from(new Set([1500, 2000, COMPANY_SECURITY_DEPOSIT, configuredSecurityDeposit]))
+          .sort((a, b) => a - b)
+          .map((deposit) => (
+            <option key={deposit} value={deposit}>{formatINR(deposit)}</option>
+          ))}
+      </select>
+      <span className="text-xs font-normal leading-5 text-[#69776E]">
+        Choose a listed amount. The deposit is held separately from rent and refunded after scooter return and clearance.
+      </span>
+    </label>
 
     <Summary
       label="Security Deposit"
