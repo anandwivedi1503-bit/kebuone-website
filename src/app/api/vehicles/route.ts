@@ -17,6 +17,7 @@ import Hub, {
 import {
   CATALOG_RATES,
   COMPANY_SECURITY_DEPOSIT,
+  MINIMUM_SECURITY_DEPOSIT,
   catalogRate,
   rtoDailyRate,
   rtoTenureMonths,
@@ -276,13 +277,11 @@ export async function POST(req: Request) {
     }
 
     if (
-      !Number.isFinite(
-        securityDeposit
-      ) ||
-      securityDeposit < 0
+      !Number.isFinite(securityDeposit) ||
+      securityDeposit < MINIMUM_SECURITY_DEPOSIT
     ) {
       errors.push(
-        "Security deposit must be valid."
+        "Security deposit must be at least ₹1,500."
       );
     }
 

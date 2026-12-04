@@ -12,6 +12,7 @@ import Vehicle from "@/models/Vehicle";
 import Hub, {
   IHub,
 } from "@/models/Hub";
+import { MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 
 const vehicleStatuses = [
   "Available",
@@ -277,6 +278,14 @@ export async function PATCH(
           `${field} must be a valid non-negative number.`
         );
       }
+    }
+
+    if (
+      updateData.securityDeposit !== undefined &&
+      isValidNonNegativeNumber(updateData.securityDeposit) &&
+      Number(updateData.securityDeposit) < MINIMUM_SECURITY_DEPOSIT
+    ) {
+      errors.push("Security deposit must be at least ₹1,500.");
     }
 
     if (

@@ -9,6 +9,8 @@ import { notifyBrowser } from "@/lib/notifyBrowser";
 import { gstBreakdownInclusive, money } from "@/lib/gst";
 import {
   COMPANY_SECURITY_DEPOSIT,
+  getConfiguredSecurityDeposit,
+  getSecurityDepositChoices,
   RTO_PLAN,
   rtoContractValue,
   rtoDailyRate,
@@ -119,7 +121,7 @@ export default function RentToOwnBooking() {
   const [address, setAddress] = useState(() => loadRtoDraft()?.address || "");
   const [agreed, setAgreed] = useState(() => Boolean(loadRtoDraft()?.agreed));
   const [depositChoice, setDepositChoice] = useState<number>(
-    () => loadRtoDraft()?.securityDeposit || COMPANY_SECURITY_DEPOSIT
+    () => getConfiguredSecurityDeposit(loadRtoDraft()?.securityDeposit)
   );
 
   const [bookingId, setBookingId] = useState("");
@@ -147,15 +149,9 @@ export default function RentToOwnBooking() {
   const installment = rtoInstallment();
   const contractValue = rtoContractValue(undefined, tenureMonths);
   const tax = gstBreakdownInclusive(installment);
-  const configuredSecurityDeposit = money(
-    Number(currentBike?.securityDeposit || 0) > 0
-      ? currentBike?.securityDeposit
-      : COMPANY_SECURITY_DEPOSIT
-  );
+  const configuredSecurityDeposit = getConfiguredSecurityDeposit(currentBike?.securityDeposit);
   const securityDeposit = money(depositChoice || configuredSecurityDeposit);
-  const depositChoices = Array.from(
-    new Set([1500, 2000, COMPANY_SECURITY_DEPOSIT, configuredSecurityDeposit])
-  ).sort((a, b) => a - b);
+  const depositChoices = getSecurityDepositChoices(configuredSecurityDeposit);
   const payableAmount = tax.totalWithGst + securityDeposit;
 
   const filteredHubs = useMemo(() => {
@@ -945,7 +941,7 @@ export default function RentToOwnBooking() {
                 ))}
               </select>
               <span className="block text-xs font-normal leading-5 text-slate-500">
-                Select a listed amount. The deposit is held separately from rent and returned after scooter return and clearance.
+                Choose at least ₹1,500. The exact amount shown is recorded as your refundable deposit and included in the total before payment.
               </span>
             </label>
             <label className="flex items-start gap-3 text-sm text-slate-600">
