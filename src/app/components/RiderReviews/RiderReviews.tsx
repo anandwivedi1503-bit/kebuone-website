@@ -35,7 +35,7 @@ export default function RiderReviews() {
   const hasReviews = reviews.length > 0;
 
   return (
-    <section className="relative bg-[#FBF9F5] py-20 sm:py-28">
+    <section className="relative bg-[#FBF9F5] py-14 sm:py-28">
       <div className="relative mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
         <span className="text-[11px] font-medium uppercase tracking-[0.26em] text-[#5F6B63]">
           Rider ratings

@@ -12,7 +12,7 @@ import PartnerSpotlight from "./components/PartnerSpotlight/PartnerSpotlight";
 import Footer from "./components/Footer/Footer";
 
 const HomeFilm = dynamic(() => import("./components/HomeFilm/HomeFilm"), {
-  loading: () => <section className="h-[min(72svh,560px)] bg-[#1C1917]" aria-hidden />,
+  loading: () => <section className="h-[min(56svh,440px)] bg-[#1C1917]" aria-hidden />,
 });
 const EvuddyNetwork = dynamic(() => import("./components/EvuddyNetwork/EvuddyNetwork"));
 const Services = dynamic(() => import("./components/Services/Services"));

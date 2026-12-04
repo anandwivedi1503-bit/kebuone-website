@@ -1,7 +1,6 @@
 "use client";
 
 import { BRAND } from "@/lib/brandMedia";
-import { YELLOW_SCOOTER_CUTOUT } from "@/lib/scooterAssets";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -62,7 +61,7 @@ export default function Hero() {
   const cityLine =
     catalog.cities.length > 0
       ? catalog.cities.map((city) => city.cityName).join(" · ")
-      : "Live hub";
+      : "EVUDDY hubs";
   const active = SLIDES[slide];
 
   return (
@@ -82,39 +81,39 @@ export default function Hero() {
         }
       `}</style>
 
-      <div className="page-under-nav">
+      <div className="page-under-nav home-hero-shell">
         <FestiveHomeMast />
-        <div className="mx-auto grid max-w-[1440px] items-stretch gap-0 px-5 pb-0 sm:px-8 lg:px-12 xl:grid-cols-[0.88fr_1.12fr]">
-        <div className="flex flex-col justify-center py-8 pr-0 lg:py-12 lg:pr-12">
-          <p className="text-[11px] font-medium uppercase tracking-[0.28em] text-[#5F6B63]">
+        <div className="mx-auto grid max-w-[1440px] items-center gap-6 px-4 pb-0 sm:px-8 lg:grid-cols-[0.88fr_1.12fr] lg:gap-10 lg:px-12">
+        <div className="flex flex-col justify-center py-7 pr-0 lg:py-12 lg:pr-4">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#5F6B63] sm:text-[11px] sm:tracking-[0.28em]">
             {festive ? festive.welcomeTitle : "India's smart EV rental"}
           </p>
-          <h1 className="font-display mt-5 text-[clamp(2.6rem,7vw,4.6rem)] font-medium leading-[1.02] tracking-[-0.03em] text-[#1C1917]">
+          <h1 className="font-display mt-3 text-[clamp(2.25rem,9vw,4.6rem)] font-medium leading-[1.02] tracking-[-0.035em] text-[#1C1917] sm:mt-5">
             Ride the city.
             <span className="mt-1 block italic text-[#1F6B4A]">Own the journey.</span>
           </h1>
-          <p className="mt-6 max-w-md text-[15px] leading-7 text-[#5C635E] sm:text-base sm:leading-8">
+          <p className="mt-4 max-w-md text-[15px] leading-[1.65] text-[#5C635E] sm:mt-6 sm:text-base sm:leading-8">
             Book an EVUDDY scooter from a live hub — hourly to monthly, or Rent to Own.
             <span className="mt-2 block text-[#1F6B4A]">
               {festive ? festive.welcomeBody : "Book in minutes. Ride the city. Make the ride yours."}
             </span>
           </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Link href="/ride-options">
-              <span className="home-primary-cta inline-flex min-h-12 w-full items-center justify-center gap-2 bg-[#1F6B4A] px-8 text-[13px] font-medium tracking-[0.08em] text-white transition hover:bg-[#18573c] sm:w-auto">
+          <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-3">
+            <Link href="/ride-options" className="block w-full rounded-[14px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F6B4A] sm:w-auto">
+              <span className="home-primary-cta inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#1F6B4A] px-8 text-sm font-semibold tracking-[0.04em] text-white transition hover:bg-[#18573c] sm:w-auto">
                 Book an EV
                 <ArrowRight className="h-4 w-4" />
               </span>
             </Link>
-            <Link href="/ride-options">
-              <span className="inline-flex min-h-12 w-full items-center justify-center border border-[#1C1917]/15 bg-transparent px-8 text-[13px] font-medium tracking-[0.06em] text-[#1C1917] transition hover:border-[#1F6B4A] sm:w-auto">
+            <Link href="/ride-options" className="block w-full rounded-[14px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F6B4A] sm:w-auto">
+              <span className="inline-flex min-h-11 w-full items-center justify-center rounded-[14px] px-4 text-sm font-medium text-[#1C1917] transition hover:text-[#1F6B4A] sm:w-auto sm:border sm:border-[#1C1917]/15 sm:px-6">
                 Rent to Own ₹300/day
               </span>
             </Link>
           </div>
         </div>
 
-        <div className="home-hero-media relative aspect-[4/3] min-h-[220px] overflow-hidden bg-[#EDE8DE] sm:aspect-[3/2] sm:min-h-0">
+        <div className="home-hero-media relative aspect-[1.45/1] min-h-[230px] overflow-hidden rounded-[1.25rem] bg-[#EDE8DE] shadow-[0_14px_36px_rgba(22,32,25,0.10)] sm:aspect-[1.6/1] sm:min-h-0 lg:aspect-[1.1/1]">
           {SLIDES.map((item, index) => {
             const prev = (slide + SLIDES.length - 1) % SLIDES.length;
             const visible = index === slide || (slide !== 0 && index === prev);
@@ -125,7 +124,7 @@ export default function Hero() {
                 src={item.src}
                 alt={item.title}
                 priority={index === 0 && slide === 0}
-                className={`absolute inset-0 h-full w-full object-contain object-center transition-opacity duration-500 ${
+                className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500 ${
                   index === slide ? "opacity-100" : "opacity-0"
                 }`}
               />
@@ -149,26 +148,26 @@ export default function Hero() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-[1440px] px-5 pb-10 sm:px-8 lg:px-12">
-        <div className="border border-[#E4DDD2] bg-[#FBF9F5] px-5 py-5 sm:px-8 sm:py-6">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#5F6B63]">
-              Live GPS tracking
+      <div className="mx-auto max-w-[1440px] px-4 pb-12 pt-2 sm:px-8 lg:px-12">
+        <div className="rounded-[1.5rem] border border-[#E9E6DE] bg-white p-4 shadow-[0_12px_32px_rgba(22,32,25,0.06)] sm:p-7">
+          <div className="mb-4 flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#50625A]">
+              Ride map
             </p>
-            <p className="min-w-0 max-w-[55%] truncate text-right text-[11px] leading-4 tracking-[0.08em] text-[#1F6B4A]">
-              {cityLine} · In ride
+            <p className="min-w-0 max-w-full truncate text-left text-[11px] leading-4 tracking-[0.06em] text-[#1F6B4A] sm:max-w-[55%] sm:text-right sm:tracking-[0.08em]">
+              {cityLine} · Example route
             </p>
           </div>
-          <div className="relative h-[200px] overflow-hidden rounded-2xl bg-[#F4F0E6] sm:h-[240px]">
-            <svg viewBox="0 0 960 260" className="h-full w-full" fill="none" aria-label="Scooter moving from hub to yard">
+          <div className="relative h-[220px] overflow-hidden rounded-[1.25rem] bg-[#F2F4EF] sm:h-[300px]">
+            <svg viewBox="0 0 960 440" preserveAspectRatio="xMidYMid meet" className="h-full w-full" fill="none" aria-label="Illustrative scooter route from hub to yard">
               <defs>
                 <pattern id="gps-grid" width="40" height="40" patternUnits="userSpaceOnUse">
                   <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#E4DDD2" strokeWidth="1" />
                 </pattern>
               </defs>
-              <rect width="960" height="260" fill="url(#gps-grid)" />
+              <rect width="960" height="440" fill="url(#gps-grid)" />
               <path
-                d="M80 168 C 220 78, 340 228, 500 138 S 760 218, 880 152"
+                d="M80 286 C 220 146, 340 378, 500 242 S 760 380, 880 246"
                 stroke="#E4DDD2"
                 strokeWidth="14"
                 strokeLinecap="round"
@@ -176,28 +175,28 @@ export default function Hero() {
               <path
                 id="evuddy-route"
                 className="evuddy-draw"
-                d="M80 168 C 220 78, 340 228, 500 138 S 760 218, 880 152"
+                d="M80 286 C 220 146, 340 378, 500 242 S 760 380, 880 246"
                 stroke="#1F6B4A"
                 strokeWidth="2.4"
                 strokeLinecap="round"
               />
               <path
                 className="evuddy-dash"
-                d="M80 168 C 220 78, 340 228, 500 138 S 760 218, 880 152"
+                d="M80 286 C 220 146, 340 378, 500 242 S 760 380, 880 246"
                 stroke="#1C1917"
                 strokeWidth="1"
                 strokeLinecap="round"
                 opacity="0.28"
               />
               <a href={googleMapsUrl(startLat, startLng, `EVUDDY ${startLabel}`)} target="_blank" rel="noreferrer">
-                <circle cx="80" cy="168" r="6" fill="#1F6B4A" />
-                <text x="80" y="198" textAnchor="middle" fill="#5F6B63" fontSize="11" letterSpacing="1.5">
+                <circle cx="80" cy="286" r="9" fill="#1F6B4A" />
+                <text x="80" y="320" textAnchor="middle" fill="#5F6B63" fontSize="13" letterSpacing="1.5">
                   HUB
                 </text>
               </a>
               <a href={googleMapsUrl(endLat, endLng, `EVUDDY ${endLabel}`)} target="_blank" rel="noreferrer">
-                <circle cx="880" cy="152" r="6" fill="#1C1917" />
-                <text x="880" y="182" textAnchor="middle" fill="#5F6B63" fontSize="11" letterSpacing="1.5">
+                <circle cx="880" cy="246" r="9" fill="#1C1917" />
+                <text x="880" y="280" textAnchor="middle" fill="#5F6B63" fontSize="13" letterSpacing="1.5">
                   YARD
                 </text>
               </a>
@@ -206,11 +205,11 @@ export default function Hero() {
                   <mpath href="#evuddy-route" />
                 </animateMotion>
                 <image
-                  href={YELLOW_SCOOTER_CUTOUT}
-                  x="-44"
-                  y="-36"
-                  width="88"
-                  height="72"
+                  href="/brand/evuddy-scooter-marker.png"
+                  x="-140"
+                  y="-100"
+                  width="280"
+                  height="200"
                   preserveAspectRatio="xMidYMid meet"
                 />
               </g>
