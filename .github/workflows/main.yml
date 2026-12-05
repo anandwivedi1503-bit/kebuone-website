@@ -41,7 +41,9 @@ jobs:
           envs: MAPS_KEY,PICKUP_OTP_TEST_PHONE,NEXULAR_API_KEY,CRON_SECRET,STAFF_REPORTS_RESEND_API_KEY,STAFF_REPORTS_FROM_EMAIL
           command_timeout: 20m
           script: |
+            set -e
             cd ~/kebuone-website
+            PREVIOUS_BUILD_ID="$(cat .next/BUILD_ID 2>/dev/null || true)"
             touch .env.local
             grep -v '^NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=' .env.local > .env.local.new || true
             mv .env.local.new .env.local 2>/dev/null || true
@@ -75,7 +77,12 @@ jobs:
             fi
             chmod 600 .env.local
             chmod +x deploy.sh
-            ./deploy.sh
+            bash -e ./deploy.sh
+            CURRENT_BUILD_ID="$(cat .next/BUILD_ID 2>/dev/null || true)"
+            if [ -z "$CURRENT_BUILD_ID" ] || [ "$CURRENT_BUILD_ID" = "$PREVIOUS_BUILD_ID" ]; then
+              echo "Deployment did not produce a new Next.js build."
+              exit 1
+            fi
             if [ -f scripts/install-unpaid-sweep-cron.sh ]; then
               sh scripts/install-unpaid-sweep-cron.sh "$HOME/kebuone-website" || echo "Host cron installation failed; GitHub Actions remains the fallback."
             fi
