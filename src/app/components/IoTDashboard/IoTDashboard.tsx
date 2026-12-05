@@ -664,9 +664,7 @@ useEffect(() => {
           lng: Number(phonePins[0].riderPhoneLng),
         };
 
-    let map = googleMapRef.current;
-    if (!map) {
-      map = new maps.Map(mapElement, {
+    const map: GoogleMap = googleMapRef.current ?? new maps.Map(mapElement, {
         center,
         zoom: 13,
         mapTypeControl: false,
@@ -683,8 +681,7 @@ useEffect(() => {
           },
         ],
       });
-      googleMapRef.current = map;
-    }
+    googleMapRef.current = map;
 
     const points = [
       ...validLocations.map((iot) => ({
