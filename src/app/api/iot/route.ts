@@ -8,12 +8,9 @@ import Booking from "@/models/Booking";
 import { applyHubScope, resolveHubScope } from "@/lib/staffHubScope";
 import { providedSecretMatches } from "@/lib/timingSafe";
 import { effectiveGpsStatus, hasRecentVehiclePing } from "@/lib/vehicleTelemetry";
-import {
-  applyCreatedCursor,
-  listResponseFromPage,
-  parseListQuery,
-  withNextCursor,
-} from "@/lib/listQuery";
+import { readJobHeartbeat } from "@/lib/jobHeartbeat";
+import mongoose from "mongoose";
+import { applyCreatedCursor, decodeCreatedCursor, encodeCreatedCursor, parseListQuery } from "@/lib/listQuery";
 
 const lockStatuses = ["Locked", "Unlocked"];
 const gpsStatuses = ["ONLINE", "OFFLINE"];
@@ -49,6 +46,21 @@ function isDeviceAuthenticated(req: Request) {
   );
 }
 
+function applyUpdatedCursor(filter: Record<string, unknown>, rawCursor: string) {
+  const cursor = decodeCreatedCursor(rawCursor);
+  if (!cursor) return;
+  const id = mongoose.Types.ObjectId.isValid(cursor.id)
+    ? new mongoose.Types.ObjectId(cursor.id)
+    : cursor.id;
+  const clause = {
+    $or: [
+      { updatedAt: { $lt: cursor.createdAt } },
+      { updatedAt: cursor.createdAt, _id: { $lt: id } },
+    ],
+  };
+  filter.$and = [...((filter.$and as unknown[]) || []), clause];
+}
+
 export async function GET(req: Request) {
   try {
     const gate = await requireAdminDashboards(...API_DASHBOARDS.iot);
@@ -63,107 +75,40 @@ export async function GET(req: Request) {
       await resolveHubScope(gate.session),
       ["currentHub"]
     );
-    const { page, limit, skip, cursor } = parseListQuery(req);
-    const summaryFilter = { ...vehicleFilter };
-    applyCreatedCursor(vehicleFilter, cursor);
-    const freshSince = new Date(Date.now() - 15 * 60 * 1000);
-    const [vehicles, summaryRows] = await Promise.all([
-      Vehicle.find(vehicleFilter)
-        .select(
-          "vehicleId batteryPercentage currentLatitude currentLongitude lockStatus gpsStatus vehicleStatus lastPingTime createdAt currentHub currentBatteryId currentBookingId nexularDeviceId nexularDeviceStatus nexularDeviceStatusAt nexularVehicleStatus nexularVehicleStatusAt nexularInternalBatteryVoltage nexularExternalBatteryVoltage nexularSpeedKmh nexularDirectionDegrees nexularAltitudeMeters nexularHdop nexularSatellitesUsed nexularPositionHeld nexularFixAgeSeconds nexularGeolocationAt nexularPowerUpdatedAt nexularLockUpdatedAt nexularLockCommandRequestId nexularLockCommandDesired nexularLockCommandStatus nexularLockCommandUpdatedAt nexularLockCommandStartedAt nexularLastSyncAt"
-        )
-        .sort({ createdAt: -1, _id: -1 })
-        .skip(cursor ? 0 : skip)
-        .limit(limit + 1)
-        .lean(),
-      cursor ? Promise.resolve([]) : Vehicle.aggregate([
-        { $match: summaryFilter },
-        {
-          $group: {
-            _id: null,
-            total: { $sum: 1 },
-            online: {
-              $sum: {
-                $cond: [
-                  {
-                    $or: [
-                      {
-                        $and: [
-                          { $ne: [{ $ifNull: ["$nexularDeviceId", ""] }, ""] },
-                          { $gte: ["$nexularDeviceStatusAt", freshSince] },
-                          { $eq: [{ $toUpper: { $ifNull: ["$nexularDeviceStatus", ""] } }, "ONLINE"] },
-                        ],
-                      },
-                      {
-                        $and: [
-                          { $eq: [{ $ifNull: ["$nexularDeviceId", ""] }, ""] },
-                          { $gte: ["$lastPingTime", freshSince] },
-                          { $eq: [{ $toUpper: { $ifNull: ["$gpsStatus", ""] } }, "ONLINE"] },
-                        ],
-                      },
-                    ],
-                  },
-                  1,
-                  0,
-                ],
-              },
-            },
-            locked: {
-              $sum: {
-                $cond: [
-                  {
-                    $or: [
-                      {
-                        $and: [
-                          { $ne: [{ $ifNull: ["$nexularDeviceId", ""] }, ""] },
-                          { $gte: ["$nexularLockUpdatedAt", freshSince] },
-                          { $eq: [{ $toUpper: { $ifNull: ["$lockStatus", ""] } }, "LOCKED"] },
-                        ],
-                      },
-                      {
-                        $and: [
-                          { $eq: [{ $ifNull: ["$nexularDeviceId", ""] }, ""] },
-                          { $gte: ["$lastPingTime", freshSince] },
-                          { $eq: [{ $toUpper: { $ifNull: ["$lockStatus", ""] } }, "LOCKED"] },
-                        ],
-                      },
-                    ],
-                  },
-                  1,
-                  0,
-                ],
-              },
-            },
-            unlocked: {
-              $sum: {
-                $cond: [
-                  {
-                    $or: [
-                      {
-                        $and: [
-                          { $ne: [{ $ifNull: ["$nexularDeviceId", ""] }, ""] },
-                          { $gte: ["$nexularLockUpdatedAt", freshSince] },
-                          { $eq: [{ $toUpper: { $ifNull: ["$lockStatus", ""] } }, "UNLOCKED"] },
-                        ],
-                      },
-                      {
-                        $and: [
-                          { $eq: [{ $ifNull: ["$nexularDeviceId", ""] }, ""] },
-                          { $gte: ["$lastPingTime", freshSince] },
-                          { $eq: [{ $toUpper: { $ifNull: ["$lockStatus", ""] } }, "UNLOCKED"] },
-                        ],
-                      },
-                    ],
-                  },
-                  1,
-                  0,
-                ],
-              },
-            },
-          },
-        },
-      ]),
-    ]);
+    const list = parseListQuery(req);
+    const limit = Math.min(500, list.limit);
+    const searchParams = new URL(req.url).searchParams;
+    const sinceRaw = String(searchParams.get("since") || "").trim();
+    const throughRaw = String(searchParams.get("through") || "").trim();
+    const since = sinceRaw ? new Date(sinceRaw) : null;
+    const through = throughRaw ? new Date(throughRaw) : new Date(Date.now() - 2_000);
+    if (sinceRaw && (!since || Number.isNaN(since.getTime()))) {
+      return NextResponse.json({ success: false, message: "Invalid IoT update cursor." }, { status: 400 });
+    }
+    if (Number.isNaN(through.getTime()) || through.getTime() > Date.now()) {
+      return NextResponse.json({ success: false, message: "Invalid IoT snapshot time." }, { status: 400 });
+    }
+    const incremental = Boolean(since);
+    if (since) {
+      vehicleFilter.updatedAt = { $gte: since, $lte: through };
+      applyUpdatedCursor(vehicleFilter, list.cursor);
+    } else {
+      applyCreatedCursor(vehicleFilter, list.cursor);
+    }
+    const vehicleRows = await Vehicle.find(vehicleFilter)
+      .select(
+        "vehicleId batteryPercentage currentLatitude currentLongitude lockStatus gpsStatus vehicleStatus lastPingTime createdAt updatedAt currentHub currentBatteryId currentBookingId nexularDeviceId nexularLockCommandRequestId nexularDeviceStatus nexularDeviceStatusAt nexularVehicleStatus nexularVehicleStatusAt nexularInternalBatteryVoltage nexularExternalBatteryVoltage nexularSpeedKmh nexularDirectionDegrees nexularAltitudeMeters nexularHdop nexularSatellitesUsed nexularPositionHeld nexularFixAgeSeconds nexularGeolocationAt nexularPowerUpdatedAt nexularLastSyncAt nexularLockUpdatedAt nexularLockCommandDesired nexularLockCommandStatus nexularLockCommandUpdatedAt"
+      )
+      .sort(incremental ? { updatedAt: -1, _id: -1 } : { createdAt: -1, _id: -1 })
+      .skip(list.cursor ? 0 : list.skip)
+      .limit(limit + 1)
+      .lean();
+    const telemetrySync = list.cursor
+      ? undefined
+      : await readJobHeartbeat("nexularTelemetry").catch(() => null);
+
+    const hasMore = vehicleRows.length > limit;
+    const vehicles = hasMore ? vehicleRows.slice(0, limit) : vehicleRows;
 
     const vehicleIds = vehicles.map((vehicle) => vehicle.vehicleId);
     const latestAlerts = vehicleIds.length
@@ -171,7 +116,6 @@ export async function GET(req: Request) {
           .find({ vehicleId: { $in: vehicleIds } })
           .select("vehicleId alertType updatedAt")
           .sort({ updatedAt: -1 })
-          .limit(500)
           .lean()
       : [];
 
@@ -189,79 +133,136 @@ export async function GET(req: Request) {
       const telemetryFresh = hasRecentVehiclePing(
         nexularDeviceLinked ? vehicle.nexularDeviceStatusAt : vehicle.lastPingTime
       );
+      const locationReadingFresh = hasRecentVehiclePing(vehicle.nexularGeolocationAt);
+      // Nexular reports power hourly, so a 15-minute heartbeat would hide a healthy value.
+      const powerReadingFresh = isFreshReading(vehicle.nexularPowerUpdatedAt, 3 * 60 * 60 * 1000);
       const locationFresh = nexularDeviceLinked
         ? Boolean(
-            isFreshReading(vehicle.nexularGeolocationAt, 15 * 60 * 1000) &&
-            vehicle.nexularPositionHeld !== true &&
-            Number(vehicle.nexularFixAgeSeconds ?? 0) <= 0
+            locationReadingFresh &&
+            vehicle.nexularGeolocationAt &&
+              vehicle.nexularPositionHeld !== true &&
+              Number(vehicle.nexularFixAgeSeconds ?? 0) <= 0
           )
         : telemetryFresh;
-      const powerFresh = isFreshReading(vehicle.nexularPowerUpdatedAt, 3 * 60 * 60 * 1000);
-      const lockFresh = nexularDeviceLinked
-        ? hasRecentVehiclePing(vehicle.nexularLockUpdatedAt)
-        : telemetryFresh;
+      const lockStateFresh = !nexularDeviceLinked || Boolean(
+        vehicle.nexularLockUpdatedAt &&
+          hasRecentVehiclePing(vehicle.nexularLockUpdatedAt)
+      );
+      const storedLatitude = Number(vehicle.currentLatitude);
+      const storedLongitude = Number(vehicle.currentLongitude);
+      const hasStoredCoordinates =
+        numberInRange(storedLatitude, -90, 90) &&
+        numberInRange(storedLongitude, -180, 180) &&
+        (storedLatitude !== 0 || storedLongitude !== 0);
+      const locationAt = nexularDeviceLinked
+        ? vehicle.nexularGeolocationAt || null
+        : vehicle.lastPingTime || null;
       return {
         _id: vehicle._id,
         vehicleId: vehicle.vehicleId,
-        batteryPercentage: !nexularDeviceLinked && telemetryFresh ? vehicle.batteryPercentage : null,
-        currentLat: locationFresh ? vehicle.currentLatitude : null,
-        currentLng: locationFresh ? vehicle.currentLongitude : null,
-        lockStatus: lockFresh ? vehicle.lockStatus : null,
+        batteryPercentage:
+          !nexularDeviceLinked && telemetryFresh ? vehicle.batteryPercentage : null,
+        // Keep a valid last-known fix for the admin fleet map. The client marks
+        // older fixes as stale instead of silently discarding their location.
+        currentLat: hasStoredCoordinates && locationAt ? storedLatitude : null,
+        currentLng: hasStoredCoordinates && locationAt ? storedLongitude : null,
+        locationAt,
+        lockStatus: lockStateFresh ? vehicle.lockStatus : null,
         gpsStatus: nexularDeviceLinked
-          ? effectiveGpsStatus(
-              vehicle.nexularDeviceStatus === "ONLINE" ? "ONLINE" : "OFFLINE",
-              vehicle.nexularDeviceStatusAt
-            )
+          ? (telemetryFresh ? "ONLINE" : "OFFLINE")
           : effectiveGpsStatus(vehicle.gpsStatus, vehicle.lastPingTime),
         telemetryFresh,
         nexularDeviceLinked,
         nexularDeviceId: vehicle.nexularDeviceId || null,
+        nexularLockCommandRequestId: vehicle.nexularLockCommandRequestId || "",
         nexularDeviceStatus: vehicle.nexularDeviceStatus || null,
-        nexularDeviceStatusAt: vehicle.nexularDeviceStatusAt || null,
         nexularVehicleStatus: vehicle.nexularVehicleStatus || null,
         nexularVehicleStatusAt: vehicle.nexularVehicleStatusAt || null,
+        nexularDeviceStatusAt: vehicle.nexularDeviceStatusAt || null,
         nexularGeolocationAt: vehicle.nexularGeolocationAt || null,
         nexularPowerUpdatedAt: vehicle.nexularPowerUpdatedAt || null,
         nexularLockUpdatedAt: vehicle.nexularLockUpdatedAt || null,
-        nexularInternalBatteryVoltage: nexularDeviceLinked && powerFresh ? vehicle.nexularInternalBatteryVoltage : null,
-        nexularExternalBatteryVoltage: nexularDeviceLinked && powerFresh ? vehicle.nexularExternalBatteryVoltage : null,
-        nexularSpeedKmh: locationFresh ? vehicle.nexularSpeedKmh : null,
-        nexularDirectionDegrees: locationFresh ? vehicle.nexularDirectionDegrees : null,
-        nexularAltitudeMeters: locationFresh ? vehicle.nexularAltitudeMeters : null,
-        nexularHdop: locationFresh ? vehicle.nexularHdop : null,
-        nexularSatellitesUsed: locationFresh ? vehicle.nexularSatellitesUsed : null,
+        nexularLockCommandDesired: vehicle.nexularLockCommandDesired || null,
+        nexularLockCommandStatus: vehicle.nexularLockCommandStatus || null,
+        nexularLockCommandUpdatedAt: vehicle.nexularLockCommandUpdatedAt || null,
         nexularPositionHeld: vehicle.nexularPositionHeld ?? null,
         nexularFixAgeSeconds: vehicle.nexularFixAgeSeconds ?? null,
-        locationFresh,
+        nexularInternalBatteryVoltage: nexularDeviceLinked
+          ? powerReadingFresh
+            ? vehicle.nexularInternalBatteryVoltage
+            : null
+          : telemetryFresh
+          ? vehicle.nexularInternalBatteryVoltage
+          : null,
+        nexularExternalBatteryVoltage: nexularDeviceLinked
+          ? powerReadingFresh
+            ? vehicle.nexularExternalBatteryVoltage
+            : null
+          : telemetryFresh
+          ? vehicle.nexularExternalBatteryVoltage
+          : null,
+        speedKmh: locationFresh ? vehicle.nexularSpeedKmh : null,
+        directionDegrees: locationFresh ? vehicle.nexularDirectionDegrees : null,
+        altitudeMeters: locationFresh ? vehicle.nexularAltitudeMeters : null,
+        hdop: locationFresh ? vehicle.nexularHdop : null,
+        satellitesUsed: locationFresh ? vehicle.nexularSatellitesUsed : null,
+        locationFresh: nexularDeviceLinked ? locationFresh : telemetryFresh,
         nexularLastSyncAt: vehicle.nexularLastSyncAt || null,
-        nexularLockCommandRequestId: vehicle.nexularLockCommandRequestId || "",
-        nexularLockCommandDesired: vehicle.nexularLockCommandDesired || null,
-        nexularLockCommandStatus: vehicle.nexularLockCommandStatus || "",
-        nexularLockCommandUpdatedAt: vehicle.nexularLockCommandUpdatedAt || null,
         vehicleStatus: vehicle.vehicleStatus,
         currentHub: vehicle.currentHub || "",
         currentBatteryId: vehicle.currentBatteryId || "",
         currentBookingId: vehicle.currentBookingId || "",
-        createdAt: vehicle.createdAt,
         updatedAt: nexularDeviceLinked
           ? vehicle.nexularDeviceStatusAt || null
           : vehicle.lastPingTime || null,
-        alertType: !nexularDeviceLinked && telemetryFresh
-          ? alertByVehicle.get(vehicle.vehicleId) || ""
-          : "",
+        alertType:
+          !nexularDeviceLinked && telemetryFresh
+            ? alertByVehicle.get(vehicle.vehicleId) || ""
+            : "",
       };
     });
 
-    const payload = listResponseFromPage(iotData, cursor ? 1 : page, limit);
+    const last = vehicles[vehicles.length - 1];
+    const nextCursor = hasMore && last
+      ? encodeCreatedCursor(incremental ? last.updatedAt : last.createdAt, last._id)
+      : "";
+    const syncDetail = telemetrySync?.detail || {};
+    const failedVehicleIds = Array.isArray(syncDetail.failedVehicleIds)
+      ? syncDetail.failedVehicleIds.slice(0, 20).map(String)
+      : [];
+    const failureReasons = syncDetail.failureReasons &&
+      typeof syncDetail.failureReasons === "object" &&
+      !Array.isArray(syncDetail.failureReasons)
+        ? syncDetail.failureReasons
+        : {};
     return NextResponse.json({
-      ...withNextCursor(
-        payload,
-        payload.data[payload.data.length - 1] as
-          | { createdAt?: unknown; _id?: unknown }
-          | undefined
-      ),
-      ...(cursor ? {} : { summary: summaryRows[0] || { total: 0, online: 0, locked: 0, unlocked: 0 } }),
-      integrations: { nexular: { configured: Boolean(process.env.NEXULAR_API_KEY) } },
+      success: true,
+      data: iotData,
+      pagination: { limit, hasMore, nextCursor, snapshotAt: through.toISOString() },
+      integrations: {
+        nexular: {
+          configured: Boolean(process.env.NEXULAR_API_KEY),
+          ...(telemetrySync !== undefined
+            ? {
+                syncJob: telemetrySync
+                  ? {
+                      lastRunAt: telemetrySync.lastRunAt,
+                      ageMs: telemetrySync.ageMs,
+                      ok: telemetrySync.ok,
+                      synced: Number(telemetrySync.detail?.synced || 0),
+                      failed: Number(telemetrySync.detail?.failed || 0),
+                      considered: Number(telemetrySync.detail?.considered || 0),
+                      batchLimit: Number(telemetrySync.detail?.batchLimit || 0),
+                      remainingMayNeedNextRun: Boolean(telemetrySync.detail?.remainingMayNeedNextRun),
+                      failedVehicleIds,
+                      failureReasons,
+                      message: String(telemetrySync.detail?.message || ""),
+                    }
+                  : null,
+              }
+            : {}),
+        },
+      },
     });
   } catch {
     return NextResponse.json(

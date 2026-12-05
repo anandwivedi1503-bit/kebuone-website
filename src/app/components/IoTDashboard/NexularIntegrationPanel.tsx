@@ -7,8 +7,8 @@ import DashboardCard from "../DashboardUI/DashboardCard";
 type NexularRow = {
   _id: string;
   vehicleId: string;
-  currentHub?: string;
-  currentBookingId?: string;
+  currentHub?: string | null;
+  currentBookingId?: string | null;
   vehicleStatus?: string;
   nexularDeviceLinked?: boolean;
   nexularDeviceId?: string | null;
@@ -31,12 +31,12 @@ type NexularRow = {
   nexularLockUpdatedAt?: string | Date | null;
   nexularLockCommandRequestId?: string;
   nexularLockCommandDesired?: string | null;
-  nexularLockCommandStatus?: string;
+  nexularLockCommandStatus?: string | null;
   nexularLockCommandUpdatedAt?: string | Date | null;
-  currentLat?: number | null;
-  currentLng?: number | null;
+  currentLat?: number | string | null;
+  currentLng?: number | string | null;
   lockStatus?: string | null;
-  locationFresh?: boolean;
+  locationFresh?: boolean | null;
 };
 
 type NexularPreview = {
@@ -78,9 +78,10 @@ type Props = {
   configured: boolean;
   vehicles: NexularRow[];
   onRefresh: () => void;
+  showLinkedTrackers?: boolean;
 };
 
-export default function NexularIntegrationPanel({ configured, vehicles, onRefresh }: Props) {
+export default function NexularIntegrationPanel({ configured, vehicles, onRefresh, showLinkedTrackers = true }: Props) {
   const [previewDeviceId, setPreviewDeviceId] = useState(DEMO_DEVICE_ID);
   const [preview, setPreview] = useState<NexularPreview | null>(null);
   const [previewMessage, setPreviewMessage] = useState("");
@@ -245,6 +246,7 @@ export default function NexularIntegrationPanel({ configured, vehicles, onRefres
         <p className="mt-3 text-xs text-slate-500">Loaded fleet records: {vehicles.length}. Use “Load older vehicle records” above to find scooters on later pages.</p>
       </DashboardCard>
 
+      {showLinkedTrackers ? (
       <DashboardCard title="Linked Nexular trackers" subtitle="Shows the provider's latest values and timestamps. GPS map markers use fresh, non-cached fixes only; Nexular voltage is not presented as traction-battery percentage.">
         {linkedVehicles.length === 0 ? (
           <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">No Nexular trackers are linked yet. Use the read-only preview for the demo device. Link a tracker after physical installation is confirmed.</p>
@@ -281,6 +283,7 @@ export default function NexularIntegrationPanel({ configured, vehicles, onRefres
           </div>
         )}
       </DashboardCard>
+      ) : null}
     </div>
   );
 }

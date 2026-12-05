@@ -444,6 +444,14 @@ async function createScaleIndexes() {
   await createIndexSafe(
     () =>
       Vehicle.collection.createIndex(
+        { updatedAt: -1, _id: -1 },
+        { background: true, name: "iot_updated_at_cursor" }
+      ),
+    "IoT vehicle updatedAt cursor"
+  );
+  await createIndexSafe(
+    () =>
+      Vehicle.collection.createIndex(
         { currentHub: 1, createdAt: -1, _id: -1 },
         { background: true, name: "ops_vehicle_hub_created_id_cursor" }
       ),
