@@ -12,6 +12,9 @@ export const maxDuration = 300;
 const MAX_VEHICLES_PER_RUN = 1800;
 const MAX_CONCURRENT_REQUESTS = 8;
 const MIN_REQUEST_INTERVAL_MS = 125;
+// Leave one minute below the platform's 300-second route limit so in-flight
+// provider calls and final database writes can finish without a hard timeout.
+const SYNC_TIME_BUDGET_MS = 240_000;
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -46,12 +49,15 @@ export async function POST(req: Request) {
     );
   }
 
+  const runStartedAt = Date.now();
+  const runDeadlineAt = runStartedAt + SYNC_TIME_BUDGET_MS;
+
   try {
     await connectDB();
 
     const vehicles = await Vehicle.find({
       isDeleted: { $ne: true },
-      nexularDeviceId: { $exists: true, $ne: "" },
+      nexularDeviceId: { $type: "string", $gt: "" },
     })
       .select(
         "vehicleId nexularDeviceId nexularDeviceStatusAt nexularVehicleStatusAt nexularGeolocationAt nexularPowerUpdatedAt nexularLockUpdatedAt nexularLastAttemptAt lastPingTime"
@@ -64,21 +70,28 @@ export async function POST(req: Request) {
     let failed = 0;
     let noReadings = 0;
     let fatalStatus: number | null = null;
+    let timeBudgetReached = false;
     let nextRequestSlotAt = Date.now();
     let nextVehicleIndex = 0;
     const failedVehicleIds: string[] = [];
+    const failureReasons: Record<string, number> = {};
 
     const acquireRequestSlot = async () => {
-      if (fatalStatus !== null) return false;
+      if (fatalStatus !== null || timeBudgetReached) return false;
       const now = Date.now();
       const scheduledAt = Math.max(now, nextRequestSlotAt);
+      if (scheduledAt >= runDeadlineAt) {
+        timeBudgetReached = true;
+        return false;
+      }
       nextRequestSlotAt = scheduledAt + MIN_REQUEST_INTERVAL_MS;
       if (scheduledAt > now) await delay(scheduledAt - now);
-      return fatalStatus === null;
+      if (Date.now() >= runDeadlineAt) timeBudgetReached = true;
+      return fatalStatus === null && !timeBudgetReached;
     };
 
     const syncVehicle = async (vehicle: (typeof vehicles)[number]) => {
-      if (!(await acquireRequestSlot())) return;
+      if (fatalStatus !== null || timeBudgetReached || !(await acquireRequestSlot())) return;
 
       const deviceId = String(vehicle.nexularDeviceId || "");
       const attemptAt = new Date();
@@ -176,6 +189,12 @@ export async function POST(req: Request) {
       } catch (error) {
         failed += 1;
         if (failedVehicleIds.length < 20) failedVehicleIds.push(String(vehicle.vehicleId));
+        const failureReason = error instanceof NexularRequestError
+          ? `http_${error.status}`
+          : error instanceof Error
+            ? error.name.toLowerCase()
+            : "unknown";
+        failureReasons[failureReason] = (failureReasons[failureReason] || 0) + 1;
         await Vehicle.updateOne(
           {
             _id: vehicle._id,
@@ -184,7 +203,9 @@ export async function POST(req: Request) {
           },
           { $set: { nexularLastAttemptAt: attemptAt } }
         );
-        if (error instanceof NexularRequestError && [401, 403, 429, 503].includes(error.status)) {
+        if (error instanceof NexularRequestError && (
+          [401, 403, 429, 503].includes(error.status) || error.status >= 500
+        )) {
           fatalStatus = error.status;
           return;
         }
@@ -197,11 +218,17 @@ export async function POST(req: Request) {
           fatalStatus = 504;
           return;
         }
+        if (error instanceof TypeError) {
+          // A network-level failure is unlikely to improve by repeating the same
+          // request for every remaining tracker in this run.
+          fatalStatus = 502;
+          return;
+        }
       }
     };
 
     const worker = async () => {
-      while (fatalStatus === null) {
+      while (fatalStatus === null && !timeBudgetReached) {
         const index = nextVehicleIndex++;
         if (index >= vehicles.length) return;
         await syncVehicle(vehicles[index]);
@@ -215,31 +242,50 @@ export async function POST(req: Request) {
       )
     );
 
+    const attempted = synced + failed;
+    const remainingMayNeedNextRun =
+      vehicles.length === MAX_VEHICLES_PER_RUN ||
+      attempted < vehicles.length ||
+      timeBudgetReached ||
+      fatalStatus !== null;
     const result = {
       synced,
       failed,
+      attempted,
       noReadings,
       considered: vehicles.length,
       batchLimit: MAX_VEHICLES_PER_RUN,
-      remainingMayNeedNextRun: vehicles.length === MAX_VEHICLES_PER_RUN,
+      remainingMayNeedNextRun,
+      timeBudgetReached,
+      durationMs: Date.now() - runStartedAt,
       failedVehicleIds,
+      failureReasons,
       source: "nexular",
     };
 
-    await recordJobHeartbeat("nexularTelemetry", result, failed === 0 && !fatalStatus);
+    const succeeded = failed === 0 && fatalStatus === null;
+    const message = fatalStatus === 429
+      ? "Nexular rate limit reached; remaining vehicles will be retried on the next run."
+      : fatalStatus === 504
+        ? "Nexular timed out; remaining vehicles will be retried on the next run."
+        : fatalStatus && fatalStatus >= 500
+          ? "Nexular or network service failed; remaining vehicles will be retried on the next run."
+          : timeBudgetReached
+            ? "The safe run-time limit was reached; remaining devices stay queued for the next scheduled run."
+            : fatalStatus
+              ? "Nexular authorization or server configuration failed."
+              : failed > 0
+                ? "Some tracker requests failed; review the failed vehicle IDs and error counts."
+                : undefined;
+
+    await recordJobHeartbeat("nexularTelemetry", { ...result, message }, succeeded);
     return NextResponse.json(
       {
-        success: failed === 0 && !fatalStatus,
+        success: succeeded,
         ...result,
-        message: fatalStatus === 429
-          ? "Nexular rate limit reached; remaining vehicles will be retried on the next run."
-          : fatalStatus === 504
-            ? "Nexular timed out; remaining vehicles will be retried on the next run."
-          : fatalStatus
-            ? "Nexular authorization or server configuration failed."
-            : undefined,
+        ...(message ? { message } : {}),
       },
-      { status: failed === 0 && !fatalStatus ? 200 : 502 }
+      { status: succeeded ? 200 : 502 }
     );
   } catch (error) {
     const message = String(error instanceof Error ? error.message : error).slice(0, 300);
