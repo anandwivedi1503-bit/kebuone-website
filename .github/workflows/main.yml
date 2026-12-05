@@ -86,3 +86,4 @@ jobs:
             if [ -f scripts/install-unpaid-sweep-cron.sh ]; then
               sh scripts/install-unpaid-sweep-cron.sh "$HOME/kebuone-website" || echo "Host cron installation failed; GitHub Actions remains the fallback."
             fi
+            sh scripts/install-nexular-iot-cron.sh "$HOME/kebuone-website"
