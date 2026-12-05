@@ -123,7 +123,8 @@ type NexularSyncStatus = {
 
 declare global {
   interface Window {
-    google?: { maps: GoogleMapsApi };
+    // Keep the shared declaration broad for dashboards with different Maps API shapes.
+    google: any;
   }
 }
 

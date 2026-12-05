@@ -226,14 +226,14 @@ export async function GET(req: Request) {
     const nextCursor = hasMore && last
       ? encodeCreatedCursor(incremental ? last.updatedAt : last.createdAt, last._id)
       : "";
-    const syncDetail = telemetrySync?.detail || {};
+    const syncDetail = (telemetrySync?.detail || {}) as Record<string, unknown>;
     const failedVehicleIds = Array.isArray(syncDetail.failedVehicleIds)
       ? syncDetail.failedVehicleIds.slice(0, 20).map(String)
       : [];
     const failureReasons = syncDetail.failureReasons &&
       typeof syncDetail.failureReasons === "object" &&
       !Array.isArray(syncDetail.failureReasons)
-        ? syncDetail.failureReasons
+        ? syncDetail.failureReasons as Record<string, number>
         : {};
     return NextResponse.json({
       success: true,
