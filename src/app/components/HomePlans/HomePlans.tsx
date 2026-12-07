@@ -125,7 +125,7 @@ export default function HomePlans() {
                   </li>
                   <li className="flex items-start gap-2.5">
                     <Check size={15} className="mt-0.5 shrink-0 text-[#16804D]" aria-hidden="true" />
-                    <span>Choose a refundable security deposit at checkout</span>
+                    <span>Fixed ₹2,500 refundable security deposit</span>
                   </li>
                 </ul>
 
@@ -166,7 +166,7 @@ export default function HomePlans() {
               <p className="font-display mt-1 text-2xl font-medium">
                 {inr(rates.rtoDaily)}<span className="ml-1.5 text-sm font-normal text-white/60">/ day</span>
               </p>
-              <p className="mt-1 text-xs text-white/65">GST included · choose your refundable deposit before payment</p>
+              <p className="mt-1 text-xs text-white/65">GST included · fixed ₹2,500 refundable deposit</p>
             </div>
             <span className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white px-5 text-[13px] font-semibold text-[#14271D] transition group-hover:bg-[#EAF4EC]">
               Explore Rent to Own <ArrowRight size={16} aria-hidden="true" />
