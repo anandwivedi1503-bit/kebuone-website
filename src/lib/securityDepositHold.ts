@@ -4,6 +4,7 @@ import type { ClientSession } from "mongoose";
 import Booking from "@/models/Booking";
 import Wallet from "@/models/Wallet";
 import WalletTransaction from "@/models/WalletTransaction";
+import { getHeldSecurityDeposit } from "@/lib/securityDepositPolicy";
 
 type BookingHoldDoc = {
   bookingId: string;
@@ -11,6 +12,7 @@ type BookingHoldDoc = {
   userId?: unknown;
   userName?: string;
   securityDeposit?: number;
+  securityDepositHeld?: number;
   securityDepositHoldReleased?: boolean;
 };
 
@@ -20,7 +22,7 @@ export async function releaseSecurityDepositHoldOnce(
   session?: ClientSession | null,
   remarks = "Security deposit hold released"
 ) {
-  const amount = Number(booking.securityDeposit || 0);
+  const amount = getHeldSecurityDeposit(booking);
   const bookingId = String(booking.bookingId || "").trim();
   const riderId = String(booking.riderId || "").trim();
   if (amount <= 0 || !bookingId || !riderId) return false;

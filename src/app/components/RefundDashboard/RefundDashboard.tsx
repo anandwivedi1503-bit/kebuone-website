@@ -422,7 +422,7 @@ rightContent={
       Amount: refund.amount,
       Kind: refund.refundKind,
       BookingPending: refund.bookingSnapshot?.pendingAmount,
-      BookingDeposit: refund.bookingSnapshot?.securityDeposit,
+      BookingDeposit: refund.bookingSnapshot?.securityDepositHeld ?? refund.bookingSnapshot?.securityDeposit,
       Status: refund.refundStatus,
       Gateway: refund.paymentGateway,
     }))}
@@ -637,7 +637,7 @@ transition
 ₹{Number(refund.amount).toLocaleString("en-IN")}
 {refund.bookingSnapshot ? (
   <div className="mt-1 text-[11px] font-semibold text-slate-500">
-    Booking deposit ₹{Number(refund.bookingSnapshot.securityDeposit || 0).toLocaleString("en-IN")} · pending ₹{Number(refund.bookingSnapshot.pendingAmount || 0).toLocaleString("en-IN")}
+    Deposit held ₹{Number(refund.bookingSnapshot.securityDepositHeld ?? refund.bookingSnapshot.securityDeposit ?? 0).toLocaleString("en-IN")} · pending ₹{Number(refund.bookingSnapshot.pendingAmount || 0).toLocaleString("en-IN")}
   </div>
 ) : null}
 {refund.remarks ? (

@@ -4,6 +4,7 @@ import { applyHubScope, resolveHubScope } from "@/lib/staffHubScope";
 import type { AdminSessionInfo } from "@/lib/adminAuth";
 import Booking from "@/models/Booking";
 import { rentalEndAtStart } from "@/lib/rentalSchedule";
+import { applyCreatedCursor, listResponse, withNextCursor } from "@/lib/listQuery";
 
 export type RiderSafetyAlertLevel = "ok" | "warning" | "siren" | "overdue" | "unknown";
 
@@ -40,10 +41,17 @@ export function minutesUntil(isoOrDate: Date | string | undefined | null) {
     : -Math.ceil(Math.abs(diff) / 60000);
 }
 
-export async function listRiderSafetyForAdmin(session: AdminSessionInfo) {
+export async function listRiderSafetyForAdmin(
+  session: AdminSessionInfo,
+  options: { page?: number; limit?: number; skip?: number; cursor?: string } = {}
+) {
   await connectDB();
+  const page = Math.max(1, Number(options.page || 1));
+  const limit = Math.min(500, Math.max(1, Number(options.limit || 50)));
+  const cursor = String(options.cursor || "");
+  const skip = cursor ? 0 : Math.max(0, Number(options.skip || (page - 1) * limit));
   const hubCodes = await resolveHubScope(session);
-  const filter = applyHubScope(
+  const filter: Record<string, unknown> = applyHubScope(
     {
       ...NOT_DELETED_FILTER,
       rideStatus: "In Ride",
@@ -56,13 +64,15 @@ export async function listRiderSafetyForAdmin(session: AdminSessionInfo) {
     hubCodes,
     ["currentHub", "startHub"]
   );
+  applyCreatedCursor(filter, cursor);
 
   const rows = await Booking.find(filter)
     .select(
-      "bookingId userName userPhone vehicleId rentalMode rentalHours rentToOwnMonths rideStatus rentalEndDate actualRideStart riderPhoneLat riderPhoneLng riderPhoneUpdatedAt"
+      "bookingId userName userPhone vehicleId rentalMode rentalHours rentToOwnMonths rideStatus rentalEndDate actualRideStart riderPhoneLat riderPhoneLng riderPhoneUpdatedAt createdAt"
     )
-    .sort({ rentalEndDate: 1 })
-    .limit(50)
+    .sort({ createdAt: -1, _id: -1 })
+    .skip(cursor ? 0 : skip)
+    .limit(limit + 1)
     .lean()
     .maxTimeMS(4000);
 
@@ -113,6 +123,16 @@ export async function listRiderSafetyForAdmin(session: AdminSessionInfo) {
     };
   });
 
-  mapped.sort((a, b) => a.minutesUntilEnd - b.minutesUntilEnd);
-  return mapped;
+  const hasMore = mapped.length > limit;
+  const data = hasMore ? mapped.slice(0, limit) : mapped;
+  const payload = listResponse<RiderSafetyRow>(
+    data,
+    (cursor ? 0 : skip) + data.length + (hasMore ? 1 : 0),
+    cursor ? 1 : page,
+    limit
+  );
+  return withNextCursor(
+    payload,
+    rows[Math.min(rows.length, limit) - 1] as { createdAt?: unknown; _id?: unknown } | undefined
+  ) as typeof payload & { pagination: typeof payload.pagination & { nextCursor?: string } };
 }

@@ -17,6 +17,7 @@ import { appendBoundedText } from "@/lib/listQuery";
 import { writeAudit } from "@/lib/writeAudit";
 import { denyIfBookingOutOfHub } from "@/lib/staffHubScope";
 import { releaseSecurityDepositHoldOnce } from "@/lib/securityDepositHold";
+import { getHeldSecurityDeposit } from "@/lib/securityDepositPolicy";
 import { notifyRefundReceipt } from "@/lib/notify/refundNotify";
 import { sessionCanOpen } from "@/lib/adminCan";
 import { reconcileRazorpayRefund } from "@/lib/razorpay/reconcileRefund";
@@ -317,7 +318,7 @@ const priorRefunded = money(
 );
 
 const refundCap = isDepositRefund
-  ? money(booking.securityDeposit)
+  ? getHeldSecurityDeposit(booking)
   : money(Number(booking.receivedAmount || 0) - priorRefunded);
 
 if (Number(refund.amount) > refundCap + 0.009) {
@@ -651,6 +652,12 @@ if (sendToRazorpay) {
 applySettledRefundAmount(booking, Number(refund.amount), isDepositRefund);
 
 if (isDepositRefund) {
+  await releaseSecurityDepositHoldOnce(
+    booking,
+    session,
+    "Hold released with wallet deposit refund"
+  );
+  booking.securityDepositHeld = 0;
   booking.securityDepositRefunded = true;
 }
 
@@ -676,12 +683,6 @@ if (isDepositRefund) {
     }
   );
 }
-
-await releaseSecurityDepositHoldOnce(
-  booking,
-  session,
-  "Hold released with wallet deposit refund"
-);
 
 let wallet = await Wallet.findOne({
   riderId: booking.riderId,

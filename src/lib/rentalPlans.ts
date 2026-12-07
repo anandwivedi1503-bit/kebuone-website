@@ -79,16 +79,8 @@ export function getConfiguredSecurityDeposit(value: unknown) {
 
 /** Listed rider choices plus a valid per-vehicle configured amount. */
 export function getSecurityDepositChoices(configured?: unknown) {
-  const values = new Set([
-    MINIMUM_SECURITY_DEPOSIT,
-    2000,
-    COMPANY_SECURITY_DEPOSIT,
-  ]);
-  const amount = Number(configured);
-  if (Number.isFinite(amount) && amount >= MINIMUM_SECURITY_DEPOSIT) {
-    values.add(Number(amount.toFixed(2)));
-  }
-  return Array.from(values).sort((a, b) => a - b);
+  void configured;
+  return [COMPANY_SECURITY_DEPOSIT];
 }
 
 export const RTO_PLAN = {

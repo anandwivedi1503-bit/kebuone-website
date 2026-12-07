@@ -47,7 +47,7 @@ BOOK EV (normal rental):
 2. Book EV: city, hub, scooter, Hourly/Daily/Weekly/Monthly.
 3. Reserve locks that rider + vehicle.
 4. Pay the GST-included fare plus the refundable deposit amount selected at checkout (GST is not charged on the deposit) via Razorpay UPI/card or EVUDDY wallet if the balance is enough.
-5. On an eligible rider's first standard rental, the fare is free and the full refundable security deposit is required before Pickup OTP. For later standard rentals, pay at least 50% of the total through Razorpay or eligible Evuddy wallet credit. Rent to Own requires the full due daily amount. Show the pickup OTP to yard staff for verification, then swipe Ride started on Book EV.
+5. On an eligible rider's first standard rental, the fare is free and the refundable security deposit shown at checkout is required before Pickup OTP. For later standard rentals, pay the full rental amount and refundable security deposit before pickup. Rent to Own requires the full due daily amount. Show the pickup OTP to yard staff for verification, then swipe Ride started on Book EV.
 6. Ride end: remaining rent ₹0, return to yard, swipe Ride end, give Ride-end OTP to yard.
 7. Deposit refund is staff-approved after return (usually EVUDDY wallet, or Razorpay — never both).
 Catalog rates (GST included): Hourly ₹60. Lite ₹199/day, ₹1,393/week, ₹5,970/month; Plus ₹230/day, ₹1,610/week, ₹6,900/month; Pro ₹249/day, ₹1,743/week, ₹7,470/month; Prime ₹130/day, ₹910/week, ₹3,900/month. Choose the refundable deposit shown at checkout for the selected scooter.

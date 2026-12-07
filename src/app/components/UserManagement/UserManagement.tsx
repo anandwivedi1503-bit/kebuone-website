@@ -28,6 +28,8 @@ type Rider = {
 
   email?: string;
 
+  pickupCityAck?: string;
+
   kycStatus:
     | "Pending"
     | "Approved"
@@ -124,6 +126,8 @@ function normalizeRider(
             value.email
           )
         : "",
+
+    pickupCityAck: value?.pickupCityAck ? String(value.pickupCityAck) : "",
 
     kycStatus:
       String(
@@ -1005,6 +1009,9 @@ export default function UserManagement() {
                           {
                             rider.riderId
                           }
+                        </div>
+                        <div className="mt-1 text-xs font-semibold text-emerald-700">
+                          Pickup city: {rider.pickupCityAck || "Not confirmed"}
                         </div>
                       </td>
 

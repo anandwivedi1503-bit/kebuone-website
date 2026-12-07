@@ -25,13 +25,14 @@ export function revenueGst(row: { gstAmount?: unknown }) {
 export function bookingRentalCollected(booking: {
   receivedAmount?: unknown;
   securityDeposit?: unknown;
+  securityDepositHeld?: unknown;
   gstAmount?: unknown;
   rateApplied?: unknown;
   rideStatus?: unknown;
 }) {
   if (String(booking.rideStatus || "") === "Cancelled") return 0;
   const received = Math.max(0, Number(booking.receivedAmount || 0));
-  const deposit = Math.max(0, Number(booking.securityDeposit || 0));
+  const deposit = Math.max(0, Number(booking.securityDepositHeld ?? booking.securityDeposit ?? 0));
   const rentalWithGst =
     Math.max(0, Number(booking.rateApplied || 0)) + Math.max(0, Number(booking.gstAmount || 0));
   if (rentalWithGst > 0) {

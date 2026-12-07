@@ -1,6 +1,7 @@
 import { getBookingPayableAmount, getBookingRemainingAmount, money } from "@/lib/gst";
 import { isRentToOwnBooking } from "@/lib/rtoInstallmentCycle";
 import { pickupPaymentThreshold } from "@/lib/pickupPaymentRule";
+import { MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 import { isUnpaidPrePaymentReserve, type UnpaidReserveBooking } from "@/lib/unpaidPrePaymentReserve";
 
 export const UNPAID_RESERVE_TTL_MS = 30 * 60 * 1000;
@@ -50,7 +51,7 @@ export function reserveExpiredMessage() {
 
 export function minRiderPaymentInr(
   booking: Record<string, unknown>,
-  options?: { pickupOtpTestMode?: boolean }
+  options?: { pickupOtpTestMode?: boolean; allowAdminPartialDeposit?: boolean }
 ) {
   const remaining = getBookingRemainingAmount(booking);
   if (remaining <= 0.009) {
@@ -67,12 +68,14 @@ export function minRiderPaymentInr(
 
   const received = money(booking.receivedAmount);
   const rentalTotal = bookingRentalDueTotal(booking);
-  const halfRental = pickupPaymentThreshold({
-    ...booking,
-    pickupOtpTestMode:
-      options?.pickupOtpTestMode ?? booking.pickupOtpTestMode === true,
-  });
-  const topUp = money(Math.max(0, halfRental - received));
+  const pickupMinimumTotal = options?.allowAdminPartialDeposit
+    ? money(Math.min(getBookingPayableAmount(booking), rentalTotal + MINIMUM_SECURITY_DEPOSIT))
+    : pickupPaymentThreshold({
+        ...booking,
+        pickupOtpTestMode:
+          options?.pickupOtpTestMode ?? booking.pickupOtpTestMode === true,
+      });
+  const topUp = money(Math.max(0, pickupMinimumTotal - received));
 
   if (topUp <= 0.009) {
     return { min: 1, max: remaining, firstPayment: false as const };
@@ -84,7 +87,7 @@ export function minRiderPaymentInr(
     min,
     max: remaining,
     firstPayment: true as const,
-    halfRental,
+    pickupThreshold: pickupMinimumTotal,
     rentalTotal,
   };
 }
@@ -92,9 +95,13 @@ export function minRiderPaymentInr(
 export function validateRiderPaymentAmount(
   booking: Record<string, unknown>,
   amountInr: number,
-  options?: { pickupOtpTestMode?: boolean; allowLegacyCapturedPayment?: boolean }
+  options?: {
+    pickupOtpTestMode?: boolean;
+    allowLegacyCapturedPayment?: boolean;
+    allowAdminPartialDeposit?: boolean;
+  }
 ): { ok: true } | { ok: false; message: string } {
-  const { min: pickupMinimum, max, firstPayment, halfRental } = minRiderPaymentInr(
+  const { min: pickupMinimum, max, firstPayment, pickupThreshold } = minRiderPaymentInr(
     booking,
     options
   );
@@ -115,18 +122,18 @@ export function validateRiderPaymentAmount(
       return {
         ok: false,
         message: alreadyReceived > 0.009
-          ? `Pay ₹${min.toFixed(2)} more to complete the refundable security deposit (₹${halfRental?.toFixed(2) ?? min.toFixed(2)}).`
-          : `Pay the full refundable security deposit (₹${halfRental?.toFixed(2) ?? min.toFixed(2)}) to unlock pickup.`,
+          ? `Collect ₹${min.toFixed(2)} more to reach the pickup payment minimum (₹${pickupThreshold?.toFixed(2) ?? min.toFixed(2)}).`
+          : `Collect at least ₹${min.toFixed(2)} before pickup.`,
       };
     }
-    if (minimumIsMet && halfRental !== undefined && !options?.allowLegacyCapturedPayment) {
+    if (minimumIsMet && pickupThreshold !== undefined && !options?.allowLegacyCapturedPayment) {
       const alreadyReceived = money(booking.receivedAmount);
       return {
         ok: false,
         message:
           alreadyReceived > 0.009
-            ? `Pay at least ₹${min.toFixed(2)} more to reach 50% of the total (₹${halfRental.toFixed(2)}).`
-            : `First payment must be at least 50% of the total (₹${halfRental.toFixed(2)}), up to ₹${max.toFixed(2)}.`,
+            ? `Pay ₹${min.toFixed(2)} more to complete the booking amount (₹${pickupThreshold.toFixed(2)}).`
+            : `Pay the full booking amount (₹${pickupThreshold.toFixed(2)}) to unlock pickup.`,
       };
     }
     return {

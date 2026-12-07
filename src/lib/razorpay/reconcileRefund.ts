@@ -176,7 +176,15 @@ export async function reconcileRazorpayRefund(input: {
       if (!isDeposit || currentRefundAmount + 0.009 < amount) {
         booking.refundAmount = money(currentRefundAmount + amount);
       }
-      if (isDeposit) booking.securityDepositRefunded = true;
+      if (isDeposit) {
+        await releaseSecurityDepositHoldOnce(
+          booking,
+          session,
+          "Hold released after Razorpay security-deposit refund was processed"
+        );
+        booking.securityDepositHeld = 0;
+        booking.securityDepositRefunded = true;
+      }
       booking.remarks = appendBoundedText(
         booking.remarks,
         `Refund completed via Razorpay\nRefund ID: ${refund.refundId}\nAmount: ₹${amount}`
@@ -189,14 +197,6 @@ export async function reconcileRazorpayRefund(input: {
           { securityDeposit: 0 },
           { session }
         );
-        const wallet = await Wallet.findOne({ riderId: booking.riderId }).session(session);
-        if (wallet) {
-          await releaseSecurityDepositHoldOnce(
-            booking,
-            session,
-            "Hold released after Razorpay security-deposit refund was processed"
-          );
-        }
       }
 
       refund.refundStatus = "REFUNDED";

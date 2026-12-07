@@ -34,6 +34,7 @@ import {
   UNPAID_RESERVE_TTL_MS,
 } from "../src/lib/bookingReserveTimeout";
 import { hasPickupPaymentMinimum, pickupPaymentThreshold } from "../src/lib/pickupPaymentRule";
+import { settleSecurityDepositAfterPayment } from "../src/lib/securityDepositPolicy";
 import {
   isRecentCompletedRide,
   isUnpaidGhostAfterCompleted,
@@ -75,6 +76,53 @@ assert.equal(
 );
 assert.equal(hasPickupPaymentMinimum(firstRideFreeBooking, 1250), false);
 assert.equal(hasPickupPaymentMinimum(firstRideFreeBooking, 2500), true);
+assert.equal(
+  minRiderPaymentInr(firstRideFreeBooking, { allowAdminPartialDeposit: true }).min,
+  1500,
+  "Helpdesk may record the approved minimum actual deposit"
+);
+assert.equal(
+  validateRiderPaymentAmount(firstRideFreeBooking, 1500).ok,
+  false,
+  "Rider checkout must keep the displayed ₹2,500 deposit intact"
+);
+assert.equal(
+  validateRiderPaymentAmount(firstRideFreeBooking, 1500, { allowAdminPartialDeposit: true }).ok,
+  true,
+  "Helpdesk can record a ₹1,500 collection"
+);
+const partialFirstRide = settleSecurityDepositAfterPayment(firstRideFreeBooking, 1500, {
+  allowAdminPartialDeposit: true,
+});
+assert.equal(partialFirstRide.paymentDue, 1500);
+assert.equal(partialFirstRide.pendingAmount, 0);
+assert.equal(partialFirstRide.securityDepositHeld, 1500);
+assert.equal(partialFirstRide.securityDepositShortfall, 1000);
+
+const normalFullDepositBooking = {
+  paymentDue: 4800,
+  pendingAmount: 4800,
+  receivedAmount: 0,
+  securityDeposit: 2500,
+  securityDepositRequired: 2500,
+  securityDepositHeld: 0,
+  rateApplied: 2000,
+  totalAmount: 2000,
+  gstAmount: 300,
+  rentalMode: "Daily",
+};
+assert.equal(minRiderPaymentInr(normalFullDepositBooking).min, 4800);
+assert.equal(
+  minRiderPaymentInr(normalFullDepositBooking, { allowAdminPartialDeposit: true }).min,
+  3800
+);
+const partialLaterRide = settleSecurityDepositAfterPayment(normalFullDepositBooking, 3800, {
+  allowAdminPartialDeposit: true,
+});
+assert.equal(partialLaterRide.paymentDue, 3800);
+assert.equal(partialLaterRide.pendingAmount, 0);
+assert.equal(partialLaterRide.securityDepositHeld, 1500);
+assert.equal(partialLaterRide.securityDepositShortfall, 1000);
 
 const reuse = nextPaymentProgress(
   {
@@ -397,7 +445,7 @@ const otherRiderBooking = {
 assert.ok(validateRiderPaymentAmount(testPhoneBooking, 1).ok);
 assert.equal(validateRiderPaymentAmount(otherRiderBooking, 1).ok, false);
 assert.equal(minRiderPaymentInr(testPhoneBooking).min, 1);
-assert.equal(minRiderPaymentInr(otherRiderBooking).min, 1375);
+assert.equal(minRiderPaymentInr(otherRiderBooking).min, 2750);
 const testPhoneProgress = nextPaymentProgress(testPhoneBooking, 1, 2749);
 assert.equal(testPhoneProgress.rideStatus, "Ready For Pickup");
 assert.match(String(testPhoneProgress.pickupOTP || ""), /^\d{6}$/);
@@ -411,15 +459,15 @@ if (priorTestPhone === undefined) {
 }
 
 const firstPay = minRiderPaymentInr(sampleBooking);
-assert.ok(firstPay.halfRental !== undefined);
-assert.equal(firstPay.min, 1400);
-assert.equal(firstPay.halfRental, 1400);
+assert.ok(firstPay.pickupThreshold !== undefined);
+assert.equal(firstPay.min, 2800);
+assert.equal(firstPay.pickupThreshold, 2800);
 assert.ok(validateRiderPaymentAmount(sampleBooking, 1).ok === false);
 assert.ok(validateRiderPaymentAmount(sampleBooking, 1, { allowLegacyCapturedPayment: true }).ok);
 assert.ok(validateRiderPaymentAmount(sampleBooking, 1150).ok === false);
-assert.ok(validateRiderPaymentAmount(sampleBooking, 1400).ok);
+assert.ok(validateRiderPaymentAmount(sampleBooking, 2800).ok);
 assert.ok(
-  validateRiderPaymentAmount({ ...sampleBooking, receivedAmount: 1150, pendingAmount: 1650 }, 250).ok
+  !validateRiderPaymentAmount({ ...sampleBooking, receivedAmount: 1150, pendingAmount: 1650 }, 250).ok
 );
 assert.equal(
   isUnpaidReserveTimedOut({

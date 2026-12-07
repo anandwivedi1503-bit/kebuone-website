@@ -17,10 +17,9 @@ import {
 import { ensureRiderWallet } from "@/lib/ensureRiderWallet";
 import { gstBreakdownInclusive, money } from "@/lib/gst";
 import {
+  COMPANY_SECURITY_DEPOSIT,
   MINIMUM_SECURITY_DEPOSIT,
   catalogRate,
-  getConfiguredSecurityDeposit,
-  getSecurityDepositChoices,
   rentalPlanById,
   rentalTierRate,
   rtoContractDays,
@@ -333,6 +332,7 @@ export async function POST(req: Request) {
     const vehicleId = clean(body.vehicleId);
     const startHub = clean(body.startHub);
     const pickupHubName = clean(body.pickupHubName);
+    const pickupCity = clean(body.city).replace(/\s+/g, " ");
 const hubAliases = Array.from(
   new Set(
     [startHub, pickupHubName, ...(Array.isArray(body.hubAliases) ? body.hubAliases : [])]
@@ -591,6 +591,9 @@ try {
     if (!nameRegex.test(userName)) errors.push("Valid rider name is required.");
     if (!phoneRegex.test(userPhone)) errors.push("Valid Indian mobile number is required.");
     if (!idRegex.test(vehicleId)) errors.push("Valid vehicle ID is required.");
+    if (!/^lucknow\b/i.test(pickupCity)) {
+      errors.push("EVUDDY currently accepts scooter pickups in Lucknow only.");
+    }
     const hasValidHub = hubAliases.some(
   (alias) => alias.trim().length >= 1
 );
@@ -899,18 +902,11 @@ const requestedDeposit =
   body.securityDeposit === ""
     ? null
     : Number(body.securityDeposit);
-const configuredDeposit = money(
-  getConfiguredSecurityDeposit(vehicle.securityDeposit)
-);
-const allowedDepositChoices = new Set(
-  getSecurityDepositChoices(configuredDeposit)
-);
 if (
   requestedDeposit !== null &&
   (!Number.isFinite(requestedDeposit) ||
     requestedDeposit < MINIMUM_SECURITY_DEPOSIT ||
-    (!allowedDepositChoices.has(requestedDeposit) &&
-      requestedDeposit !== configuredDeposit))
+    requestedDeposit > COMPANY_SECURITY_DEPOSIT)
 ) {
   await session.abortTransaction();
   await session.endSession();
@@ -918,7 +914,7 @@ if (
     {
       success: false,
       errors: [
-        "Security deposit must be at least ₹1,500. Choose a listed refundable amount.",
+        "The security deposit amount is invalid. Refresh Book EV and try again.",
       ],
     },
     { status: 400 }
@@ -992,7 +988,10 @@ switch (rentalMode) {
     );
 }
 
-const securityDeposit = money(requestedDeposit ?? configuredDeposit);
+// The rider-facing/contract amount is always ₹2,500. Lower historical values
+// from older clients are normalized here; any actual short collection is
+// recorded later by the payment settlement path as the refundable held amount.
+const securityDeposit = COMPANY_SECURITY_DEPOSIT;
 const tax = gstBreakdownInclusive(rentalAmount);
 const payableAmount = money(tax.totalWithGst + securityDeposit);
 
@@ -1137,10 +1136,16 @@ pickupHubName:
   startHub ||
   vehicle.currentHub,
 
-      pickupCity:
-        clean(body.city),
+      pickupCity,
 
       securityDeposit,
+
+      securityDepositRequired: COMPANY_SECURITY_DEPOSIT,
+
+      securityDepositHeld: 0,
+      securityDepositCollected: 0,
+
+      securityDepositShortfall: 0,
 
       firstRideFree,
 

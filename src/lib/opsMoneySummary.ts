@@ -39,7 +39,9 @@ export async function getOpsMoneySummary(session: AdminSessionInfo | null) {
           count: { $sum: 1 },
           received: { $sum: { $ifNull: ["$receivedAmount", 0] } },
           pending: { $sum: { $ifNull: ["$pendingAmount", 0] } },
-          deposit: { $sum: { $ifNull: ["$securityDeposit", 0] } },
+          deposit: {
+            $sum: { $ifNull: ["$securityDepositHeld", { $ifNull: ["$securityDeposit", 0] }] },
+          },
           fullyPaid: { $sum: { $cond: [{ $eq: ["$paymentStatus", "Paid"] }, 1, 0] } },
           partial: { $sum: { $cond: [{ $eq: ["$paymentStatus", "Partial"] }, 1, 0] } },
           unpaid: {
@@ -295,7 +297,7 @@ export async function attachLiveBookingsByRider(rows: Array<Record<string, unkno
     $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
   })
     .select(
-      "bookingId riderId receivedAmount pendingAmount paymentStatus rideStatus securityDeposit createdAt"
+      "bookingId riderId receivedAmount pendingAmount paymentStatus rideStatus securityDeposit securityDepositRequired securityDepositHeld createdAt"
     )
     .sort({ createdAt: -1 })
     .lean();
@@ -339,7 +341,8 @@ export async function attachLiveBookingsByRider(rows: Array<Record<string, unkno
             pendingAmount: Number(live.pendingAmount || 0),
             paymentStatus: live.paymentStatus,
             rideStatus: live.rideStatus,
-            securityDeposit: Number(live.securityDeposit || 0),
+            securityDeposit: Number(live.securityDepositHeld ?? live.securityDeposit ?? 0),
+            securityDepositRequired: Number(live.securityDepositRequired ?? live.securityDeposit ?? 0),
           }
         : null,
       pendingDepositRefunds: queued.map((refund) => ({
@@ -370,13 +373,13 @@ export async function attachBookingSnapshotsToRefunds(
   }
 
   const bookings = await Booking.find({ bookingId: { $in: bookingIds } })
-    .select("bookingId receivedAmount pendingAmount paymentStatus rideStatus securityDeposit depositRefunded securityDepositRefunded")
+    .select("bookingId receivedAmount pendingAmount paymentStatus rideStatus securityDeposit securityDepositRequired securityDepositHeld depositRefunded securityDepositRefunded")
     .lean();
   const byId = new Map(bookings.map((booking) => [String(booking.bookingId).toUpperCase(), booking]));
 
   return rows.map((row) => {
     const booking = byId.get(String(row.bookingId || "").toUpperCase()) || null;
-    const deposit = Number(booking?.securityDeposit || 0);
+    const deposit = Number(booking?.securityDepositHeld ?? booking?.securityDeposit ?? 0);
     const amount = Number(row.amount || 0);
     const remarks = String(row.remarks || "").toLowerCase();
     const isDeposit =
@@ -392,6 +395,8 @@ export async function attachBookingSnapshotsToRefunds(
             paymentStatus: booking.paymentStatus,
             rideStatus: booking.rideStatus,
             securityDeposit: deposit,
+            securityDepositRequired: Number(booking.securityDepositRequired ?? booking.securityDeposit ?? 0),
+            securityDepositHeld: deposit,
             depositRefunded: Boolean(booking.depositRefunded || booking.securityDepositRefunded),
           }
         : null,

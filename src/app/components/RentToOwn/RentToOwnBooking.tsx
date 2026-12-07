@@ -9,8 +9,6 @@ import { notifyBrowser } from "@/lib/notifyBrowser";
 import { gstBreakdownInclusive, money } from "@/lib/gst";
 import {
   COMPANY_SECURITY_DEPOSIT,
-  getConfiguredSecurityDeposit,
-  getSecurityDepositChoices,
   RTO_PLAN,
   rtoContractValue,
   rtoDailyRate,
@@ -120,10 +118,6 @@ export default function RentToOwnBooking() {
   const [emergencyPhone, setEmergencyPhone] = useState(() => loadRtoDraft()?.emergencyPhone || "");
   const [address, setAddress] = useState(() => loadRtoDraft()?.address || "");
   const [agreed, setAgreed] = useState(() => Boolean(loadRtoDraft()?.agreed));
-  const [depositChoice, setDepositChoice] = useState<number>(
-    () => getConfiguredSecurityDeposit(loadRtoDraft()?.securityDeposit)
-  );
-
   const [bookingId, setBookingId] = useState("");
   const [bookingMongoId, setBookingMongoId] = useState("");
   const [certificateNumber, setCertificateNumber] = useState("");
@@ -149,9 +143,7 @@ export default function RentToOwnBooking() {
   const installment = rtoInstallment();
   const contractValue = rtoContractValue(undefined, tenureMonths);
   const tax = gstBreakdownInclusive(installment);
-  const configuredSecurityDeposit = getConfiguredSecurityDeposit(currentBike?.securityDeposit);
-  const securityDeposit = money(depositChoice || configuredSecurityDeposit);
-  const depositChoices = getSecurityDepositChoices(configuredSecurityDeposit);
+  const securityDeposit = COMPANY_SECURITY_DEPOSIT;
   const payableAmount = tax.totalWithGst + securityDeposit;
 
   const filteredHubs = useMemo(() => {
@@ -372,7 +364,6 @@ export default function RentToOwnBooking() {
           setPickupOtp(String(active.pickupOTP || ""));
           setRideStatus(String(active.rideStatus || ""));
           setPickupOtpVerified(Boolean(active.pickupOTPVerified));
-          setDepositChoice(Number(active.securityDeposit || COMPANY_SECURITY_DEPOSIT));
           setPaymentSuccess(Number(active.pendingAmount || 0) <= 0.009);
           setCity(String(active.pickupCity || city || ""));
           setHub(String(active.startHub || active.pickupHubName || ""));
@@ -826,11 +817,6 @@ export default function RentToOwnBooking() {
                     type="button"
                     onClick={() => {
                       setSelectedBike(bike.vehicleId);
-                      setDepositChoice(
-                        Number(bike.securityDeposit || 0) > 0
-                          ? Number(bike.securityDeposit)
-                          : COMPANY_SECURITY_DEPOSIT
-                      );
                       setAgreed(false);
                     }}
                     className={`min-h-[7rem] rounded-2xl border p-4 text-left ${
@@ -926,24 +912,13 @@ export default function RentToOwnBooking() {
               value={address}
               onChange={setAddress}
             />
-            <label className="block space-y-2 text-sm font-semibold text-[#24342A]">
-              Refundable security deposit
-              <select
-                value={String(securityDeposit)}
-                onChange={(event) => {
-                  setDepositChoice(Number(event.target.value));
-                  setAgreed(false);
-                }}
-                className={inputClass}
-              >
-                {depositChoices.map((deposit) => (
-                  <option key={deposit} value={deposit}>{formatINR(deposit)}</option>
-                ))}
-              </select>
-              <span className="block text-xs font-normal leading-5 text-slate-500">
-                Choose at least ₹1,500. The exact amount shown is recorded as your refundable deposit and included in the total before payment.
+            <div className="rounded-2xl border border-[#D5E0D7] bg-[#F7FAF7] p-4 text-sm font-semibold text-[#24342A]">
+              <span>Refundable security deposit</span>
+              <strong className="mt-1 block text-xl text-[#16804D]">{formatINR(COMPANY_SECURITY_DEPOSIT)}</strong>
+              <span className="mt-1 block text-xs font-normal leading-5 text-slate-500">
+                Reconciled after the scooter is returned and cleared.
               </span>
-            </label>
+            </div>
             <label className="flex items-start gap-3 text-sm text-slate-600">
               <input
                 type="checkbox"

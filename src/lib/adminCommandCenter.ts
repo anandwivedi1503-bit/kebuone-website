@@ -343,7 +343,8 @@ async function buildAdminCommandCenter(session: AdminSessionInfo) {
     partners: recentPartners as Array<Record<string, unknown>>,
   };
 
-  const riderSafety = await listRiderSafetyForAdmin(session);
+  const riderSafetyPage = await listRiderSafetyForAdmin(session, { page: 1, limit: 50 });
+  const riderSafety = riderSafetyPage.data;
 
   return filterCommandCenterForSession(session, { counts, recent, riderSafety });
 }

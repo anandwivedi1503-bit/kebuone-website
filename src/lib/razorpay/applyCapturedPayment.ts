@@ -15,6 +15,7 @@ import {
   nextPaymentProgress,
 } from "@/lib/bookingPaymentProgress";
 import { queueDepositRefundIfEligible } from "@/lib/queueDepositRefund";
+import { settleSecurityDepositAfterPayment } from "@/lib/securityDepositPolicy";
 import { pickupPaymentTopUp } from "@/lib/pickupPaymentRule";
 import {
   gstOnRtoDailyPayment,
@@ -202,13 +203,23 @@ export async function applyCapturedRazorpayPayment(
     }
 
     const newReceivedAmount = Number((oldReceivedAmount + paidAmount).toFixed(2));
-    const pendingAmount = Math.max(Number((remainingAmount - paidAmount).toFixed(2)), 0);
     const pickupPaymentBooking = {
       ...booking.toObject(),
       userPhone: booking.userPhone || rider.phone,
     };
+    const depositSettlement = settleSecurityDepositAfterPayment(
+      pickupPaymentBooking as Record<string, unknown>,
+      newReceivedAmount
+    );
+    const pendingAmount = depositSettlement.pendingAmount;
+    const settledBooking = {
+      ...pickupPaymentBooking,
+      paymentDue: depositSettlement.paymentDue,
+      securityDepositHeld: depositSettlement.securityDepositHeld,
+      securityDepositShortfall: depositSettlement.securityDepositShortfall,
+    };
     const progress = nextPaymentProgress(
-      pickupPaymentBooking,
+      settledBooking,
       newReceivedAmount,
       pendingAmount
     );
@@ -268,6 +279,11 @@ export async function applyCapturedRazorpayPayment(
           {
             $set: {
               ...progress.bookingPatch,
+              paymentDue: depositSettlement.paymentDue,
+              securityDepositRequired: Number(booking.securityDepositRequired || booking.securityDeposit || 2500),
+              securityDepositHeld: depositSettlement.securityDepositHeld,
+              securityDepositCollected: Math.max(Number(booking.securityDepositCollected || 0), depositSettlement.securityDepositHeld),
+              securityDepositShortfall: depositSettlement.securityDepositShortfall,
               paymentMode: "Razorpay",
               paymentDate: new Date(),
               paymentVerifiedAt: new Date(),
@@ -417,9 +433,9 @@ export async function applyCapturedRazorpayPayment(
         wallet &&
         !existingDepositHold &&
         pendingAmount <= 0 &&
-        Number(booking.securityDeposit || 0) > 0
+        depositSettlement.securityDepositHeld > 0
       ) {
-        const holdAmount = Number(booking.securityDeposit || 0);
+        const holdAmount = depositSettlement.securityDepositHeld;
         const held = await Wallet.findOneAndUpdate(
           { _id: wallet._id },
           [
