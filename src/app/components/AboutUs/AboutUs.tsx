@@ -66,7 +66,7 @@ export default function AboutUs() {
       <BrandSplit
         eyebrow="Riders"
         title="A scooter when you need it. An asset if you want it."
-        text="Hourly to monthly plans for daily riders. Fares are GST included. Choose the refundable deposit amount shown for your scooter before payment."
+        text="Hourly to monthly plans for daily riders. Fares are GST included. A fixed ₹2,500 refundable deposit is shown at checkout."
         image={BRAND.cityCommute}
         alt="EVUDDY rental scooter on a city commute"
       />
