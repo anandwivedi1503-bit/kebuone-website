@@ -62,8 +62,8 @@ export function nextPaymentProgress(
   };
 
   let pickupOTP: string | undefined;
-  // Normal rentals issue pickup OTP after at least half the total is received.
-  // Rent to Own remains payable in full before pickup.
+  // All rentals issue pickup OTP only after the server pickup threshold is met.
+  // For regular rentals this is rent plus deposit; the first free ride needs its deposit.
   if (!completed && !inRide && !booking.pickupOTPVerified && pickupReady) {
     const existing = String(booking.pickupOTP || "").trim();
     const reusable = Boolean(

@@ -2,6 +2,7 @@ import type mongoose from "mongoose";
 
 import { nextSeqId } from "@/lib/nextSeqId";
 import Refund from "@/models/Refund";
+import { getHeldSecurityDeposit } from "@/lib/securityDepositPolicy";
 
 /** Ticket/cancel refunds do not block deposit queue; legacy deposit rows still match. */
 export function existingDepositRefundFilter(bookingId: string) {
@@ -21,6 +22,7 @@ type BookingDoc = {
   rideStatus?: string;
   pendingAmount?: number;
   securityDeposit?: number;
+  securityDepositHeld?: number;
   refundAmount?: number;
   securityDepositRefunded?: boolean;
   save?: (opts?: { session?: mongoose.ClientSession }) => Promise<unknown>;
@@ -42,7 +44,8 @@ export async function queueDepositRefundIfEligible(
   if (Number(booking.pendingAmount || 0) > 0) {
     return false;
   }
-  if (Number(booking.securityDeposit || 0) <= 0) {
+  const refundableAmount = getHeldSecurityDeposit(booking);
+  if (refundableAmount <= 0) {
     return false;
   }
 
@@ -65,7 +68,7 @@ export async function queueDepositRefundIfEligible(
             refundId,
             bookingId: booking.bookingId,
             riderId: booking.riderId,
-            amount: booking.securityDeposit,
+            amount: refundableAmount,
             refundStatus: "PENDING",
             refundSource: "Security Deposit",
             remarks: "Security deposit refund pending admin approval",
@@ -78,7 +81,7 @@ export async function queueDepositRefundIfEligible(
         refundId,
         bookingId: booking.bookingId,
         riderId: booking.riderId,
-        amount: booking.securityDeposit,
+        amount: refundableAmount,
         refundStatus: "PENDING",
         refundSource: "Security Deposit",
         remarks: "Security deposit refund pending admin approval",
@@ -95,7 +98,7 @@ export async function queueDepositRefundIfEligible(
     }
     throw error;
   }
-  booking.refundAmount = Number(booking.securityDeposit || 0);
+  booking.refundAmount = refundableAmount;
   booking.securityDepositRefunded = false;
   if (typeof booking.save === "function") {
     await booking.save(session ? { session } : {});

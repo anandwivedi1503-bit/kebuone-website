@@ -18,8 +18,6 @@ import { notifyBrowser } from "@/lib/notifyBrowser";
 import {
   CATALOG_RATES,
   COMPANY_SECURITY_DEPOSIT,
-  getConfiguredSecurityDeposit,
-  getSecurityDepositChoices,
   RENTAL_PLAN_TIERS,
   catalogRate,
   rentalPlanById,
@@ -84,6 +82,11 @@ type MineBooking = {
   completedAt?: string;
   actualRideEnd?: string;
   securityDeposit?: number;
+  securityDepositRequired?: number;
+  securityDepositHeld?: number;
+  securityDepositCollected?: number;
+  securityDepositPending?: number;
+  securityDepositRefunded?: boolean;
   rateApplied?: number;
   totalAmount?: number;
   gstAmount?: number;
@@ -209,7 +212,6 @@ const [loading, setLoading] = useState(true);
     "Hourly" | "Daily" | "Weekly" | "Monthly"
   >(() => normalizeRiderRentalMode(loadRentalDraft()?.rentalMode));
   const [rentalPlanId, setRentalPlanId] = useState(() => loadRentalDraft()?.rentalPlanId || "lite");
-  const [depositChoice, setDepositChoice] = useState(COMPANY_SECURITY_DEPOSIT);
   const [rentalHours, setRentalHours] = useState(() => {
     const draft = loadRentalDraft()?.rentalHours;
     const n = Number(draft);
@@ -235,6 +237,10 @@ const [pickupOtp, setPickupOtp] = useState("");
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [bookingPaymentStatus, setBookingPaymentStatus] = useState("");
   const [bookingTotal, setBookingTotal] = useState(0);
+  const [riderDepositAmount, setRiderDepositAmount] = useState(COMPANY_SECURITY_DEPOSIT);
+  const [securityDepositHeld, setSecurityDepositHeld] = useState(0);
+  const [securityDepositCollected, setSecurityDepositCollected] = useState(0);
+  const [securityDepositPending, setSecurityDepositPending] = useState(COMPANY_SECURITY_DEPOSIT);
   const [pickupOtpTestMode, setPickupOtpTestMode] = useState(false);
   const [firstRideFree, setFirstRideFree] = useState(false);
   const [reservedBike, setReservedBike] = useState<Vehicle | null>(null);
@@ -315,6 +321,13 @@ const [pickupOtp, setPickupOtp] = useState("");
     if (active.rentalPlanId) setRentalPlanId(active.rentalPlanId);
     setIsRentToOwn(String(active.rentalMode || "") === "Rent To Own");
     setFirstRideFree(active.firstRideFree === true);
+    const requiredDeposit = Number(active.securityDepositRequired || active.securityDeposit || COMPANY_SECURITY_DEPOSIT);
+    const heldDeposit = Number(active.securityDepositHeld || 0);
+    const collectedDeposit = Number(active.securityDepositCollected ?? heldDeposit);
+    setRiderDepositAmount(requiredDeposit);
+    setSecurityDepositHeld(heldDeposit);
+    setSecurityDepositCollected(collectedDeposit);
+    setSecurityDepositPending(Number(active.securityDepositPending ?? Math.max(0, requiredDeposit - collectedDeposit)));
     const testMode = Boolean(active.pickupOtpTestMode);
     setPickupOtpTestMode(testMode);
     const due = Number(active.paymentDue || 0);
@@ -855,11 +868,6 @@ useEffect(() => {
     reservedBike ||
     vehicles.find((bike) => bike.vehicleId === selectedBike);
 
-  useEffect(() => {
-    if (bookingDone) return;
-    setDepositChoice(getConfiguredSecurityDeposit(currentBike?.securityDeposit));
-  }, [currentBike?.vehicleId, currentBike?.securityDeposit, bookingDone]);
-
   const cityOptions = useMemo(() => {
   return cities
     .map((item) => item.cityName?.trim())
@@ -996,8 +1004,9 @@ const rentalAmount = getRiderPayableRentalFare({
   rentToOwn: isRentToOwn,
 });
 const tax = gstBreakdownInclusive(rentalAmount);
-const configuredSecurityDeposit = getConfiguredSecurityDeposit(currentBike?.securityDeposit);
-const selectedSecurityDeposit = depositChoice;
+const selectedSecurityDeposit = bookingDone && riderDepositAmount > 0
+  ? riderDepositAmount
+  : COMPANY_SECURITY_DEPOSIT;
 const securityDeposit = selectedSecurityDeposit;
 const payableAmount =
   bookingTotal > 0
@@ -1283,7 +1292,13 @@ referenceBy,
       setPickupOtpTestMode(testMode);
       const bookingFirstRideFree = bookingData.data.firstRideFree === true;
       setFirstRideFree(bookingFirstRideFree);
-      setDepositChoice(Number(bookingData.data.securityDeposit || selectedSecurityDeposit));
+      const requiredDeposit = Number(bookingData.data.securityDepositRequired || bookingData.data.securityDeposit || COMPANY_SECURITY_DEPOSIT);
+      const heldDeposit = Number(bookingData.data.securityDepositHeld || 0);
+      const collectedDeposit = Number(bookingData.data.securityDepositCollected ?? heldDeposit);
+      setRiderDepositAmount(requiredDeposit);
+      setSecurityDepositHeld(heldDeposit);
+      setSecurityDepositCollected(collectedDeposit);
+      setSecurityDepositPending(Number(bookingData.data.securityDepositPending ?? Math.max(0, requiredDeposit - collectedDeposit)));
       const reservedTotal = Number(
         bookingData.data.paymentDue ||
           bookingData.data.pendingAmount ||
@@ -1327,7 +1342,7 @@ referenceBy,
       setMessage(
         bookingFirstRideFree
           ? `Scooter reserved for 30 minutes. Your first rental fare is free; pay the full refundable security deposit (₹${firstBounds.min.toFixed(2)}) to unlock Pickup OTP.`
-          : `Scooter reserved for 30 minutes. First payment must be at least 50% of the total (₹${firstBounds.halfRental?.toFixed(2) ?? firstBounds.min.toFixed(2)}). Pickup OTP is issued after that payment.`
+          : `Scooter reserved for 30 minutes. Pay the full rental amount and refundable deposit to receive the Pickup OTP.`
       );
       setStep(4);
     } catch (error) {
@@ -1670,6 +1685,15 @@ referenceBy,
           cache: "no-store",
         });
         const mineData = await mineRes.json();
+        if (Number(mineData.data?.securityDepositRequired || mineData.data?.securityDeposit) > 0) {
+          const requiredDeposit = Number(mineData.data.securityDepositRequired || mineData.data.securityDeposit);
+          const heldDeposit = Number(mineData.data.securityDepositHeld || 0);
+          const collectedDeposit = Number(mineData.data.securityDepositCollected ?? heldDeposit);
+          setRiderDepositAmount(requiredDeposit);
+          setSecurityDepositHeld(heldDeposit);
+          setSecurityDepositCollected(collectedDeposit);
+          setSecurityDepositPending(Number(mineData.data.securityDepositPending ?? Math.max(0, requiredDeposit - collectedDeposit)));
+        }
         if (pickupPaymentMetAfterPayment && mineData.data?.pickupOTP) {
           setPickupOtp(String(mineData.data.pickupOTP));
         }
@@ -1686,7 +1710,7 @@ referenceBy,
           ? `Pickup OTP ${nextPickup}. Tell this to the yard. Remaining ${formatINR(remaining)} must be paid before ride end OTP.`
           : pickupPaymentMetAfterPayment
             ? `Payment saved. Pickup OTP is being prepared. The remaining ${formatINR(remaining)} can be paid during the ride.`
-            : `Payment saved. Pay at least ₹${nextPickupBounds.min.toFixed(2)} more to reach 50% of the total and unlock pickup OTP. The rest can be paid during the ride.`
+            : `Payment saved. Pay the remaining rental amount and refundable deposit before pickup OTP is issued.`
       );
       setPaymentAmount(
         String(
@@ -2879,21 +2903,18 @@ text-[#0F172A]
       value={formatINR(tax.gstAmount)}
     />
 
-    <label className="flex flex-col gap-2 rounded-2xl border border-[#DDE8DF] bg-[#F7FAF7] p-4 text-sm font-semibold text-[#24342A]">
-      Security deposit · refundable
-      <select
-        value={String(selectedSecurityDeposit)}
-        onChange={(event) => setDepositChoice(Number(event.target.value))}
-        className="h-12 rounded-xl border border-[#D5E0D7] bg-white px-3 text-base font-bold text-[#173B29] outline-none focus:border-[#16804D] focus:ring-2 focus:ring-[#16804D]/15"
-      >
-        {getSecurityDepositChoices(configuredSecurityDeposit).map((deposit) => (
-            <option key={deposit} value={deposit}>{formatINR(deposit)}</option>
-        ))}
-      </select>
-      <span className="text-xs font-normal leading-5 text-[#69776E]">
-        Choose at least ₹1,500. The exact amount shown here is recorded as your refundable deposit and included in the total before payment.
+    <div className="rounded-2xl border border-[#DDE8DF] bg-[#F7FAF7] p-4 text-sm font-semibold text-[#24342A]">
+      <span>Security deposit · refundable</span>
+      <strong className="mt-1 block text-xl text-[#16804D]">{formatINR(COMPANY_SECURITY_DEPOSIT)}</strong>
+      <span className="mt-1 block text-xs font-normal leading-5 text-[#69776E]">
+        Reconciled after the scooter is returned and cleared.
       </span>
-    </label>
+      {bookingDone ? (
+        <span className="mt-2 block text-xs font-normal leading-5 text-[#42564A]">
+          Collected {formatINR(securityDepositCollected)} · balance to ₹2,500 {formatINR(securityDepositPending)}{securityDepositHeld < securityDepositCollected ? " · refund processed" : ""}
+        </span>
+      ) : null}
+    </div>
 
     <Summary
       label="Security Deposit"
@@ -2962,15 +2983,15 @@ text-[#0F172A]
         ? "Pickup OTP is issued. Razorpay will charge only the remaining due."
         : firstRideFree
           ? "The refundable security deposit is paid. Pickup OTP is being prepared."
-          : "The 50% pickup payment is met. Pickup OTP is being prepared; the balance can be paid during the ride."
+          : "The booking amount is paid. Pickup OTP is being prepared."
       : bookingDone
         ? paidAmount > 0.009 && pickupPaymentBounds.firstPayment
           ? firstRideFree
             ? `Pay ₹${pickupPaymentBounds.min.toFixed(2)} more to complete the refundable security deposit and unlock pickup OTP.`
-            : `Pay at least ₹${pickupPaymentBounds.min.toFixed(2)} more to reach 50% of the total and unlock pickup OTP. The rest can be paid during the ride.`
+            : `Pay ₹${pickupPaymentBounds.min.toFixed(2)} to complete the booking amount and unlock pickup OTP.`
           : firstRideFree
             ? "Your first rental fare is free. Pay the full refundable security deposit to receive Pickup OTP."
-            : "Your scooter is reserved. First payment must be at least 50% of the total. Pickup OTP is issued after that payment. Remaining can be paid during the ride."
+            : "Your scooter is reserved. Complete the rental amount and refundable deposit to receive Pickup OTP."
         : "Reserve a scooter first. Razorpay opens after the reservation is saved."}
 </p>
 </div>
@@ -3014,8 +3035,8 @@ PAYMENT AMOUNT
         ? `Pay ₹${riderPayBounds.min.toFixed(2)} more to complete the refundable security deposit before Pickup OTP.`
         : `Pay the full refundable security deposit (₹${riderPayBounds.min.toFixed(2)}) to receive Pickup OTP.`
       : paidAmount > 0.009
-        ? `Pay at least ₹${riderPayBounds.min.toFixed(2)} more to reach 50% of the total (₹${(riderPayBounds.halfRental ?? riderPayBounds.min).toFixed(2)}). Pickup OTP is issued after that.`
-        : `First payment must be at least 50% of the total (₹${(riderPayBounds.halfRental ?? riderPayBounds.min).toFixed(2)}), up to ₹${riderPayBounds.max.toFixed(2)}. Pickup OTP is issued after the first payment.`
+        ? `Pay ₹${riderPayBounds.min.toFixed(2)} more to complete the booking amount and receive Pickup OTP.`
+        : `Pay the full booking amount of ₹${riderPayBounds.max.toFixed(2)} to receive Pickup OTP.`
     : `Pay between ₹${riderPayBounds.min.toFixed(2)} and ₹${riderPayBounds.max.toFixed(2)}.`}
 </p>
 {remainingPayLocked ? (
@@ -3194,10 +3215,10 @@ focus:ring-[#18B368]/10
                         {pickupPaymentMet
                           ? firstRideFree
                             ? "The full refundable security deposit is paid. Pickup OTP is being prepared; keep this page open."
-                            : "The 50% pickup payment is met. Pickup OTP is being prepared; keep this page open."
+                            : "The booking amount is paid. Pickup OTP is being prepared; keep this page open."
                           : firstRideFree
                             ? `Pay ₹${pickupPaymentBounds.min.toFixed(2)} more to complete the refundable security deposit and unlock pickup OTP.`
-                            : `Pay at least ₹${pickupPaymentBounds.min.toFixed(2)} more to reach 50% of the total and unlock pickup OTP.`}
+                            : `Pay ₹${pickupPaymentBounds.min.toFixed(2)} more to complete the booking amount and unlock pickup OTP.`}
                       </div>
                     )}
 
@@ -3252,7 +3273,7 @@ focus:ring-[#18B368]/10
                   <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
                     {firstRideFree
                       ? "Your first rental fare is free. Pay the full refundable security deposit to get Pickup OTP."
-                      : "Reserve is holding the scooter. Pay at least 50% of the total to get pickup OTP. The remaining balance can be paid during the ride."}
+                      : "Reserve is holding the scooter. Complete the rental amount and refundable deposit to get Pickup OTP."}
                   </div>
                 ) : null}
 
@@ -3441,7 +3462,10 @@ lg:p-8
                       ["Rental", formatINR(rentalAmount)],
                       ["CGST 2.5%", formatINR(tax.cgstAmount)],
                       ["SGST 2.5%", formatINR(tax.sgstAmount)],
-                      ["Deposit (held until return)", formatINR(securityDeposit)],
+                      ["Security deposit target", formatINR(COMPANY_SECURITY_DEPOSIT)],
+                      ["Deposit actually collected", formatINR(securityDepositCollected)],
+                      ["Deposit still held", formatINR(securityDepositHeld)],
+                      ["Balance to deposit target", formatINR(securityDepositPending)],
                       ["Paid", formatINR(paidAmount)],
                       ["Pending", formatINR(pendingAmount)],
                     ];
@@ -3489,7 +3513,14 @@ lg:p-8
                 <Summary label="Rental" value={formatINR(rentalAmount)} />
                 <Summary label="CGST 2.5%" value={formatINR(tax.cgstAmount)} />
                 <Summary label="SGST 2.5%" value={formatINR(tax.sgstAmount)} />
-                <Summary label="Deposit (no GST)" value={formatINR(securityDeposit)} />
+                <Summary label="Security deposit target" value={formatINR(COMPANY_SECURITY_DEPOSIT)} />
+                {bookingDone ? (
+                  <>
+                    <Summary label="Deposit collected" value={formatINR(securityDepositCollected)} />
+                    <Summary label="Deposit still held" value={formatINR(securityDepositHeld)} />
+                    <Summary label="Balance to deposit target" value={formatINR(securityDepositPending)} />
+                  </>
+                ) : null}
                 <Summary label="Grand Total" value={formatINR(payableAmount)} strong />
                 {bookingDone ? (
                   <>

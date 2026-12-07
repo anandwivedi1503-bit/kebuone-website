@@ -5,6 +5,7 @@ import { connectDB } from "@/lib/mongodb";
 import Rider from "@/models/Rider";
 import Wallet from "@/models/Wallet";
 import Counter from "@/models/Counter";
+import Booking from "@/models/Booking";
 
 import { adminAuth } from "@/lib/firebaseAdmin";
 
@@ -141,6 +142,20 @@ type AdminRiderRecord = {
   createdAt?: Date;
 
   updatedAt?: Date;
+
+  latestBookingId?: string;
+
+  latestBookingStatus?: string;
+
+  securityDepositRequired?: number | null;
+
+  securityDepositHeld?: number | null;
+
+  securityDepositCollected?: number | null;
+
+  securityDepositPending?: number | null;
+
+  securityDepositRefunded?: boolean;
 };
 
 type WalletAdminRecord = {
@@ -934,6 +949,7 @@ if (drivingLicense) {
               "fullName",
               "phone",
               "email",
+              "pickupCityAck",
               "firebaseUid",
               "approvalStatus",
               "kycStatus",
@@ -1807,6 +1823,7 @@ export async function GET(req: Request) {
             "licenseBackUrl",
             "profilePhotoUrl",
             "comingThrough",
+            "pickupCityAck",
             "createdAt",
             "updatedAt",
           ].join(" ")
@@ -1863,6 +1880,48 @@ export async function GET(req: Request) {
             .lean<WalletAdminRecord[]>()
         : [];
 
+    const riderPhones = riders.map((rider) => normalizePhone(rider.phone)).filter(Boolean);
+    const riderPhoneAliases = riderPhones.flatMap((value) => [value, `+91${value}`, `91${value}`]);
+    const activeBookings = riderIds.length
+      ? await Booking.find({
+          $and: [
+            NOT_DELETED_FILTER,
+            {
+              $or: [
+                { rideStatus: { $in: ["Booked", "Reserved", "Payment Pending", "Ready For Pickup", "In Ride"] } },
+                {
+                  rideStatus: "Completed",
+                  $or: [
+                    { securityDepositCollected: { $gt: 0 } },
+                    { securityDepositHeld: { $gt: 0 } },
+                  ],
+                },
+              ],
+            },
+            {
+              $or: [
+                { riderId: { $in: riderIds } },
+                ...(riderPhoneAliases.length ? [{ userPhone: { $in: riderPhoneAliases } }] : []),
+              ],
+            },
+          ],
+        })
+          .select("riderId userPhone bookingId rideStatus securityDeposit securityDepositRequired securityDepositHeld securityDepositCollected securityDepositShortfall securityDepositRefunded updatedAt createdAt")
+          .sort({ updatedAt: -1, createdAt: -1, _id: -1 })
+          .lean<Array<{
+            riderId?: string;
+            userPhone?: string;
+            bookingId?: string;
+            rideStatus?: string;
+            securityDeposit?: number;
+            securityDepositRequired?: number;
+            securityDepositHeld?: number;
+            securityDepositCollected?: number;
+            securityDepositShortfall?: number;
+            securityDepositRefunded?: boolean;
+          }>>()
+      : [];
+
     /* =====================================================
        WALLET MAP
     ===================================================== */
@@ -1897,6 +1956,13 @@ export async function GET(req: Request) {
         )
       );
 
+    const riderIdByPhone = new Map(riders.map((rider) => [normalizePhone(rider.phone), rider.riderId]));
+    const activeBookingByRider = new Map<string, (typeof activeBookings)[number]>();
+    for (const booking of activeBookings) {
+      const key = String(booking.riderId || riderIdByPhone.get(normalizePhone(booking.userPhone)) || "");
+      if (key && !activeBookingByRider.has(key)) activeBookingByRider.set(key, booking);
+    }
+
     /* =====================================================
        MERGE RIDER + WALLET
     ===================================================== */
@@ -1908,6 +1974,12 @@ export async function GET(req: Request) {
             walletMap.get(
               rider.riderId
             );
+          const activeBooking = activeBookingByRider.get(rider.riderId);
+          const required = Number(activeBooking?.securityDepositRequired || activeBooking?.securityDeposit || 2500);
+          const held = activeBooking?.securityDepositRefunded === true
+            ? 0
+            : Number(activeBooking?.securityDepositHeld || 0);
+          const collected = Number(activeBooking?.securityDepositCollected ?? activeBooking?.securityDepositHeld ?? 0);
 
           return {
             ...rider,
@@ -1919,6 +1991,15 @@ export async function GET(req: Request) {
             walletStatus:
               wallet?.status ??
               "Blocked",
+            latestBookingId: activeBooking?.bookingId || "",
+            latestBookingStatus: activeBooking?.rideStatus || "",
+            securityDepositRequired: activeBooking ? required : null,
+            securityDepositHeld: activeBooking ? held : null,
+            securityDepositCollected: activeBooking ? collected : null,
+            securityDepositPending: activeBooking
+              ? Math.max(0, Number((required - collected).toFixed(2)))
+              : null,
+            securityDepositRefunded: activeBooking?.securityDepositRefunded === true,
           };
         }
       );

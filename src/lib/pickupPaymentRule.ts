@@ -1,5 +1,6 @@
 import { getBookingPayableAmount, money } from "@/lib/gst";
 import { isRentToOwnBooking } from "@/lib/rtoInstallmentCycle";
+import { COMPANY_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 
 export type PickupPaymentSource = {
   rentalMode?: string;
@@ -10,6 +11,8 @@ export type PickupPaymentSource = {
   totalAmount?: unknown;
   gstAmount?: unknown;
   securityDeposit?: unknown;
+  securityDepositRequired?: unknown;
+  securityDepositHeld?: unknown;
   firstRideFree?: unknown;
   userPhone?: unknown;
   pickupOtpTestMode?: boolean;
@@ -36,10 +39,26 @@ export function pickupPaymentThreshold(booking: PickupPaymentSource) {
 
   if (isRentToOwnBooking(booking)) return totalPayable;
   if (isPickupOtpTestRider(booking)) return Math.min(totalPayable, 1);
-  // A free first rental has no fare component: the full due is the refundable
-  // security deposit. Require that entire amount before issuing pickup OTP.
-  if (booking.firstRideFree === true) return totalPayable;
-  return Math.min(totalPayable, Math.max(1, money(totalPayable * 0.5)));
+  const requiredDeposit = money(
+    booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT
+  );
+  const hasRentalBreakdown =
+    booking.rateApplied != null ||
+    booking.totalAmount != null ||
+    money(booking.gstAmount) > 0;
+  const listedRentalCharge = money(
+    money(booking.rateApplied ?? booking.totalAmount) + money(booking.gstAmount)
+  );
+  const rentalCharge = hasRentalBreakdown
+    ? listedRentalCharge
+    : money(Math.max(0, totalPayable - requiredDeposit));
+  const actualDeposit = money(booking.securityDepositHeld);
+  // Only a trusted staff collection may reduce the refundable hold. All rider
+  // initiated payments must cover the advertised deposit in full.
+  const depositToSecure = actualDeposit > 0 && actualDeposit < requiredDeposit
+    ? actualDeposit
+    : requiredDeposit;
+  return Math.min(totalPayable, money(rentalCharge + depositToSecure));
 }
 
 export function pickupPaymentTopUp(booking: PickupPaymentSource) {

@@ -27,7 +27,22 @@ import Vehicle from "@/models/Vehicle";
 
 export const runtime = "nodejs";
 
-const BOOKING_PUBLIC_SELECT = "-rideStartOTP";
+const BOOKING_PUBLIC_SELECT = "-rideStartOTP -securityDepositShortfall";
+
+function riderBookingPayload(value: Record<string, unknown>) {
+  const heldBeforeRefund = Number(value.securityDepositHeld || 0);
+  const required = Number(value.securityDepositRequired || value.securityDeposit || 0);
+  const refunded = value.securityDepositRefunded === true;
+  const collected = Number(value.securityDepositCollected ?? heldBeforeRefund);
+  const held = refunded ? 0 : heldBeforeRefund;
+  value.securityDeposit = required;
+  value.securityDepositRequired = required;
+  value.securityDepositCollected = collected;
+  value.securityDepositHeld = held;
+  value.securityDepositPending = Math.max(0, Number((required - collected).toFixed(2)));
+  delete value.securityDepositShortfall;
+  return value;
+}
 
 export async function GET(req: Request) {
   try {
@@ -91,7 +106,7 @@ export async function GET(req: Request) {
 
     const lastCompleted =
       completedDoc && isRecentCompletedRide(completedDoc.toObject())
-        ? completedDoc.toObject()
+        ? riderBookingPayload(completedDoc.toObject())
         : null;
 
     let reserveExpired = false;
@@ -250,6 +265,8 @@ export async function GET(req: Request) {
       booking.rentalEndDate = actualEnd;
       booking.expectedReturnDate = actualEnd;
     }
+
+    if (booking) booking = riderBookingPayload(booking);
 
     return NextResponse.json({
       success: true,

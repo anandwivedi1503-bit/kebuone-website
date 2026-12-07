@@ -80,8 +80,16 @@ type Rider = {
   approvedAt?: string;
 
   comingThrough?: string;
+  pickupCityAck?: string;
 
   helpdeskNotes?: string;
+  latestBookingId?: string;
+  latestBookingStatus?: string;
+  securityDepositRequired?: number | null;
+  securityDepositHeld?: number | null;
+  securityDepositCollected?: number | null;
+  securityDepositPending?: number | null;
+  securityDepositRefunded?: boolean;
 };
 
 /* =========================================================
@@ -136,6 +144,8 @@ function normalizeRider(
     email: value?.email
       ? String(value.email)
       : "",
+
+    pickupCityAck: value?.pickupCityAck ? String(value.pickupCityAck) : "",
 
     aadhaarNumber:
       value?.aadhaarNumber
@@ -238,6 +248,21 @@ function normalizeRider(
     helpdeskNotes: value?.helpdeskNotes
       ? String(value.helpdeskNotes)
       : "",
+    latestBookingId: value?.latestBookingId ? String(value.latestBookingId) : "",
+    latestBookingStatus: value?.latestBookingStatus ? String(value.latestBookingStatus) : "",
+    securityDepositRequired: value?.securityDepositRequired == null
+      ? null
+      : Number(value.securityDepositRequired),
+    securityDepositHeld: value?.securityDepositHeld == null
+      ? null
+      : Number(value.securityDepositHeld),
+    securityDepositCollected: value?.securityDepositCollected == null
+      ? null
+      : Number(value.securityDepositCollected),
+    securityDepositPending: value?.securityDepositPending == null
+      ? null
+      : Number(value.securityDepositPending),
+    securityDepositRefunded: value?.securityDepositRefunded === true,
   };
 }
 
@@ -978,6 +1003,7 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
                     <h3 className="mt-1 truncate font-semibold text-slate-900">{rider.fullName || "—"}</h3>
                     <p className="mt-1 text-sm text-slate-600">{rider.phone || "—"}</p>
                     {rider.email ? <p className="break-all text-xs text-slate-500">{rider.email}</p> : null}
+                    <p className="mt-1 text-xs font-semibold text-emerald-700">Pickup city: {rider.pickupCityAck || "Not confirmed"}</p>
                   </div>
                   <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${statusClass}`}>
                     {rider.kycStatus || "Unknown"}
@@ -986,6 +1012,13 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
                 <p className="mt-3 text-xs text-slate-500">
                   {normalizeComingThrough(rider)} · {rider.createdAt ? new Date(rider.createdAt).toLocaleDateString("en-IN") : "Date unavailable"}
                 </p>
+                {rider.latestBookingId ? (
+                  <div className="mt-3 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-xs text-emerald-950">
+                    <p className="font-bold">Latest booking · {rider.latestBookingId} · {rider.latestBookingStatus || "—"}</p>
+                    <p className="mt-1">Deposit target ₹{Number(rider.securityDepositRequired || 0).toLocaleString("en-IN")} · collected ₹{Number(rider.securityDepositCollected || 0).toLocaleString("en-IN")} · held ₹{Number(rider.securityDepositHeld || 0).toLocaleString("en-IN")}</p>
+                    <p className="mt-1 font-semibold">Pending to target ₹{Number(rider.securityDepositPending || 0).toLocaleString("en-IN")}{rider.securityDepositRefunded ? " · collected deposit refunded" : ""}</p>
+                  </div>
+                ) : null}
                 <details className="mt-3 rounded-xl bg-slate-50 p-3">
                   <summary className="cursor-pointer text-sm font-semibold text-slate-700">KYC documents</summary>
                   <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
@@ -1023,7 +1056,7 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
         </div>
 
         <div className="hidden overflow-x-auto rounded-3xl lg:block">
-          <table className="min-w-[1400px] w-full">
+          <table className="min-w-[1540px] w-full">
             <thead>
               <tr className="border-b border-pink-100 bg-pink-50">
                 <th className="px-6 py-5 text-left font-bold text-[#0A1134]">
@@ -1040,6 +1073,10 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
 
                 <th className="px-6 py-5 text-left font-bold text-[#0A1134]">
                   Coming through
+                </th>
+
+                <th className="px-6 py-5 text-center font-bold text-[#0A1134]">
+                  Active deposit
                 </th>
 
                 <th className="px-6 py-5 text-center font-bold text-[#0A1134]">
@@ -1093,9 +1130,7 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
                 0 && (
                 <tr>
                   <td
-                    colSpan={
-                      14
-                    }
+                    colSpan={15}
                     className="py-12 text-center text-gray-500"
                   >
                     No KYC applications found.
@@ -1170,6 +1205,16 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
 
                       <td className="px-6 py-5 text-sm">
                         {normalizeComingThrough(rider)}
+                      </td>
+
+                      <td className="px-4 py-5 text-center text-xs">
+                        {rider.latestBookingId ? (
+                          <div className="min-w-[150px]">
+                            <div className="font-bold text-slate-800">{rider.latestBookingId} · {rider.latestBookingStatus}</div>
+                            <div className="mt-1 text-slate-600">Collected ₹{Number(rider.securityDepositCollected || 0).toLocaleString("en-IN")} · held ₹{Number(rider.securityDepositHeld || 0).toLocaleString("en-IN")}</div>
+                            <div className="font-semibold text-amber-700">Pending ₹{Number(rider.securityDepositPending || 0).toLocaleString("en-IN")}{rider.securityDepositRefunded ? " · refunded" : ""}</div>
+                          </div>
+                        ) : <span className="text-slate-400">No active booking</span>}
                       </td>
 
                       {/* ================================

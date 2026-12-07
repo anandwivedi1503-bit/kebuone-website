@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { getAdminSession, unauthorizedResponse } from "@/lib/adminAuth";
 import { listRiderSafetyForAdmin } from "@/lib/riderSafetyOps";
+import { parseListQuery } from "@/lib/listQuery";
 import { clientIp, rateLimitAllowed } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
@@ -24,8 +25,8 @@ export async function GET(req: Request) {
   }
 
   try {
-    const data = await listRiderSafetyForAdmin(session);
-    return NextResponse.json({ success: true, data });
+    const payload = await listRiderSafetyForAdmin(session, parseListQuery(req));
+    return NextResponse.json(payload);
   } catch (error) {
     console.error("ADMIN RIDER SAFETY:", error);
     return NextResponse.json(

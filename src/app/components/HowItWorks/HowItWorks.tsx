@@ -38,7 +38,7 @@ export default function HowItWorks() {
       n: "03",
       title: "Pay on Book EV",
       hi: "Razorpay / wallet",
-      text: "Pay at least 50% of the rental total to get pickup OTP. Rent to Own requires the full daily amount.",
+      text: "Pay the rental amount and refundable security deposit before pickup. The first eligible standard ride has a free rental fare.",
       icon: Wallet,
       image: BRAND.pay,
     },

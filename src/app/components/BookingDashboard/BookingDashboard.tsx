@@ -1246,7 +1246,11 @@ booking.actualRideEnd
 </td>
 
 <td className="px-6 py-5 text-center">
-{rupees(booking.securityDeposit)}
+<div className="font-semibold">Held {rupees(booking.securityDepositHeld ?? booking.securityDeposit)}</div>
+<div className="text-[10px] text-slate-500">Target {rupees(booking.securityDepositRequired ?? booking.securityDeposit)}</div>
+{Number(booking.securityDepositShortfall || 0) > 0 ? (
+  <div className="text-[10px] font-semibold text-amber-700">Gap {rupees(booking.securityDepositShortfall)}</div>
+) : null}
 </td>
 
 <td className="px-6 py-5 text-center">
@@ -1630,7 +1634,9 @@ onClick={()=>{
 <tr><td>Paid (received)</td><td>₹${money(selectedBooking.receivedAmount).toLocaleString("en-IN")}</td></tr>
 <tr><td>Rent + GST collected</td><td>₹${bookingRentalCollected(selectedBooking).toLocaleString("en-IN")}</td></tr>
 <tr><td>Pending</td><td>₹${money(selectedBooking.pendingAmount).toLocaleString("en-IN")}</td></tr>
-<tr><td>Security deposit (held until return)</td><td>₹${money(selectedBooking.securityDeposit).toLocaleString("en-IN")}</td></tr>
+<tr><td>Deposit required</td><td>₹${money(selectedBooking.securityDepositRequired ?? selectedBooking.securityDeposit).toLocaleString("en-IN")}</td></tr>
+<tr><td>Deposit actually held</td><td>₹${money(selectedBooking.securityDepositHeld ?? selectedBooking.securityDeposit).toLocaleString("en-IN")}</td></tr>
+<tr><td>Admin-only deposit gap</td><td>₹${money(selectedBooking.securityDepositShortfall).toLocaleString("en-IN")}</td></tr>
 </table>
 <p style="margin-top:24px;font-size:12px;color:#64748b">Security deposit is held until the scooter is returned. Ride-end OTP is issued only after remaining fare is ₹0 and the rider swipes at the yard.</p>
 </body></html>`;
@@ -1778,8 +1784,8 @@ Payment Details
 </p>
 
 <p>
-<b>Security Deposit :</b>
-₹{money(selectedBooking.securityDeposit).toLocaleString("en-IN")}
+<b>Deposit required / held / gap :</b>
+₹{money(selectedBooking.securityDepositRequired ?? selectedBooking.securityDeposit).toLocaleString("en-IN")} / ₹{money(selectedBooking.securityDepositHeld ?? selectedBooking.securityDeposit).toLocaleString("en-IN")} / ₹{money(selectedBooking.securityDepositShortfall).toLocaleString("en-IN")}
 </p>
 
 <p>

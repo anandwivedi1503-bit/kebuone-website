@@ -14,6 +14,7 @@ import {
 } from "@/lib/bookingPaymentProgress";
 import { queueDepositRefundIfEligible } from "@/lib/queueDepositRefund";
 import { pickupPaymentTopUp } from "@/lib/pickupPaymentRule";
+import { settleSecurityDepositAfterPayment } from "@/lib/securityDepositPolicy";
 import {
   gstOnRtoDailyPayment,
   isRentToOwnBooking,
@@ -222,9 +223,19 @@ export async function applyWalletBookingPayment(
     wallet.totalSpent = debited.totalSpent;
 
     const newReceivedAmount = Number((oldReceivedAmount + paidAmount).toFixed(2));
-    const pendingAmount = Math.max(Number((remainingAmount - paidAmount).toFixed(2)), 0);
+    const depositSettlement = settleSecurityDepositAfterPayment(
+      booking.toObject() as Record<string, unknown>,
+      newReceivedAmount
+    );
+    const pendingAmount = depositSettlement.pendingAmount;
+    const settledBooking = {
+      ...pickupPaymentBooking,
+      paymentDue: depositSettlement.paymentDue,
+      securityDepositHeld: depositSettlement.securityDepositHeld,
+      securityDepositShortfall: depositSettlement.securityDepositShortfall,
+    };
     const progress = nextPaymentProgress(
-      pickupPaymentBooking,
+      settledBooking,
       newReceivedAmount,
       pendingAmount
     );
@@ -295,10 +306,10 @@ export async function applyWalletBookingPayment(
     });
     const existingDepositHold = session ? await holdQuery.session(session) : await holdQuery;
 
-    if (!existingDepositHold && pendingAmount <= 0 && Number(booking.securityDeposit || 0) > 0) {
+    if (!existingDepositHold && pendingAmount <= 0 && depositSettlement.securityDepositHeld > 0) {
       wallet.securityDepositHold = Math.max(
         Number(wallet.securityDepositHold || 0),
-        Number(booking.securityDeposit || 0)
+        depositSettlement.securityDepositHeld
       );
       await wallet.save(session ? { session } : {});
       const holdTxn = {
@@ -306,7 +317,7 @@ export async function applyWalletBookingPayment(
         riderId: booking.riderId,
         userId: booking.userId,
         userName: booking.userName,
-        amount: Number(booking.securityDeposit || 0),
+        amount: depositSettlement.securityDepositHeld,
         transactionType: "Security Deposit Hold",
         paymentMethod: "Wallet",
         bookingId: booking.bookingId,
@@ -329,6 +340,11 @@ export async function applyWalletBookingPayment(
       {
         $set: {
           ...progress.bookingPatch,
+          paymentDue: depositSettlement.paymentDue,
+          securityDepositRequired: Number(booking.securityDepositRequired || booking.securityDeposit || 2500),
+          securityDepositHeld: depositSettlement.securityDepositHeld,
+          securityDepositCollected: Math.max(Number(booking.securityDepositCollected || 0), depositSettlement.securityDepositHeld),
+          securityDepositShortfall: depositSettlement.securityDepositShortfall,
           paymentMode: "Wallet",
           paymentDate: new Date(),
           paymentVerifiedAt: new Date(),

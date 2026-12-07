@@ -412,6 +412,32 @@ dropLongitude: {
       min: 0,
     },
 
+    /** Advertised refundable deposit; the rider-facing amount stays ₹2,500. */
+    securityDepositRequired: {
+      type: Number,
+      min: 0,
+    },
+
+    /** Actual amount received and held for this booking (legacy docs fall back to securityDeposit). */
+    securityDepositHeld: {
+      type: Number,
+      min: 0,
+    },
+
+    /** Lifetime deposit amount collected; retained after a refund for rider/admin history. */
+    securityDepositCollected: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    /** Admin-only difference between the advertised amount and actual held amount. */
+    securityDepositShortfall: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
     firstRideFree: {
       type: Boolean,
       default: false,
