@@ -48,5 +48,5 @@ export const API_DASHBOARDS = {
     "refunds",
     "analytics",
   ],
-  yardQueue: ["bookings", "fleet", "hub"],
+  yardQueue: ["bookings", "fleet", "hub", "users"],
 } as const;
