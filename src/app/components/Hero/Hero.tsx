@@ -19,6 +19,8 @@ const SLIDES = [
 
 type LiveHub = {
   hubName?: string;
+  hubCode?: string;
+  hubLocation?: string;
   city?: string;
   latitude?: number;
   longitude?: number;
@@ -50,18 +52,20 @@ export default function Hero() {
     const lng = Number(hub.longitude);
     return Number.isFinite(lat) && Number.isFinite(lng);
   });
-  const startHub = liveHubs[0];
-  const endHub = liveHubs[1] || liveHubs[0];
-  const startLat = Number(startHub?.latitude) || 26.8467;
-  const startLng = Number(startHub?.longitude) || 80.9462;
-  const endLat = Number(endHub?.latitude) || 26.8467;
-  const endLng = Number(endHub?.longitude) || 80.9462;
-  const startLabel = startHub?.hubName || startHub?.city || "HUB";
-  const endLabel = endHub?.hubName || endHub?.city || "YARD";
-  const cityLine =
-    catalog.cities.length > 0
-      ? catalog.cities.map((city) => city.cityName).join(" · ")
-      : "EVUDDY hubs";
+  const currentYard =
+    liveHubs.find((hub) => hub.hubCode === "01") ||
+    liveHubs.find((hub) =>
+      /lucknow/i.test(`${hub.city || ""} ${hub.hubLocation || ""}`)
+    );
+  const startHub = currentYard;
+  const endHub = currentYard;
+  const startLat = Number(startHub?.latitude) || 26.86581;
+  const startLng = Number(startHub?.longitude) || 81.014562;
+  const endLat = Number(endHub?.latitude) || 26.86581;
+  const endLng = Number(endHub?.longitude) || 81.014562;
+  const startLabel = startHub?.hubName || "M.N. Energy & Irfaan Pvt Ltd";
+  const endLabel = endHub?.hubName || "M.N. Energy & Irfaan Pvt Ltd";
+  const cityLine = currentYard?.city || "Lucknow";
   const active = SLIDES[slide];
 
   return (
