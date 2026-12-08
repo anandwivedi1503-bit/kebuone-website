@@ -62,12 +62,12 @@ const firstRideFreeBooking = {
   firstRideFree: true,
   rentalMode: "Daily",
 };
-assert.equal(pickupPaymentThreshold(firstRideFreeBooking), 2500);
-assert.equal(minRiderPaymentInr(firstRideFreeBooking).min, 2500);
+assert.equal(pickupPaymentThreshold(firstRideFreeBooking), 1500);
+assert.equal(minRiderPaymentInr(firstRideFreeBooking).min, 1500);
 assert.equal(
   validateRiderPaymentAmount(firstRideFreeBooking, 1250).ok,
   false,
-  "A half-deposit payment must not unlock a free first ride"
+  "A deposit below ₹1,500 must not unlock a free first ride"
 );
 assert.equal(
   validateRiderPaymentAmount(firstRideFreeBooking, 2500).ok,
@@ -75,16 +75,22 @@ assert.equal(
   "The full refundable deposit should unlock a free first ride"
 );
 assert.equal(hasPickupPaymentMinimum(firstRideFreeBooking, 1250), false);
-assert.equal(hasPickupPaymentMinimum(firstRideFreeBooking, 2500), true);
+assert.equal(hasPickupPaymentMinimum(firstRideFreeBooking, 1500), true);
+assert.equal(hasPickupPaymentMinimum(firstRideFreeBooking, 2000), true);
 assert.equal(
   minRiderPaymentInr(firstRideFreeBooking, { allowAdminPartialDeposit: true }).min,
   1500,
-  "Helpdesk may record the approved minimum actual deposit"
+  "The minimum accepted deposit stays ₹1,500 for rider and Helpdesk flows"
 );
 assert.equal(
   validateRiderPaymentAmount(firstRideFreeBooking, 1500).ok,
-  false,
-  "Rider checkout must keep the displayed ₹2,500 deposit intact"
+  true,
+  "Rider checkout accepts ₹1,500 while retaining the ₹2,500 target"
+);
+assert.equal(
+  validateRiderPaymentAmount(firstRideFreeBooking, 2000).ok,
+  true,
+  "Rider checkout preserves an entered ₹2,000 amount"
 );
 assert.equal(
   validateRiderPaymentAmount(firstRideFreeBooking, 1500, { allowAdminPartialDeposit: true }).ok,
@@ -92,12 +98,19 @@ assert.equal(
   "Helpdesk can record a ₹1,500 collection"
 );
 const partialFirstRide = settleSecurityDepositAfterPayment(firstRideFreeBooking, 1500, {
-  allowAdminPartialDeposit: true,
+  allowRiderPartialDeposit: true,
 });
 assert.equal(partialFirstRide.paymentDue, 1500);
 assert.equal(partialFirstRide.pendingAmount, 0);
 assert.equal(partialFirstRide.securityDepositHeld, 1500);
 assert.equal(partialFirstRide.securityDepositShortfall, 1000);
+const partialFirstRideAt2000 = settleSecurityDepositAfterPayment(firstRideFreeBooking, 2000, {
+  allowRiderPartialDeposit: true,
+});
+assert.equal(partialFirstRideAt2000.paymentDue, 2000);
+assert.equal(partialFirstRideAt2000.pendingAmount, 0);
+assert.equal(partialFirstRideAt2000.securityDepositHeld, 2000);
+assert.equal(partialFirstRideAt2000.securityDepositShortfall, 500);
 
 const normalFullDepositBooking = {
   paymentDue: 4800,
@@ -111,13 +124,15 @@ const normalFullDepositBooking = {
   gstAmount: 300,
   rentalMode: "Daily",
 };
-assert.equal(minRiderPaymentInr(normalFullDepositBooking).min, 4800);
+assert.equal(minRiderPaymentInr(normalFullDepositBooking).min, 3800);
+assert.equal(validateRiderPaymentAmount(normalFullDepositBooking, 3799).ok, false);
+assert.equal(validateRiderPaymentAmount(normalFullDepositBooking, 3800).ok, true);
 assert.equal(
   minRiderPaymentInr(normalFullDepositBooking, { allowAdminPartialDeposit: true }).min,
   3800
 );
 const partialLaterRide = settleSecurityDepositAfterPayment(normalFullDepositBooking, 3800, {
-  allowAdminPartialDeposit: true,
+  allowRiderPartialDeposit: true,
 });
 assert.equal(partialLaterRide.paymentDue, 3800);
 assert.equal(partialLaterRide.pendingAmount, 0);

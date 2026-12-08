@@ -1,6 +1,6 @@
 import { getBookingPayableAmount, money } from "@/lib/gst";
 import { isRentToOwnBooking } from "@/lib/rtoInstallmentCycle";
-import { COMPANY_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
+import { COMPANY_SECURITY_DEPOSIT, MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 
 export type PickupPaymentSource = {
   rentalMode?: string;
@@ -46,19 +46,15 @@ export function pickupPaymentThreshold(booking: PickupPaymentSource) {
     booking.rateApplied != null ||
     booking.totalAmount != null ||
     money(booking.gstAmount) > 0;
-  const listedRentalCharge = money(
-    money(booking.rateApplied ?? booking.totalAmount) + money(booking.gstAmount)
-  );
-  const rentalCharge = hasRentalBreakdown
-    ? listedRentalCharge
-    : money(Math.max(0, totalPayable - requiredDeposit));
-  const actualDeposit = money(booking.securityDepositHeld);
-  // Only a trusted staff collection may reduce the refundable hold. All rider
-  // initiated payments must cover the advertised deposit in full.
-  const depositToSecure = actualDeposit > 0 && actualDeposit < requiredDeposit
-    ? actualDeposit
-    : requiredDeposit;
-  return Math.min(totalPayable, money(rentalCharge + depositToSecure));
+  const rentalCharge = booking.firstRideFree === true
+    ? 0
+    : hasRentalBreakdown
+      ? money(money(booking.rateApplied ?? booking.totalAmount) + money(booking.gstAmount))
+      : money(Math.max(0, totalPayable - requiredDeposit));
+
+  // The displayed/contract deposit stays at ₹2,500. Riders may pay ₹1,500 or
+  // more now; the unpaid difference remains recorded against the target.
+  return Math.min(totalPayable, money(rentalCharge + MINIMUM_SECURITY_DEPOSIT));
 }
 
 export function pickupPaymentTopUp(booking: PickupPaymentSource) {
