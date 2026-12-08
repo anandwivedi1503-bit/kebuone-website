@@ -2988,8 +2988,8 @@ text-[#0F172A]
       : bookingDone
         ? paidAmount > 0.009 && pickupPaymentBounds.firstPayment
           ? firstRideFree
-            ? `Pay ₹${pickupPaymentBounds.min.toFixed(2)} more to complete the refundable security deposit and unlock pickup OTP.`
-            : `Pay ₹${pickupPaymentBounds.min.toFixed(2)} to complete the booking amount and unlock pickup OTP.`
+            ? `Pay ${formatINR(pickupPaymentBounds.min)} more to reach the pickup minimum. Deposit target ${formatINR(riderDepositAmount)}; any unpaid balance stays recorded.`
+            : `Pay ${formatINR(pickupPaymentBounds.min)} more to cover the rental fare and minimum deposit contribution and unlock Pickup OTP.`
           : firstRideFree
               ? `Your first rental fare is free. Deposit target ${formatINR(riderDepositAmount)}; pay at least ${formatINR(MINIMUM_SECURITY_DEPOSIT)}. Any unpaid balance stays recorded.`
               : `Your scooter is reserved. Pay the full rental fare plus at least ${formatINR(MINIMUM_SECURITY_DEPOSIT)} toward the ${formatINR(riderDepositAmount)} deposit target. Any unpaid balance stays recorded.`
@@ -3218,8 +3218,8 @@ focus:ring-[#18B368]/10
                           ? `Your deposit contribution is recorded. Target ${formatINR(riderDepositAmount)}; pending ${formatINR(securityDepositPending)}. Pickup OTP is being prepared.`
                             : "The booking amount is paid. Pickup OTP is being prepared; keep this page open."
                           : firstRideFree
-                            ? `Pay ₹${pickupPaymentBounds.min.toFixed(2)} more to complete the refundable security deposit and unlock pickup OTP.`
-                            : `Pay ₹${pickupPaymentBounds.min.toFixed(2)} more to complete the booking amount and unlock pickup OTP.`}
+                            ? `Pay ${formatINR(pickupPaymentBounds.min)} more to reach the pickup minimum. Deposit target ${formatINR(riderDepositAmount)}; any unpaid balance stays recorded.`
+                            : `Pay ${formatINR(pickupPaymentBounds.min)} more to cover the rental fare and minimum deposit contribution and unlock Pickup OTP.`}
                       </div>
                     )}
 
