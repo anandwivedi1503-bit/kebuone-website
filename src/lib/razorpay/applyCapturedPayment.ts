@@ -209,7 +209,8 @@ export async function applyCapturedRazorpayPayment(
     };
     const depositSettlement = settleSecurityDepositAfterPayment(
       pickupPaymentBooking as Record<string, unknown>,
-      newReceivedAmount
+      newReceivedAmount,
+      { allowRiderPartialDeposit: true }
     );
     const pendingAmount = depositSettlement.pendingAmount;
     const settledBooking = {

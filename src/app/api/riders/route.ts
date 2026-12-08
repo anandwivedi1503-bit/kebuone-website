@@ -42,6 +42,12 @@ import {
   readRegistrationClient,
 } from "@/lib/registrationContract";
 import { COMING_THROUGH_OPTIONS, DIRECT_THROUGH } from "@/lib/partnerSegments";
+import {
+  ACTIVE_RIDE_LOCATION_CONSENT_TEXT,
+  ACTIVE_RIDE_LOCATION_CONSENT_VERSION,
+  RIDER_AGREEMENT_TEXT,
+  RIDER_AGREEMENT_VERSION,
+} from "@/lib/riderConsent";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -101,6 +107,10 @@ type ExistingRiderRecord = {
   blacklisted: boolean;
 
   rejectedReason?: string;
+  riderAgreementAccepted?: boolean;
+  riderAgreementVersion?: string;
+  activeRideLocationConsentAccepted?: boolean;
+  activeRideLocationConsentVersion?: string;
 };
 
 type AdminRiderRecord = {
@@ -138,6 +148,20 @@ type AdminRiderRecord = {
 
   comingThrough?: string;
   pickupCityAck?: string;
+  aadhaarNumber?: string;
+  riderAgreementAccepted?: boolean;
+  riderAgreementVersion?: string;
+  riderAgreementAcceptedAt?: Date;
+  riderAgreementAcceptedName?: string;
+  riderAgreementText?: string;
+  activeRideLocationConsentAccepted?: boolean;
+  activeRideLocationConsentVersion?: string;
+  activeRideLocationConsentAcceptedAt?: Date;
+  activeRideLocationConsentAcceptedName?: string;
+  activeRideLocationConsentText?: string;
+  identityMatchVerified?: boolean;
+  identityMatchVerifiedAt?: Date;
+  identityMatchVerifiedBy?: string;
 
   createdAt?: Date;
 
@@ -420,6 +444,8 @@ export async function POST(req: Request) {
 
     const pickupCityAck = normalizePickupCityAck(body.pickupCityAck);
     const registrationClient = readRegistrationClient(req.headers);
+    const riderAgreementAccepted = body.riderAgreementAccepted === true;
+    const activeRideLocationConsentAccepted = body.activeRideLocationConsentAccepted === true;
 
     /* =====================================================
        DOCUMENT URLS
@@ -468,6 +494,10 @@ export async function POST(req: Request) {
       errors.push(
         "Enter a valid email address."
       );
+    }
+
+    if (!riderAgreementAccepted || !activeRideLocationConsentAccepted) {
+      errors.push("Accept the rider responsibility agreement and active-ride location notice to register.");
     }
 
     if (!AADHAAR_REGEX.test(aadhaarNumber)) {
@@ -804,11 +834,36 @@ export async function POST(req: Request) {
             "bookingEnabled",
             "blacklisted",
             "rejectedReason",
+            "riderAgreementAccepted",
+            "riderAgreementVersion",
+            "activeRideLocationConsentAccepted",
+            "activeRideLocationConsentVersion",
           ].join(" ")
         )
         .lean<ExistingRiderRecord | null>();
 
     if (existingByFirebase) {
+      // A returning, OTP-authenticated rider may record the new version of both notices.
+      if (riderAgreementAccepted && activeRideLocationConsentAccepted) {
+        const acceptedAt = new Date();
+        await Rider.updateOne(
+          { _id: existingByFirebase._id },
+          {
+            $set: {
+              riderAgreementAccepted: true,
+              riderAgreementVersion: RIDER_AGREEMENT_VERSION,
+              riderAgreementAcceptedAt: existingByFirebase.riderAgreementVersion === RIDER_AGREEMENT_VERSION ? undefined : acceptedAt,
+              riderAgreementAcceptedName: fullName,
+              riderAgreementText: RIDER_AGREEMENT_TEXT,
+              activeRideLocationConsentAccepted: true,
+              activeRideLocationConsentVersion: ACTIVE_RIDE_LOCATION_CONSENT_VERSION,
+              activeRideLocationConsentAcceptedAt: existingByFirebase.activeRideLocationConsentVersion === ACTIVE_RIDE_LOCATION_CONSENT_VERSION ? undefined : acceptedAt,
+              activeRideLocationConsentAcceptedName: fullName,
+              activeRideLocationConsentText: ACTIVE_RIDE_LOCATION_CONSENT_TEXT,
+            },
+          }
+        );
+      }
       try {
         await ensureRiderWallet(
           {
@@ -1144,6 +1199,17 @@ if (drivingLicense) {
           comingThrough,
 
           pickupCityAck,
+
+          riderAgreementAccepted: true,
+          riderAgreementVersion: RIDER_AGREEMENT_VERSION,
+          riderAgreementAcceptedAt: new Date(),
+          riderAgreementAcceptedName: fullName,
+          riderAgreementText: RIDER_AGREEMENT_TEXT,
+          activeRideLocationConsentAccepted: true,
+          activeRideLocationConsentVersion: ACTIVE_RIDE_LOCATION_CONSENT_VERSION,
+          activeRideLocationConsentAcceptedAt: new Date(),
+          activeRideLocationConsentAcceptedName: fullName,
+          activeRideLocationConsentText: ACTIVE_RIDE_LOCATION_CONSENT_TEXT,
 
           /* ==============================
              FIREBASE
@@ -1824,6 +1890,20 @@ export async function GET(req: Request) {
             "profilePhotoUrl",
             "comingThrough",
             "pickupCityAck",
+            "aadhaarNumber",
+            "riderAgreementAccepted",
+            "riderAgreementVersion",
+            "riderAgreementAcceptedAt",
+            "riderAgreementAcceptedName",
+            "riderAgreementText",
+            "activeRideLocationConsentAccepted",
+            "activeRideLocationConsentVersion",
+            "activeRideLocationConsentAcceptedAt",
+            "activeRideLocationConsentAcceptedName",
+            "activeRideLocationConsentText",
+            "identityMatchVerified",
+            "identityMatchVerifiedAt",
+            "identityMatchVerifiedBy",
             "createdAt",
             "updatedAt",
           ].join(" ")

@@ -45,14 +45,19 @@ export function getRentalChargeDue(booking: DepositBooking) {
 
 /**
  * Allocate received booking money to rental first, then to the refundable
- * deposit. At least ₹1,500 of deposit must be held before pickup. If the
- * actual deposit is lower than the advertised ₹2,500, the accepted due is
- * reduced to the amount actually held and the gap stays admin-only.
+ * deposit. At least ₹1,500 of deposit must be held before pickup on any rental.
+ * If actual deposit is lower than ₹2,500, the accepted due is reduced to the
+ * amount held and the shortfall is tracked separately.
  */
 export function settleSecurityDepositAfterPayment(
   booking: DepositBooking,
   receivedAmount: unknown,
-  options: { allowAdminPartialDeposit?: boolean } = {}
+  options: {
+    allowAdminPartialDeposit?: boolean;
+    allowRiderPartialDeposit?: boolean;
+    /** Kept for older internal callers during rollout. */
+    allowRiderFirstRidePartialDeposit?: boolean;
+  } = {}
 ) {
   const received = money(receivedAmount);
   const required = getRequiredSecurityDeposit(booking);
@@ -72,9 +77,15 @@ export function settleSecurityDepositAfterPayment(
     };
   }
 
+  const isRentToOwn = String(booking.rentalMode || "").toLowerCase() === "rent to own";
+  const allowPartialDeposit = !isRentToOwn && (
+    options.allowAdminPartialDeposit === true ||
+    options.allowRiderPartialDeposit === true ||
+    (options.allowRiderFirstRidePartialDeposit === true && booking.firstRideFree === true)
+  );
   if (
     candidate < required &&
-    (!options.allowAdminPartialDeposit || candidate < MINIMUM_SECURITY_DEPOSIT)
+    (!allowPartialDeposit || candidate < MINIMUM_SECURITY_DEPOSIT)
   ) {
     return {
       paymentDue: oldDue,

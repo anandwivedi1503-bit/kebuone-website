@@ -117,13 +117,13 @@ export function validateRiderPaymentAmount(
   }
 
   if (amount < min - 0.001 || amount > max + 0.001) {
-    if (booking.firstRideFree === true && !options?.pickupOtpTestMode) {
+    if (!isRentToOwnBooking(booking) && !options?.pickupOtpTestMode) {
       const alreadyReceived = money(booking.receivedAmount);
       return {
         ok: false,
         message: alreadyReceived > 0.009
-          ? `Collect ₹${min.toFixed(2)} more to reach the pickup payment minimum (₹${pickupThreshold?.toFixed(2) ?? min.toFixed(2)}).`
-          : `Collect at least ₹${min.toFixed(2)} before pickup.`,
+          ? `Collect ₹${min.toFixed(2)} more to cover the full rental charge and minimum refundable deposit.`
+          : `Pay at least ₹${min.toFixed(2)} for the full rental charge and minimum refundable deposit before pickup.`,
       };
     }
     if (minimumIsMet && pickupThreshold !== undefined && !options?.allowLegacyCapturedPayment) {

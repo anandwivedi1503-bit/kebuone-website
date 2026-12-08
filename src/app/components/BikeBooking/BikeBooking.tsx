@@ -18,6 +18,7 @@ import { notifyBrowser } from "@/lib/notifyBrowser";
 import {
   CATALOG_RATES,
   COMPANY_SECURITY_DEPOSIT,
+  MINIMUM_SECURITY_DEPOSIT,
   RENTAL_PLAN_TIERS,
   catalogRate,
   rentalPlanById,
@@ -230,6 +231,8 @@ const [loading, setLoading] = useState(true);
 const [pickupOtp, setPickupOtp] = useState("");
   const [rideEndOtp, setRideEndOtp] = useState("");
   const [rideStatus, setRideStatus] = useState("");
+  const [riderGpsStatus, setRiderGpsStatus] = useState("");
+  const [riderGpsUpdatedAt, setRiderGpsUpdatedAt] = useState("");
   const [pickupOtpVerified, setPickupOtpVerified] = useState(false);
   const [riderReturnedAt, setRiderReturnedAt] = useState("");
   const [rideSwipeBusy, setRideSwipeBusy] = useState(false);
@@ -297,6 +300,7 @@ const [pickupOtp, setPickupOtp] = useState("");
   const loadingMorePastRidesRef = useRef(false);
   const [otpSmsStatus, setOtpSmsStatus] = useState("");
   const otpSmsKeyRef = useRef("");
+  const lastRiderGpsSentAtRef = useRef(0);
   const recoverPayRef = useRef(false);
   const rentalDraftHydrated = useRef(true);
   const bookingMongoIdRef = useRef("");
@@ -1317,7 +1321,13 @@ referenceBy,
         firstRideFree: bookingFirstRideFree,
       }, { pickupOtpTestMode: testMode });
       setPaymentAmount(
-        String(firstBounds.min > 0 ? firstBounds.min : reservedTotal)
+        String(
+          bookingFirstRideFree
+            ? Math.min(firstBounds.max, COMPANY_SECURITY_DEPOSIT)
+            : firstBounds.min > 0
+              ? firstBounds.min
+              : reservedTotal
+        )
       );
       setPaidAmount(Number(bookingData.data.receivedAmount || 0));
       setBookingPaymentStatus(String(bookingData.data.paymentStatus || "Pending"));
@@ -1341,7 +1351,7 @@ referenceBy,
       setBookingDone(true);
       setMessage(
         bookingFirstRideFree
-          ? `Scooter reserved for 30 minutes. Your first rental fare is free; pay the full refundable security deposit (₹${firstBounds.min.toFixed(2)}) to unlock Pickup OTP.`
+          ? `Scooter reserved for 30 minutes. First ride fare is free. Pay at least ${formatINR(MINIMUM_SECURITY_DEPOSIT)} toward the ${formatINR(COMPANY_SECURITY_DEPOSIT)} refundable deposit to unlock Pickup OTP; any balance to the target stays visible as pending.`
           : `Scooter reserved for 30 minutes. Pay the full rental amount and refundable deposit to receive the Pickup OTP.`
       );
       setStep(4);
@@ -1777,6 +1787,24 @@ referenceBy,
         return;
       }
       setFirebaseIdToken(token);
+      if (path === "/api/rides/rider-start" && !isRentToOwn) {
+        if (!navigator.geolocation) {
+          setError("This browser cannot share phone GPS. Use the EVUDDY app for a tracked rental ride.");
+          return;
+        }
+        try {
+          await new Promise<void>((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(
+              () => resolve(),
+              (locationError) => reject(locationError),
+              { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+            );
+          });
+        } catch {
+          setError("Allow location for evuddy.com and turn on device location before starting the ride. For screen-locked tracking, use the EVUDDY app.");
+          return;
+        }
+      }
       const res = await fetch(path, {
         method: "POST",
         headers: {
@@ -1816,6 +1844,72 @@ referenceBy,
     otpSmsKeyRef.current = key;
     void sendOtpSms();
   }, [bookingId, pickupOtp, rideEndOtp, firebaseIdToken]);
+
+  useEffect(() => {
+    if (!bookingDone || rideStatus !== "In Ride" || isRentToOwn) {
+      setRiderGpsStatus("");
+      return;
+    }
+    if (!firebaseIdToken || !bookingId) {
+      setRiderGpsStatus("Sign in to share phone GPS during this ride.");
+      return;
+    }
+    if (!navigator.geolocation) {
+      setRiderGpsStatus("This browser does not provide phone GPS. Scooter tracker location is separate.");
+      return;
+    }
+
+    let active = true;
+    setRiderGpsStatus("Waiting for phone GPS permission…");
+    setRiderGpsUpdatedAt("");
+    const watchId = navigator.geolocation.watchPosition(
+      async ({ coords }) => {
+        const now = Date.now();
+        if (!active || now - lastRiderGpsSentAtRef.current < 15_000) return;
+        lastRiderGpsSentAtRef.current = now;
+        try {
+          const response = await fetch("/api/rider/location", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${firebaseIdToken}`,
+            },
+            body: JSON.stringify({
+              bookingId,
+              latitude: coords.latitude,
+              longitude: coords.longitude,
+              accuracyMeters: coords.accuracy,
+              source: "rider-phone",
+            }),
+          });
+          if (!response.ok) throw new Error("Phone GPS update was rejected.");
+          if (!active) return;
+          const updatedAt = new Date().toLocaleTimeString("en-IN", {
+            hour: "numeric",
+            minute: "2-digit",
+          });
+          setRiderGpsUpdatedAt(updatedAt);
+          setRiderGpsStatus("Phone GPS is sharing with EVUDDY.");
+        } catch {
+          if (active) setRiderGpsStatus("Phone GPS update did not reach EVUDDY. Retrying when a new location is available.");
+        }
+      },
+      (locationError) => {
+        if (!active) return;
+        setRiderGpsStatus(
+          locationError.code === locationError.PERMISSION_DENIED
+            ? "Location permission is off. Turn it on to share phone GPS; scooter tracker location is separate."
+            : "Phone GPS is temporarily unavailable. Keep location enabled; scooter tracker location is separate."
+        );
+      },
+      { enableHighAccuracy: true, timeout: 20_000, maximumAge: 5_000 }
+    );
+
+    return () => {
+      active = false;
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [bookingDone, rideStatus, isRentToOwn, firebaseIdToken, bookingId]);
 
   const payWithWallet = async () => {
     setError("");
@@ -2410,14 +2504,14 @@ cursor-pointer
                       key={item}
                       type="button"
                       onClick={() => setRentalMode(item)}
-                      className={`min-h-16 rounded-[22px] border px-2 py-2 text-sm font-semibold ${
+                      className={`min-h-16 rounded-[20px] border px-2 py-2 text-sm font-semibold shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none ${
                         rentalMode === item
-? "border-[#1F6B4A]/20 bg-[#E7F6EC] text-[#146C3A]"
-: "border-[#E6EBE7] bg-white text-[#3F4A44]"
+? "border-[#176A43] bg-[#14271D] text-white shadow-[0_8px_20px_rgba(20,39,29,.16)]"
+: "border-[#E6EBE7] bg-white text-[#3F4A44] hover:border-[#91B99D]"
                       }`}
                     >
                       <span className="block text-sm sm:text-base">{item}</span>
-                      <span className={`block text-xs font-semibold ${rentalMode === item ? "text-white/90" : "text-slate-500"}`}>
+                      <span className={`block text-xs font-semibold ${rentalMode === item ? "text-[#BFEBCB]" : "text-slate-500"}`}>
                         {formatINR(
                           item === "Hourly"
                             ? catalogRate("Hourly")
@@ -2430,50 +2524,57 @@ cursor-pointer
                 </div>
 
                 {rentalMode !== "Hourly" ? (
-                  <section className="mb-5 rounded-[26px] border border-[#DDE8DF] bg-[#F7FAF7] p-4 sm:p-5" aria-label="Choose rental plan">
-                    <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                  <section className="mb-5 rounded-[24px] border border-[#DDE8DF] bg-white p-3 shadow-[0_14px_35px_rgba(18,54,35,.06)] sm:p-4" aria-label="Choose rental plan">
+                    <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
                       <div>
                         <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#537061]">Service level</p>
                         <h3 className="mt-1 text-lg font-bold tracking-tight text-[#17261D]">Choose your EVUDDY plan</h3>
                       </div>
                       <p className="text-xs text-[#718078]">{rentalMode} fare · GST included</p>
                     </div>
-                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
                       {RENTAL_PLAN_TIERS.map((plan) => {
                         const active = rentalPlanId === plan.id;
+                        const accent = {
+                          lite: "from-emerald-400 to-lime-300",
+                          plus: "from-cyan-400 to-emerald-300",
+                          pro: "from-amber-300 to-orange-400",
+                          prime: "from-fuchsia-300 to-violet-400",
+                        }[plan.id];
                         return (
                           <button
                             key={plan.id}
                             type="button"
                             aria-pressed={active}
                             onClick={() => setRentalPlanId(plan.id)}
-                            className={`rounded-[20px] border p-4 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18754B] ${
+                            className={`relative isolate overflow-hidden rounded-[18px] border p-3 text-left shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-lg motion-reduce:transform-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18754B] sm:rounded-[20px] sm:p-4 ${
                               active
-                                ? "border-[#176A43] bg-[#14271D] text-white shadow-[0_12px_28px_rgba(20,39,29,.16)]"
-                                : "border-[#E0E8E1] bg-white text-[#17261D] hover:border-[#91B99D] hover:shadow-sm"
+                                ? "border-[#176A43] bg-gradient-to-br from-[#173D2A] via-[#102B1E] to-[#091C14] text-white shadow-[0_12px_28px_rgba(20,39,29,.2)]"
+                                : "border-[#E0E8E1] bg-gradient-to-br from-white to-[#F6FAF7] text-[#17261D] hover:border-[#91B99D]"
                             }`}
                           >
-                            <span className="flex items-start justify-between gap-2">
-                              <span className="text-[15px] font-bold">{plan.name}</span>
+                            <span className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${accent}`} aria-hidden="true" />
+                            <span className="flex min-h-8 items-start justify-between gap-1 pt-1">
+                              <span className="text-[13px] font-extrabold leading-4 sm:text-[15px]">{plan.name}</span>
                               {active ? <CheckCircle2 size={17} className="shrink-0 text-[#8FE0A8]" aria-hidden="true" /> : null}
                             </span>
-                            <span className={`mt-2 block text-[27px] font-black tracking-[-0.04em] ${active ? "text-white" : "text-[#14271D]"}`}>
+                            <span className={`mt-1 block text-[21px] font-black tracking-[-0.05em] sm:text-[26px] ${active ? "text-white" : "text-[#14271D]"}`}>
                               {formatINR(plan.rates[rentalMode as RentalTierDuration])}
-                              <span className={`ml-1 text-xs font-semibold tracking-normal ${active ? "text-white/60" : "text-[#7A857D]"}`}>
+                              <span className={`ml-1 text-[10px] font-semibold tracking-normal sm:text-xs ${active ? "text-white/65" : "text-[#7A857D]"}`}>
                                 {rentalMode === "Daily" ? "/day" : rentalMode === "Weekly" ? "/week" : "/month"}
                               </span>
                             </span>
-                            <span className={`mt-2 block text-xs leading-5 ${active ? "text-white/75" : "text-[#66736A]"}`}>
+                            <span className={`mt-2 block min-h-8 text-[10px] font-semibold leading-4 sm:text-[11px] ${active ? "text-white/80" : "text-[#66736A]"}`}>
                               {plan.batterySwapLabel}
                             </span>
-                            <span className={`mt-2 block border-t pt-2 text-[11px] font-semibold ${active ? "border-white/15 text-[#B6E5C2]" : "border-[#EDF0EC] text-[#28714A]"}`}>
+                            <span className={`mt-1 block border-t pt-2 text-[10px] font-bold leading-4 sm:text-[11px] ${active ? "border-white/15 text-[#B6E5C2]" : "border-[#EDF0EC] text-[#28714A]"}`}>
                               {plan.serviceLabel}
                             </span>
                           </button>
                         );
                       })}
                     </div>
-                    <p className="mt-3 text-[11px] leading-5 text-[#718078]">
+                    <p className="mt-3 text-[10px] leading-4 text-[#718078] sm:text-[11px] sm:leading-5">
                       Hourly rental stays at {formatINR(catalogRate("Hourly"))} per hour. Choose a refundable deposit at checkout; it is shown separately from rent.
                     </p>
                   </section>
@@ -2956,6 +3057,33 @@ text-[#0F172A]
 
             {step === 4 && (
               <div className="min-w-0">
+                {bookingDone && !isRentToOwn && rideStatus !== "Completed" && rideStatus !== "Cancelled" ? (
+                  <section className="mb-5 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-lime-50 p-4 shadow-sm sm:p-5" aria-label="Rental security deposit status">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                      <p className="text-sm font-bold text-[#153B28]">Refundable deposit target</p>
+                      <p className="text-xl font-black tracking-tight text-[#176A43]">{formatINR(COMPANY_SECURITY_DEPOSIT)}</p>
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:text-sm">
+                      <p className="rounded-xl bg-white/80 px-3 py-2 text-slate-600">Collected <strong className="text-slate-900">{formatINR(securityDepositCollected)}</strong></p>
+                      <p className="rounded-xl bg-white/80 px-3 py-2 text-slate-600">Pending to target <strong className="text-slate-900">{formatINR(securityDepositPending)}</strong></p>
+                    </div>
+                    <p className="mt-3 text-xs leading-5 text-slate-600">
+                      {firstRideFree
+                        ? `First ride fare is free. Pay at least ${formatINR(MINIMUM_SECURITY_DEPOSIT)} toward the deposit to unlock pickup.`
+                        : `The full rental charge is required. Pay at least ${formatINR(MINIMUM_SECURITY_DEPOSIT)} toward the deposit to unlock pickup.`} Any balance to the {formatINR(COMPANY_SECURITY_DEPOSIT)} target is recorded here. After the scooter is returned and cleared, any eligible refund is limited to the amount actually collected.
+                    </p>
+                  </section>
+                ) : null}
+                {bookingDone && rideStatus === "In Ride" && !isRentToOwn ? (
+                  <section className="mb-5 rounded-2xl border border-sky-200 bg-sky-50/80 p-4" aria-live="polite" aria-label="Phone GPS sharing status">
+                    <div className="flex items-center gap-2 text-sm font-bold text-sky-950">
+                      <MapPin size={17} aria-hidden="true" /> Phone GPS during this ride
+                    </div>
+                    <p className="mt-1 text-sm text-sky-900">{riderGpsStatus || "Starting phone GPS…"}</p>
+                    {riderGpsUpdatedAt ? <p className="mt-1 text-xs text-sky-800">Last shared at {riderGpsUpdatedAt}</p> : null}
+                    <p className="mt-2 text-xs leading-5 text-sky-800">Phone GPS needs your location permission and may pause if the browser is closed or put in the background. The scooter tracker reports separately.</p>
+                  </section>
+                ) : null}
                 {rideStatus !== "Completed" ? (
                 <div className="mb-6 sm:mb-8">
 <div className="inline-flex items-center gap-3 rounded-full bg-[#F4FFF8] px-5 py-2">
@@ -2981,17 +3109,19 @@ text-[#0F172A]
     : remainingPayLocked
       ? pickupOtp || pickupOtpVerified
         ? "Pickup OTP is issued. Razorpay will charge only the remaining due."
-        : firstRideFree
-          ? "The refundable security deposit is paid. Pickup OTP is being prepared."
+        : securityDepositPending > 0.009
+          ? firstRideFree
+            ? `The minimum refundable deposit is received. Pickup OTP is being prepared; ${formatINR(securityDepositPending)} remains to the target.`
+            : `The full rental charge and minimum deposit are covered. Pickup OTP is being prepared; ${formatINR(securityDepositPending)} remains to the deposit target.`
           : "The booking amount is paid. Pickup OTP is being prepared."
       : bookingDone
         ? paidAmount > 0.009 && pickupPaymentBounds.firstPayment
           ? firstRideFree
-            ? `Pay ₹${pickupPaymentBounds.min.toFixed(2)} more to complete the refundable security deposit and unlock pickup OTP.`
-            : `Pay ₹${pickupPaymentBounds.min.toFixed(2)} to complete the booking amount and unlock pickup OTP.`
+            ? `Pay at least ${formatINR(pickupPaymentBounds.min)} more toward the refundable deposit to unlock pickup OTP. Any balance to the ${formatINR(COMPANY_SECURITY_DEPOSIT)} target stays visible as pending.`
+            : `Pay at least ₹${pickupPaymentBounds.min.toFixed(2)} to cover the full rental charge and minimum refundable deposit, then unlock pickup OTP.`
           : firstRideFree
-            ? "Your first rental fare is free. Pay the full refundable security deposit to receive Pickup OTP."
-            : "Your scooter is reserved. Complete the rental amount and refundable deposit to receive Pickup OTP."
+            ? `Your first rental fare is free. Pay at least ${formatINR(MINIMUM_SECURITY_DEPOSIT)} toward the ${formatINR(COMPANY_SECURITY_DEPOSIT)} refundable deposit to receive Pickup OTP.`
+            : `Your scooter is reserved. Pay the full rental charge and at least ${formatINR(MINIMUM_SECURITY_DEPOSIT)} toward the refundable deposit to receive Pickup OTP. Any balance to the ${formatINR(COMPANY_SECURITY_DEPOSIT)} target stays visible as pending.`
         : "Reserve a scooter first. Razorpay opens after the reservation is saved."}
 </p>
 </div>
@@ -3032,8 +3162,8 @@ PAYMENT AMOUNT
   : riderPayBounds.firstPayment
     ? firstRideFree
       ? paidAmount > 0.009
-        ? `Pay ₹${riderPayBounds.min.toFixed(2)} more to complete the refundable security deposit before Pickup OTP.`
-        : `Pay the full refundable security deposit (₹${riderPayBounds.min.toFixed(2)}) to receive Pickup OTP.`
+        ? `Pay at least ${formatINR(riderPayBounds.min)} more toward the refundable deposit before Pickup OTP.`
+        : `Pay at least ${formatINR(riderPayBounds.min)} toward the ${formatINR(COMPANY_SECURITY_DEPOSIT)} refundable deposit to receive Pickup OTP. Any balance to the target remains visible as pending.`
       : paidAmount > 0.009
         ? `Pay ₹${riderPayBounds.min.toFixed(2)} more to complete the booking amount and receive Pickup OTP.`
         : `Pay the full booking amount of ₹${riderPayBounds.max.toFixed(2)} to receive Pickup OTP.`
@@ -3213,12 +3343,14 @@ focus:ring-[#18B368]/10
                     ) : rideStatus === "In Ride" ? null : (
                       <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
                         {pickupPaymentMet
-                          ? firstRideFree
-                            ? "The full refundable security deposit is paid. Pickup OTP is being prepared; keep this page open."
+                          ? securityDepositPending > 0.009
+                            ? firstRideFree
+                              ? `The minimum refundable deposit is received. Pickup OTP is being prepared; ${formatINR(securityDepositPending)} remains to the target.`
+                              : `The full rental charge and minimum deposit are covered. Pickup OTP is being prepared; ${formatINR(securityDepositPending)} remains to the deposit target.`
                             : "The booking amount is paid. Pickup OTP is being prepared; keep this page open."
                           : firstRideFree
-                            ? `Pay ₹${pickupPaymentBounds.min.toFixed(2)} more to complete the refundable security deposit and unlock pickup OTP.`
-                            : `Pay ₹${pickupPaymentBounds.min.toFixed(2)} more to complete the booking amount and unlock pickup OTP.`}
+                            ? `Pay at least ${formatINR(pickupPaymentBounds.min)} more toward the refundable deposit to unlock pickup OTP.`
+                            : `Pay at least ₹${pickupPaymentBounds.min.toFixed(2)} more to cover the full rental charge and minimum refundable deposit.`}
                       </div>
                     )}
 
@@ -3272,8 +3404,8 @@ focus:ring-[#18B368]/10
                 ) : bookingDone ? (
                   <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
                     {firstRideFree
-                      ? "Your first rental fare is free. Pay the full refundable security deposit to get Pickup OTP."
-                      : "Reserve is holding the scooter. Complete the rental amount and refundable deposit to get Pickup OTP."}
+                      ? `Your first rental fare is free. Pay at least ${formatINR(MINIMUM_SECURITY_DEPOSIT)} toward the ${formatINR(COMPANY_SECURITY_DEPOSIT)} refundable deposit to get Pickup OTP.`
+                      : `Reserve is holding the scooter. Pay the full rental charge and at least ${formatINR(MINIMUM_SECURITY_DEPOSIT)} toward the refundable deposit to get Pickup OTP.`}
                   </div>
                 ) : null}
 
