@@ -372,7 +372,10 @@ const hubQuery: Record<string, unknown> = {
 };
 
 if (!isAdmin) {
+  // The live rider-facing fleet is currently operating only from the supplied
+  // Lucknow yard. Keep other active/historical records available to admins.
   hubQuery.status = "Active";
+  hubQuery.hubCode = "01";
 }
 
 if (cityFilter) {
