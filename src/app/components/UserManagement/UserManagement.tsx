@@ -12,6 +12,7 @@ import DashboardCard from "../DashboardUI/DashboardCard";
 import DashboardActions from "../DashboardUI/DashboardActions";
 import SectionHeader from "../DashboardUI/SectionHeader";
 import StatusBadge from "../DashboardUI/StatusBadge";
+import YardQueueStrip from "../DashboardUI/YardQueueStrip";
 
 /* =========================================================
    TYPES
@@ -812,6 +813,8 @@ export default function UserManagement() {
           color="red"
         />
       </KPIGrid>
+
+      <YardQueueStrip showLiveRiders />
 
       {/* ===================================================
           DIRECTORY HEADER

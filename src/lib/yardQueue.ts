@@ -5,6 +5,7 @@ import {
   resolveHubScope,
 } from "@/lib/staffHubScope";
 import type { AdminSessionInfo } from "@/lib/adminAuth";
+import { sessionCanOpen } from "@/lib/adminCan";
 import { connectDB } from "@/lib/mongodb";
 import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
 import { redactBookingOtps } from "@/lib/listQuery";
@@ -36,6 +37,20 @@ export async function getYardQueue(session: AdminSessionInfo) {
     );
 
   const bookingIds = await scopedBookingIds(session);
+  const liveBookingsQuery = sessionCanOpen(session, "users")
+    ? Booking.find(
+        scope({
+          rideStatus: { $in: LIVE_RIDES },
+          vehicleId: { $exists: true, $nin: ["", null] },
+        })
+      )
+        .select(
+          "bookingId vehicleId riderId userName userPhone rideStatus paymentStatus receivedAmount pendingAmount paymentDue rateApplied totalAmount gstAmount securityDeposit rentalMode currentHub startHub currentBookingId createdAt pickupOTP pickupOTPExpiry pickupOTPVerified rideEndOTP riderReturnedAt"
+        )
+        .sort({ updatedAt: -1 })
+        .limit(120)
+        .lean()
+    : Promise.resolve([]);
   const [
     readyForPickup,
     inRide,
@@ -64,18 +79,7 @@ export async function getYardQueue(session: AdminSessionInfo) {
       ...idInScopeFilter("bookingId", bookingIds),
       refundStatus: { $in: ["PENDING", "PROCESSING"] },
     }).maxTimeMS(2500),
-    Booking.find(
-      scope({
-        rideStatus: { $in: LIVE_RIDES },
-        vehicleId: { $exists: true, $nin: ["", null] },
-      })
-    )
-      .select(
-        "bookingId vehicleId riderId userName userPhone rideStatus paymentStatus receivedAmount pendingAmount paymentDue rateApplied totalAmount gstAmount securityDeposit rentalMode currentHub startHub currentBookingId createdAt pickupOTP pickupOTPExpiry pickupOTPVerified rideEndOTP riderReturnedAt"
-      )
-      .sort({ updatedAt: -1 })
-      .limit(120)
-      .lean(),
+    liveBookingsQuery,
   ]);
   const riderIds = Array.from(
     new Set(

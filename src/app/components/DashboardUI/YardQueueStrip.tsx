@@ -43,7 +43,9 @@ export function useYardQueue(pollMs = OPS_POLL_MS) {
   return { counts, liveBookings };
 }
 
-export default function YardQueueStrip() {
+type YardQueueStripProps = { showLiveRiders?: boolean };
+
+export default function YardQueueStrip({ showLiveRiders = false }: YardQueueStripProps) {
   const { counts, liveBookings } = useYardQueue();
   if (!counts) return null;
 
@@ -72,19 +74,17 @@ export default function YardQueueStrip() {
         ))}
       </div>
 
-      {liveBookings.length > 0 ? (
+      {showLiveRiders ? (
         <details className="group rounded-2xl border border-[#18B368]/20 bg-white/95 px-4 py-3 shadow-sm open:pb-4">
           <summary className="cursor-pointer list-none text-sm font-semibold text-[#0A1134] marker:content-none">
-            <span className="text-[#18B368]">Live riders</span>
-            <span className="ml-2 text-slate-500">({liveBookings.length}) — phone &amp; scooter</span>
+            <span className="text-[#18B368]">Active riders</span>
+            <span className="ml-2 text-slate-500">({liveBookings.length}) · tap to call</span>
           </summary>
+          {liveBookings.length > 0 ? (
           <ul className="mt-3 max-h-48 space-y-2 overflow-y-auto text-sm">
             {liveBookings.slice(0, 40).map((row: Record<string, unknown>) => {
               const phone = String(row.userPhone || "").replace(/\D/g, "").slice(-10);
               const tel = phone.length === 10 ? `tel:+91${phone}` : undefined;
-              const maps = phone.length === 10
-                ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(phone)}`
-                : undefined;
               return (
                 <li
                   key={String(row.bookingId || row._id)}
@@ -108,23 +108,16 @@ export default function YardQueueStrip() {
                         Call rider
                       </a>
                     ) : null}
-                    {maps ? (
-                      <a
-                        href={maps}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-[#0A1134]"
-                      >
-                        Maps
-                      </a>
-                    ) : null}
                   </div>
                 </li>
               );
             })}
           </ul>
+          ) : (
+            <p className="mt-3 text-sm text-slate-500">No riders are on an active booking right now.</p>
+          )}
           <p className="mt-2 text-[11px] text-slate-500">
-            Scooter GPS markers appear on the IoT desk when device coordinates are online. Rider phone opens in dialer / Maps.
+            Call active riders here. Scooter GPS is shown on the IoT Dashboard when device telemetry is online.
           </p>
         </details>
       ) : null}
