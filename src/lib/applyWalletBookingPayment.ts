@@ -225,7 +225,8 @@ export async function applyWalletBookingPayment(
     const newReceivedAmount = Number((oldReceivedAmount + paidAmount).toFixed(2));
     const depositSettlement = settleSecurityDepositAfterPayment(
       booking.toObject() as Record<string, unknown>,
-      newReceivedAmount
+      newReceivedAmount,
+      { allowRiderPartialDeposit: true }
     );
     const pendingAmount = depositSettlement.pendingAmount;
     const settledBooking = {

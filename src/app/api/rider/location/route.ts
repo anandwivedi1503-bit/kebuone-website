@@ -47,7 +47,13 @@ export async function POST(req: Request) {
     const bookingId = String(body.bookingId || "").trim();
     const latitude = Number(body.latitude);
     const longitude = Number(body.longitude);
-    if (!bookingId || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    if (
+      !bookingId ||
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      latitude < -90 || latitude > 90 ||
+      longitude < -180 || longitude > 180
+    ) {
       return NextResponse.json(
         { success: false, message: "bookingId, latitude and longitude required." },
         { status: 400 }
@@ -71,23 +77,27 @@ export async function POST(req: Request) {
       );
     }
 
-    const booking = await Booking.findOne({
+    const accuracyMeters = Number(body.accuracyMeters);
+    const booking = await Booking.findOneAndUpdate({
       bookingId,
       riderId: rider.riderId,
-      $and: [NOT_DELETED, { rideStatus: { $nin: ["Completed", "Cancelled"] } }],
-    });
+      $and: [NOT_DELETED, { rideStatus: "In Ride" }],
+    }, {
+      $set: {
+        riderPhoneLat: latitude,
+        riderPhoneLng: longitude,
+        ...(Number.isFinite(accuracyMeters) && accuracyMeters > 0
+          ? { riderPhoneAccuracyM: Math.min(accuracyMeters, 10_000) }
+          : {}),
+        riderPhoneUpdatedAt: new Date(),
+      },
+    }, { new: true });
     if (!booking) {
       return NextResponse.json(
         { success: false, message: "Active booking not found." },
         { status: 404 }
       );
     }
-
-    booking.riderPhoneLat = latitude;
-    booking.riderPhoneLng = longitude;
-    booking.riderPhoneAccuracyM = Number(body.accuracyMeters) || undefined;
-    booking.riderPhoneUpdatedAt = new Date();
-    await booking.save();
 
     if (booking.rideStatus === "In Ride") {
       const end = booking.rentalEndDate ? new Date(booking.rentalEndDate) : null;

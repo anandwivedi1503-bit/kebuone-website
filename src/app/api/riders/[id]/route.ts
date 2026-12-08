@@ -438,6 +438,10 @@ export async function PATCH(
         "Suspended",
       ] as const;
 
+    const isApprovingKyc =
+      requestedKycStatus === "Approved" ||
+      requestedApprovalStatus === "Approved";
+
     /* =====================================================
        VALIDATE APPROVAL STATUS
     ===================================================== */
@@ -501,6 +505,17 @@ export async function PATCH(
         {
           status: 400,
         }
+      );
+    }
+
+    if (isApprovingKyc && body.identityMatchVerified !== true) {
+      return NextResponse.json(
+        {
+          success: false,
+          errorCode: "IDENTITY_REVIEW_REQUIRED",
+          message: "Compare the rider’s typed name and Aadhaar number with the uploaded Aadhaar document and confirm the match before approving KYC.",
+        },
+        { status: 400 }
       );
     }
 
@@ -661,6 +676,24 @@ export async function PATCH(
       );
     }
 
+    const typedAadhaar = String(rider.aadhaarNumber || "").replace(/\D/g, "");
+    if (
+      isApprovingKyc &&
+      (!String(rider.fullName || "").trim() ||
+        typedAadhaar.length !== 12 ||
+        !rider.aadhaarFrontUrl ||
+        !rider.aadhaarBackUrl)
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          errorCode: "AADHAAR_DOCUMENTS_REQUIRED",
+          message: "A recorded 12-digit Aadhaar number and both Aadhaar document sides are required for identity review.",
+        },
+        { status: 409 }
+      );
+    }
+
     /* =====================================================
        ACTIVE RIDE SAFETY
     ===================================================== */
@@ -703,6 +736,12 @@ export async function PATCH(
 
     const auditActor =
       "Admin";
+
+    if (isApprovingKyc) {
+      rider.identityMatchVerified = true;
+      rider.identityMatchVerifiedAt = new Date();
+      rider.identityMatchVerifiedBy = auditActor;
+    }
 
     if (body.helpdeskNotes !== undefined) {
       rider.helpdeskNotes = String(body.helpdeskNotes || "")

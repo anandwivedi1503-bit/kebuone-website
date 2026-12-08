@@ -43,6 +43,19 @@ type Rider = {
   email?: string;
 
   aadhaarNumber?: string;
+  riderAgreementAccepted?: boolean;
+  riderAgreementVersion?: string;
+  riderAgreementAcceptedAt?: string;
+  riderAgreementAcceptedName?: string;
+  riderAgreementText?: string;
+  activeRideLocationConsentAccepted?: boolean;
+  activeRideLocationConsentVersion?: string;
+  activeRideLocationConsentAcceptedAt?: string;
+  activeRideLocationConsentAcceptedName?: string;
+  activeRideLocationConsentText?: string;
+  identityMatchVerified?: boolean;
+  identityMatchVerifiedAt?: string;
+  identityMatchVerifiedBy?: string;
 
   drivingLicense?: string;
 
@@ -153,6 +166,20 @@ function normalizeRider(
             value.aadhaarNumber
           )
         : "",
+
+    riderAgreementAccepted: value?.riderAgreementAccepted === true,
+    riderAgreementVersion: String(value?.riderAgreementVersion ?? ""),
+    riderAgreementAcceptedAt: value?.riderAgreementAcceptedAt ? String(value.riderAgreementAcceptedAt) : "",
+    riderAgreementAcceptedName: String(value?.riderAgreementAcceptedName ?? ""),
+    riderAgreementText: String(value?.riderAgreementText ?? ""),
+    activeRideLocationConsentAccepted: value?.activeRideLocationConsentAccepted === true,
+    activeRideLocationConsentVersion: String(value?.activeRideLocationConsentVersion ?? ""),
+    activeRideLocationConsentAcceptedAt: value?.activeRideLocationConsentAcceptedAt ? String(value.activeRideLocationConsentAcceptedAt) : "",
+    activeRideLocationConsentAcceptedName: String(value?.activeRideLocationConsentAcceptedName ?? ""),
+    activeRideLocationConsentText: String(value?.activeRideLocationConsentText ?? ""),
+    identityMatchVerified: value?.identityMatchVerified === true,
+    identityMatchVerifiedAt: value?.identityMatchVerifiedAt ? String(value.identityMatchVerifiedAt) : "",
+    identityMatchVerifiedBy: String(value?.identityMatchVerifiedBy ?? ""),
 
     drivingLicense:
       value?.drivingLicense
@@ -574,6 +601,11 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
         return;
       }
 
+      const verified = window.confirm(
+        `Before approving ${rider.fullName || "this rider"}, compare the typed full name and Aadhaar number with the uploaded Aadhaar document. This is a manual document review; EVUDDY does not automatically verify Aadhaar with UIDAI. Continue only if both match.`
+      );
+      if (!verified) return;
+
       setProcessingId(id);
 
       try {
@@ -606,6 +638,7 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
 
                   status:
                     "Active",
+                  identityMatchVerified: true,
                 }),
             }
           );
@@ -1021,6 +1054,12 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
                 ) : null}
                 <details className="mt-3 rounded-xl bg-slate-50 p-3">
                   <summary className="cursor-pointer text-sm font-semibold text-slate-700">KYC documents</summary>
+                  <div className="mt-3 rounded-xl border border-violet-200 bg-white p-3 text-xs leading-5">
+                    <p className="font-bold text-slate-900">Identity comparison</p>
+                    <p className="mt-1">Typed name: <strong>{rider.fullName || "—"}</strong></p>
+                    <p>Typed Aadhaar number: <strong>{rider.aadhaarNumber || "Not recorded"}</strong></p>
+                    <p className="mt-1 text-slate-600">Reviewer status: {rider.identityMatchVerified ? `Compared by ${rider.identityMatchVerifiedBy || "admin"} · ${rider.identityMatchVerifiedAt ? new Date(rider.identityMatchVerifiedAt).toLocaleString("en-IN") : "time unavailable"}` : "Not yet verified. Compare the name and number with the Aadhaar document before approval."}</p>
+                  </div>
                   <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
                     <div><dt className="text-slate-500">Aadhaar front</dt><dd className="mt-1"><DocumentLink url={rider.aadhaarFrontUrl} /></dd></div>
                     <div><dt className="text-slate-500">Aadhaar back</dt><dd className="mt-1"><DocumentLink url={rider.aadhaarBackUrl} /></dd></div>
@@ -1028,6 +1067,24 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
                     <div><dt className="text-slate-500">License back</dt><dd className="mt-1"><DocumentLink url={rider.licenseBackUrl} /></dd></div>
                     <div><dt className="text-slate-500">Profile photo</dt><dd className="mt-1"><DocumentLink url={rider.profilePhotoUrl} /></dd></div>
                   </dl>
+                  <details className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                    <summary className="cursor-pointer font-semibold text-slate-800">Rider responsibility agreement · {rider.riderAgreementAccepted ? "accepted" : "not recorded"}</summary>
+                    {rider.riderAgreementAccepted ? (
+                      <>
+                        <p className="mt-2 text-slate-600">Accepted by {rider.riderAgreementAcceptedName || rider.fullName} · {rider.riderAgreementAcceptedAt ? new Date(rider.riderAgreementAcceptedAt).toLocaleString("en-IN") : "time unavailable"} · version {rider.riderAgreementVersion || "—"}</p>
+                        <p className="mt-2 whitespace-pre-wrap text-slate-700">{rider.riderAgreementText || "Agreement text snapshot is unavailable."}</p>
+                      </>
+                    ) : <p className="mt-2 text-amber-800">No acceptance evidence was captured for this account.</p>}
+                  </details>
+                  <details className="mt-2 rounded-lg border border-sky-200 bg-sky-50 p-3">
+                    <summary className="cursor-pointer font-semibold text-slate-800">Active-ride location notice · {rider.activeRideLocationConsentAccepted ? "accepted" : "not recorded"}</summary>
+                    {rider.activeRideLocationConsentAccepted ? (
+                      <>
+                        <p className="mt-2 text-slate-600">Accepted by {rider.activeRideLocationConsentAcceptedName || rider.fullName} · {rider.activeRideLocationConsentAcceptedAt ? new Date(rider.activeRideLocationConsentAcceptedAt).toLocaleString("en-IN") : "time unavailable"} · version {rider.activeRideLocationConsentVersion || "—"}</p>
+                        <p className="mt-2 whitespace-pre-wrap text-slate-700">{rider.activeRideLocationConsentText || "Location notice snapshot is unavailable."}</p>
+                      </>
+                    ) : <p className="mt-2 text-sky-800">No acceptance evidence was captured for this account.</p>}
+                  </details>
                   {rider.rejectedReason ? <p className="mt-3 text-xs text-rose-700">Reason: {rider.rejectedReason}</p> : null}
                 </details>
                 <div className="mt-3 grid grid-cols-2 gap-2">
@@ -1275,6 +1332,18 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
                             rider.profilePhotoUrl
                           }
                         />
+                        <details className="mx-auto mt-2 max-w-[230px] text-left text-xs">
+                          <summary className="cursor-pointer font-semibold text-violet-700">Consent record</summary>
+                          <div className="mt-2 rounded-lg bg-slate-50 p-2 leading-5">
+                            <p>Typed name: <strong>{rider.fullName || "—"}</strong></p>
+                            <p>Typed Aadhaar: <strong>{rider.aadhaarNumber || "Not recorded"}</strong></p>
+                            <p>Identity comparison: <strong>{rider.identityMatchVerified ? "Verified" : "Pending"}</strong></p>
+                            <p className="font-bold">Rider agreement: {rider.riderAgreementAccepted ? "Accepted" : "Not recorded"}</p>
+                            {rider.riderAgreementAccepted ? <p>{rider.riderAgreementAcceptedName || rider.fullName} · {rider.riderAgreementAcceptedAt ? new Date(rider.riderAgreementAcceptedAt).toLocaleString("en-IN") : "time unavailable"}<br />{rider.riderAgreementText}</p> : null}
+                            <p className="mt-2 font-bold">Location notice: {rider.activeRideLocationConsentAccepted ? "Accepted" : "Not recorded"}</p>
+                            {rider.activeRideLocationConsentAccepted ? <p>{rider.activeRideLocationConsentAcceptedName || rider.fullName} · {rider.activeRideLocationConsentAcceptedAt ? new Date(rider.activeRideLocationConsentAcceptedAt).toLocaleString("en-IN") : "time unavailable"}<br />{rider.activeRideLocationConsentText}</p> : null}
+                          </div>
+                        </details>
                       </td>
 
                       {/* ================================

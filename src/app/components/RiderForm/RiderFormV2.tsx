@@ -14,6 +14,10 @@ import {
 } from "@/lib/riderPlanGate";
 import { DIRECT_THROUGH } from "@/lib/partnerSegments";
 import {
+  ACTIVE_RIDE_LOCATION_CONSENT_TEXT,
+  RIDER_AGREEMENT_TEXT,
+} from "@/lib/riderConsent";
+import {
   ComingThroughChips,
   PREMIUM_BTN,
   PREMIUM_FIELD,
@@ -62,6 +66,8 @@ const uploadedFileUrls = useRef(new Map<string, string>());
 
 const [aadhaar, setAadhaar] = useState("");
 const [license, setLicense] = useState("");
+const [riderAgreementAccepted, setRiderAgreementAccepted] = useState(false);
+const [activeRideLocationConsentAccepted, setActiveRideLocationConsentAccepted] = useState(false);
 
 const [aadhaarFrontFile, setAadhaarFrontFile] = useState<File | null>(null);
 
@@ -609,6 +615,8 @@ profilePhotoUrl: profileUrl,
 
         comingThrough,
         pickupCityAck,
+        riderAgreementAccepted,
+        activeRideLocationConsentAccepted,
 
         reference1Name,
         reference1Phone,
@@ -1151,6 +1159,11 @@ if (
     }
 
     if (!validateSelectedFile(profilePhoto, allowedPhotoTypes, "Profile photo")) {
+      return false;
+    }
+
+    if (!riderAgreementAccepted || !activeRideLocationConsentAccepted) {
+      setError("Read and accept both the rider responsibility agreement and active-ride location sharing disclosure to submit.");
       return false;
     }
   }
@@ -2302,6 +2315,10 @@ leading-7
 Step 4 of 4
 </p>
 
+                  <p className="-mt-4 mb-6 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm leading-6 text-sky-900">
+                    Helpdesk compares the name and Aadhaar number you entered with these uploaded documents before KYC approval. This is a manual document check, not an automated UIDAI verification.
+                  </p>
+
                   <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-6">
                     <RegistrationDocumentPicker
                       title="Aadhaar Front"
@@ -2384,6 +2401,29 @@ Step 4 of 4
                       }
                       onClear={() => setProfilePhoto(null)}
                     />
+                  </div>
+                  <div className="mt-6 space-y-3">
+                    <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+                      <details className="mb-3">
+                        <summary className="cursor-pointer text-sm font-bold text-slate-900">Read rider responsibility agreement</summary>
+                        <p className="mt-3 text-sm leading-6 text-slate-700">{RIDER_AGREEMENT_TEXT}</p>
+                        <p className="mt-2 text-xs leading-5 text-slate-500">This draft should be reviewed by EVUDDY’s Indian counsel before being treated as a final enforceable contract.</p>
+                      </details>
+                      <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-slate-800">
+                        <input type="checkbox" className="mt-1 h-4 w-4 accent-emerald-600" checked={riderAgreementAccepted} onChange={(event) => setRiderAgreementAccepted(event.target.checked)} />
+                        <span>I have read and accept the rider responsibility agreement. My name and acceptance time will be saved with my KYC record.</span>
+                      </label>
+                    </section>
+                    <section className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4">
+                      <details className="mb-3">
+                        <summary className="cursor-pointer text-sm font-bold text-slate-900">Read active-ride location sharing notice</summary>
+                        <p className="mt-3 text-sm leading-6 text-slate-700">{ACTIVE_RIDE_LOCATION_CONSENT_TEXT}</p>
+                      </details>
+                      <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-slate-800">
+                        <input type="checkbox" className="mt-1 h-4 w-4 accent-emerald-600" checked={activeRideLocationConsentAccepted} onChange={(event) => setActiveRideLocationConsentAccepted(event.target.checked)} />
+                        <span>I understand and consent to phone GPS sharing only during an active rental ride. The app will ask for device location permission before the ride starts.</span>
+                      </label>
+                    </section>
                   </div>
                 </>
               )}

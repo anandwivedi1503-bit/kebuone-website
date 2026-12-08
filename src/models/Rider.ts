@@ -335,6 +335,23 @@ default: "",
       default: "",
     },
 
+    // Versioned rider consent records. Accepted text is snapshotted on the server.
+    riderAgreementAccepted: { type: Boolean, default: false },
+    riderAgreementVersion: { type: String, default: "", maxlength: 40 },
+    riderAgreementAcceptedAt: Date,
+    riderAgreementAcceptedName: { type: String, default: "", trim: true, maxlength: 80 },
+    riderAgreementText: { type: String, default: "", maxlength: 3000 },
+    activeRideLocationConsentAccepted: { type: Boolean, default: false },
+    activeRideLocationConsentVersion: { type: String, default: "", maxlength: 40 },
+    activeRideLocationConsentAcceptedAt: Date,
+    activeRideLocationConsentAcceptedName: { type: String, default: "", trim: true, maxlength: 80 },
+    activeRideLocationConsentText: { type: String, default: "", maxlength: 2000 },
+
+    // Set only by an authenticated KYC reviewer after comparing typed details to the uploaded document.
+    identityMatchVerified: { type: Boolean, default: false },
+    identityMatchVerifiedAt: Date,
+    identityMatchVerifiedBy: { type: String, default: "", trim: true, maxlength: 100 },
+
     helpdeskNotes: {
       type: String,
       trim: true,
