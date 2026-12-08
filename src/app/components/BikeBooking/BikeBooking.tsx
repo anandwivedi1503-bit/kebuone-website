@@ -18,7 +18,6 @@ import { notifyBrowser } from "@/lib/notifyBrowser";
 import {
   CATALOG_RATES,
   COMPANY_SECURITY_DEPOSIT,
-  MINIMUM_SECURITY_DEPOSIT,
   RENTAL_PLAN_TIERS,
   catalogRate,
   rentalPlanById,
@@ -225,6 +224,7 @@ const [loading, setLoading] = useState(true);
   const [bookingDone, setBookingDone] = useState(false);
 
   const [paymentAmount, setPaymentAmount] = useState("");
+  const paymentAmountEditedRef = useRef(false);
   const [paidAmount, setPaidAmount] = useState(0);
   const [pendingAmount, setPendingAmount] = useState(0);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
@@ -341,7 +341,8 @@ const [pickupOtp, setPickupOtp] = useState("");
     setPaidAmount(received);
     setPendingAmount(mode === "completed" ? 0 : pending);
     const payDue = mode === "completed" ? 0 : pending > 0.009 ? pending : due || 0;
-    if (mode !== "completed" && payDue > 0.009) {
+    if (!paymentAmountEditedRef.current) {
+      if (mode !== "completed" && payDue > 0.009) {
       const bounds = minRiderPaymentInr({
         paymentDue: due || payDue,
         securityDeposit: active.securityDeposit,
@@ -355,8 +356,9 @@ const [pickupOtp, setPickupOtp] = useState("");
       setPaymentAmount(
         String(bounds.firstPayment && bounds.min > 0 ? bounds.min : payDue)
       );
-    } else {
-      setPaymentAmount(String(payDue));
+      } else {
+        setPaymentAmount(String(payDue));
+      }
     }
     setBookingPaymentStatus(String(active.paymentStatus || "Pending"));
     setPaymentSuccess(mode === "completed" || (pending <= 0.009 && received > 0));
@@ -1320,6 +1322,7 @@ referenceBy,
         gstAmount: bookingData.data.gstAmount ?? tax.gstAmount,
         firstRideFree: bookingFirstRideFree,
       }, { pickupOtpTestMode: testMode });
+      paymentAmountEditedRef.current = false;
       setPaymentAmount(
         String(
           bookingFirstRideFree
@@ -1351,8 +1354,8 @@ referenceBy,
       setBookingDone(true);
       setMessage(
         bookingFirstRideFree
-          ? `Scooter reserved for 30 minutes. First ride fare is free. Pay at least ${formatINR(MINIMUM_SECURITY_DEPOSIT)} toward the ${formatINR(COMPANY_SECURITY_DEPOSIT)} refundable deposit to unlock Pickup OTP; any balance to the target stays visible as pending.`
-          : `Scooter reserved for 30 minutes. Pay the full rental amount and refundable deposit to receive the Pickup OTP.`
+          ? `First rental fare is free. Refundable deposit target: ${formatINR(COMPANY_SECURITY_DEPOSIT)}.`
+          : `Scooter reserved. Rental fare and refundable deposit are due before pickup.`
       );
       setStep(4);
     } catch (error) {
@@ -1722,6 +1725,7 @@ referenceBy,
             ? `Payment saved. Pickup OTP is being prepared. The remaining ${formatINR(remaining)} can be paid during the ride.`
             : `Payment saved. Pay the remaining rental amount and refundable deposit before pickup OTP is issued.`
       );
+      paymentAmountEditedRef.current = false;
       setPaymentAmount(
         String(
           nextPickupBounds.firstPayment
@@ -3068,9 +3072,7 @@ text-[#0F172A]
                       <p className="rounded-xl bg-white/80 px-3 py-2 text-slate-600">Pending to target <strong className="text-slate-900">{formatINR(securityDepositPending)}</strong></p>
                     </div>
                     <p className="mt-3 text-xs leading-5 text-slate-600">
-                      {firstRideFree
-                        ? `First ride fare is free. Pay at least ${formatINR(MINIMUM_SECURITY_DEPOSIT)} toward the deposit to unlock pickup.`
-                        : `The full rental charge is required. Pay at least ${formatINR(MINIMUM_SECURITY_DEPOSIT)} toward the deposit to unlock pickup.`} Any balance to the {formatINR(COMPANY_SECURITY_DEPOSIT)} target is recorded here. After the scooter is returned and cleared, any eligible refund is limited to the amount actually collected.
+                      Refunds are limited to the amount collected after return checks.
                     </p>
                   </section>
                 ) : null}
@@ -3116,13 +3118,11 @@ text-[#0F172A]
           : "The booking amount is paid. Pickup OTP is being prepared."
       : bookingDone
         ? paidAmount > 0.009 && pickupPaymentBounds.firstPayment
-          ? firstRideFree
-            ? `Pay at least ${formatINR(pickupPaymentBounds.min)} more toward the refundable deposit to unlock pickup OTP. Any balance to the ${formatINR(COMPANY_SECURITY_DEPOSIT)} target stays visible as pending.`
-            : `Pay at least ₹${pickupPaymentBounds.min.toFixed(2)} to cover the full rental charge and minimum refundable deposit, then unlock pickup OTP.`
+          ? `Paid ${formatINR(paidAmount)} · deposit pending ${formatINR(securityDepositPending)}.`
           : firstRideFree
-            ? `Your first rental fare is free. Pay at least ${formatINR(MINIMUM_SECURITY_DEPOSIT)} toward the ${formatINR(COMPANY_SECURITY_DEPOSIT)} refundable deposit to receive Pickup OTP.`
-            : `Your scooter is reserved. Pay the full rental charge and at least ${formatINR(MINIMUM_SECURITY_DEPOSIT)} toward the refundable deposit to receive Pickup OTP. Any balance to the ${formatINR(COMPANY_SECURITY_DEPOSIT)} target stays visible as pending.`
-        : "Reserve a scooter first. Razorpay opens after the reservation is saved."}
+            ? `First rental fare is free. Refundable deposit target: ${formatINR(COMPANY_SECURITY_DEPOSIT)}.`
+            : "Rental fare and refundable deposit are due before pickup."
+        : "Reserve a scooter first."}
 </p>
 </div>
                 ) : null}
@@ -3157,17 +3157,11 @@ PAYMENT AMOUNT
 
 </p>
 <p className="mt-2 text-sm text-slate-500">
-{remainingPayLocked
-  ? "Remaining due only. This is the amount Razorpay will charge now."
-  : riderPayBounds.firstPayment
-    ? firstRideFree
-      ? paidAmount > 0.009
-        ? `Pay at least ${formatINR(riderPayBounds.min)} more toward the refundable deposit before Pickup OTP.`
-        : `Pay at least ${formatINR(riderPayBounds.min)} toward the ${formatINR(COMPANY_SECURITY_DEPOSIT)} refundable deposit to receive Pickup OTP. Any balance to the target remains visible as pending.`
-      : paidAmount > 0.009
-        ? `Pay ₹${riderPayBounds.min.toFixed(2)} more to complete the booking amount and receive Pickup OTP.`
-        : `Pay the full booking amount of ₹${riderPayBounds.max.toFixed(2)} to receive Pickup OTP.`
-    : `Pay between ₹${riderPayBounds.min.toFixed(2)} and ₹${riderPayBounds.max.toFixed(2)}.`}
+  {remainingPayLocked
+    ? "Remaining amount due."
+    : firstRideFree
+      ? `First ride fare is free. Refundable deposit target: ${formatINR(COMPANY_SECURITY_DEPOSIT)}.`
+      : "Rental fare plus refundable deposit."}
 </p>
 {remainingPayLocked ? (
   <div className="mt-4 flex h-16 items-center rounded-2xl border border-slate-200 bg-slate-50 px-6 text-[22px] font-black text-[#16A34A]">
@@ -3181,7 +3175,10 @@ PAYMENT AMOUNT
   min={riderPayBounds.min}
   max={riderPayBounds.max}
   step="0.01"
-  onChange={(e) => setPaymentAmount(e.target.value)}
+  onChange={(e) => {
+    paymentAmountEditedRef.current = true;
+    setPaymentAmount(e.target.value);
+  }}
   className="
 mt-4
 h-16
@@ -3344,13 +3341,9 @@ focus:ring-[#18B368]/10
                       <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
                         {pickupPaymentMet
                           ? securityDepositPending > 0.009
-                            ? firstRideFree
-                              ? `The minimum refundable deposit is received. Pickup OTP is being prepared; ${formatINR(securityDepositPending)} remains to the target.`
-                              : `The full rental charge and minimum deposit are covered. Pickup OTP is being prepared; ${formatINR(securityDepositPending)} remains to the deposit target.`
-                            : "The booking amount is paid. Pickup OTP is being prepared; keep this page open."
-                          : firstRideFree
-                            ? `Pay at least ${formatINR(pickupPaymentBounds.min)} more toward the refundable deposit to unlock pickup OTP.`
-                            : `Pay at least ₹${pickupPaymentBounds.min.toFixed(2)} more to cover the full rental charge and minimum refundable deposit.`}
+                            ? `Deposit paid ${formatINR(securityDepositCollected)} · pending ${formatINR(securityDepositPending)}. Pickup OTP is being prepared.`
+                            : "Booking payment is complete. Pickup OTP is being prepared."
+                          : "Complete the required payment to unlock pickup."}
                       </div>
                     )}
 
@@ -3404,8 +3397,8 @@ focus:ring-[#18B368]/10
                 ) : bookingDone ? (
                   <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
                     {firstRideFree
-                      ? `Your first rental fare is free. Pay at least ${formatINR(MINIMUM_SECURITY_DEPOSIT)} toward the ${formatINR(COMPANY_SECURITY_DEPOSIT)} refundable deposit to get Pickup OTP.`
-                      : `Reserve is holding the scooter. Pay the full rental charge and at least ${formatINR(MINIMUM_SECURITY_DEPOSIT)} toward the refundable deposit to get Pickup OTP.`}
+                      ? `First rental fare is free. Deposit target: ${formatINR(COMPANY_SECURITY_DEPOSIT)}.`
+                      : "Rental fare and refundable deposit are due before pickup."}
                   </div>
                 ) : null}
 
