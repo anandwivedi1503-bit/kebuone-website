@@ -528,6 +528,13 @@ dropLongitude: {
       default: false,
     },
 
+    /** Idempotency marker for the single active deposit refund request per booking. */
+    securityDepositRefundRequestId: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
     securityDepositHoldReleased: {
       type: Boolean,
       default: false,
