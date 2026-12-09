@@ -9,11 +9,7 @@ export async function GET(req: Request) {
   try {
     if (!(await rateLimitAllowed(`health:${clientIp(req)}`, 120, 60 * 1000))) {
       return NextResponse.json(
-        {
-          success: false,
-          database: false,
-          message: "Too many health checks.",
-        },
+        { success: false, database: false, message: "Too many health checks." },
         { status: 429 }
       );
     }
@@ -21,20 +17,25 @@ export async function GET(req: Request) {
     await connectDB();
     const scaleIndexes = await ensureScaleIndexes();
     const unpaidJob = await readJobHeartbeat("unpaidSweep").catch(() => null);
+    const database = mongoose.connection.readyState === 1;
+    const healthy =
+      database &&
+      scaleIndexes.state === "ready" &&
+      !(unpaidJob?.lastRunAt && (!unpaidJob.ok || unpaidJob.stale));
 
-    return NextResponse.json({
-      success: true,
-      database: mongoose.connection.readyState === 1,
-      scaleIndexes,
-      timestamp: new Date(),
-      unpaidJob,
-    });
-  } catch {
     return NextResponse.json(
       {
-        success: false,
-        database: false,
+        success: healthy,
+        database,
+        scaleIndexes,
+        timestamp: new Date(),
+        unpaidJob,
       },
+      { status: healthy ? 200 : 503 }
+    );
+  } catch {
+    return NextResponse.json(
+      { success: false, database: false },
       { status: 500 }
     );
   }

@@ -49,11 +49,11 @@ export function pickupPaymentThreshold(booking: PickupPaymentSource) {
   const listedRentalCharge = money(
     money(booking.rateApplied ?? booking.totalAmount) + money(booking.gstAmount)
   );
-  const rentalCharge = booking.firstRideFree === true
-    ? 0
-    : hasRentalBreakdown
-      ? listedRentalCharge
-      : money(Math.max(0, totalPayable - requiredDeposit));
+  // The first-day offer is already reflected in rateApplied. Weekly and monthly
+  // bookings still owe the remaining days after the free first day.
+  const rentalCharge = hasRentalBreakdown
+    ? listedRentalCharge
+    : money(Math.max(0, totalPayable - requiredDeposit));
   const actualDeposit = money(booking.securityDepositHeld);
   // Every rental requires the full rental charge plus at least the minimum
   // deposit. If some deposit is already held, count it, but never below ₹1,500.

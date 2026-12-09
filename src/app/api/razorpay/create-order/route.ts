@@ -265,7 +265,14 @@ export async function POST(req: Request) {
       requestedAmount || remainingAmount,
       remainingAmount
     );
-    const amountInr = Math.max(minimumPayment, requestedCheckoutAmount);
+    const capabilities = String(req.headers.get("x-evuddy-client-capabilities") || "")
+      .split(",")
+      .map((item) => item.trim());
+    // New clients send the amount selected by the rider. Older app builds
+    // without this capability still get the server's safe pickup minimum.
+    const amountInr = capabilities.includes("firstPaymentHalfRental")
+      ? requestedCheckoutAmount
+      : Math.max(minimumPayment, requestedCheckoutAmount);
     const amountPaise = Math.round(amountInr * 100);
 
     const payCheck = validateRiderPaymentAmount(bookingRecord, amountInr, {

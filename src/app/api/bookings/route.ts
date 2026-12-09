@@ -83,6 +83,17 @@ function bookingClientPayload(booking: {
   rtoCertificateNumber?: string;
   pickupOTP?: string;
   rentalMode?: string;
+  rentalPlanId?: string;
+  rentalUnits?: number;
+  rateApplied?: number;
+  totalAmount?: number;
+  gstAmount?: number;
+  firstRideFree?: boolean;
+  securityDeposit?: number;
+  securityDepositRequired?: number;
+  securityDepositHeld?: number;
+  securityDepositCollected?: number;
+  securityDepositPending?: number;
   rideStatus?: string;
   pickupOTPVerified?: boolean;
   userPhone?: string;
@@ -99,7 +110,22 @@ function bookingClientPayload(booking: {
     rtoCertificateNumber: booking.rtoCertificateNumber,
     pickupOTP: booking.pickupOTP,
     rentalMode: booking.rentalMode,
-    rideStatus: booking.rideStatus,
+    rentalPlanId: booking.rentalPlanId,
+    rentalUnits: booking.rentalUnits,
+    rateApplied: booking.rateApplied,
+    totalAmount: booking.totalAmount,
+    gstAmount: booking.gstAmount,
+    firstRideFree: booking.firstRideFree,
+    securityDeposit: booking.securityDeposit,
+    securityDepositRequired: booking.securityDepositRequired,
+    securityDepositHeld: booking.securityDepositHeld,
+    securityDepositCollected: booking.securityDepositCollected,
+    securityDepositPending: Number(booking.securityDepositPending ?? Math.max(
+      0,
+      Number(booking.securityDepositRequired ?? booking.securityDeposit ?? 0) -
+        Number(booking.securityDepositCollected ?? booking.securityDepositHeld ?? 0)
+    )),
+    rideStatus: booking.rideStatus;
     pickupOTPVerified: booking.pickupOTPVerified,
     pickupOtpTestMode: isPickupOtpTestRider({ userPhone: booking.userPhone }),
   };
@@ -348,6 +374,10 @@ const hubAliases = Array.from(
       rentalMode === "Hourly"
         ? Math.min(72, Math.max(1, Math.round(rentalHoursRaw) || 1))
         : 1;
+    const maxRentalUnits = rentalMode === "Daily" ? 14 : rentalMode === "Weekly" ? 4 : rentalMode === "Monthly" ? 6 : 1;
+    const rentalUnits = rentalMode === "Hourly" || rentalMode === "Rent To Own"
+      ? 1
+      : Math.min(maxRentalUnits, Math.max(1, Math.round(Number(body.rentalUnits)) || 1));
     const referenceBy = clean(body.referenceBy).slice(0, 80);
     const hasAdminSession = await isAdminAuthenticated().catch(() => false);
     let adminCanWriteBookings = false;
@@ -921,22 +951,25 @@ if (
   );
 }
 
-const catalogRental =
+const listedRental =
   rentalMode === "Hourly"
     ? money(catalogRate("Hourly", vehicle.hourlyRate) * rentalHours)
     : rentalMode === "Daily"
-    ? (rentalTierRate("Daily", rentalPlan?.id) ?? catalogRate("Daily", vehicle.dailyRate))
+    ? money((rentalTierRate("Daily", rentalPlan?.id) ?? catalogRate("Daily", vehicle.dailyRate)) * rentalUnits)
     : rentalMode === "Weekly"
-    ? (rentalTierRate("Weekly", rentalPlan?.id) ?? catalogRate("Weekly", vehicle.weeklyRate))
+    ? money((rentalTierRate("Weekly", rentalPlan?.id) ?? catalogRate("Weekly", vehicle.weeklyRate)) * rentalUnits)
     : rentalMode === "Monthly"
-    ? (rentalTierRate("Monthly", rentalPlan?.id) ?? catalogRate("Monthly", vehicle.monthlyRate))
+    ? money((rentalTierRate("Monthly", rentalPlan?.id) ?? catalogRate("Monthly", vehicle.monthlyRate)) * rentalUnits)
     : rentalMode === "Rent To Own"
     ? rtoInstallment(vehicle.rentToOwnDailyRate)
     : 0;
 const firstRideFree =
-  rentalMode !== "Rent To Own" &&
+  ["Daily", "Weekly", "Monthly"].includes(rentalMode) &&
   (await riderQualifiesForFirstRideFree(rider.riderId, session));
-const rentalAmount = firstRideFree ? 0 : catalogRental;
+const firstDayRate = rentalTierRate("Daily", rentalPlan?.id) ?? catalogRate("Daily", vehicle.dailyRate);
+const rentalAmount = firstRideFree
+  ? money(Math.max(0, listedRental - firstDayRate))
+  : listedRental;
 
 const rentalEndDate = new Date(rentalStartDate);
 
@@ -949,20 +982,18 @@ switch (rentalMode) {
 
   case "Daily":
     rentalEndDate.setDate(
-      rentalEndDate.getDate() + 1
+      rentalEndDate.getDate() + rentalUnits
     );
     break;
 
   case "Weekly":
     rentalEndDate.setDate(
-      rentalEndDate.getDate() + 7
+      rentalEndDate.getDate() + 7 * rentalUnits
     );
     break;
 
   case "Monthly":
-    rentalEndDate.setMonth(
-      rentalEndDate.getMonth() + 1
-    );
+    rentalEndDate.setDate(rentalEndDate.getDate() + 30 * rentalUnits);
     break;
 
   case "Rent To Own": {
@@ -1073,6 +1104,7 @@ new mongoose.Types.ObjectId().toString(),
       rentalServiceLevel: rentalPlan?.serviceLabel || "",
 
       rentalHours: rentalMode === "Hourly" ? rentalHours : undefined,
+      rentalUnits,
 
 dailyRate:
   rentalPlan?.rates.Daily ?? catalogRate("Daily", vehicle.dailyRate),

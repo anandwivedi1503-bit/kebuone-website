@@ -9,12 +9,26 @@ export function normalizeRiderRentalMode(value: unknown): RiderRentalMode {
 
 export function getRiderPayableRentalFare(input: {
   catalogRate: unknown;
+  dailyRate: unknown;
+  rentalMode: unknown;
   firstRideFree: boolean;
   rentToOwn: boolean;
 }): number {
   const catalogRate = Number(input.catalogRate);
   if (!Number.isFinite(catalogRate) || catalogRate < 0) return 0;
-  return input.firstRideFree && !input.rentToOwn ? 0 : catalogRate;
+  const mode = String(input.rentalMode || "").trim();
+  const eligibleMode = mode === "Daily" || mode === "Weekly" || mode === "Monthly";
+  const dailyRate = Number(input.dailyRate);
+  if (
+    !input.firstRideFree ||
+    input.rentToOwn ||
+    !eligibleMode ||
+    !Number.isFinite(dailyRate) ||
+    dailyRate < 0
+  ) {
+    return catalogRate;
+  }
+  return Number(Math.max(0, catalogRate - dailyRate).toFixed(2));
 }
 
 export function isBookableRentalPlan(input: {

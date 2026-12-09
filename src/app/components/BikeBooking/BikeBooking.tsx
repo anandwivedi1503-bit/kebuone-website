@@ -1006,6 +1006,8 @@ const selectedRentalTier =
 const catalogRentalAmount = getPlanRate(currentBike, rentalMode);
 const rentalAmount = getRiderPayableRentalFare({
   catalogRate: catalogRentalAmount,
+  dailyRate: selectedRentalTier.rates.Daily,
+  rentalMode,
   firstRideFree,
   rentToOwn: isRentToOwn,
 });
@@ -1354,7 +1356,7 @@ referenceBy,
       setBookingDone(true);
       setMessage(
         bookingFirstRideFree
-          ? `First rental fare is free. Refundable deposit target: ${formatINR(COMPANY_SECURITY_DEPOSIT)}.`
+          ? `The first rental day is free. Refundable deposit target: ${formatINR(COMPANY_SECURITY_DEPOSIT)}.`
           : `Scooter reserved. Rental fare and refundable deposit are due before pickup.`
       );
       setStep(4);
@@ -3120,7 +3122,7 @@ text-[#0F172A]
         ? paidAmount > 0.009 && pickupPaymentBounds.firstPayment
           ? `Paid ${formatINR(paidAmount)} · deposit pending ${formatINR(securityDepositPending)}.`
           : firstRideFree
-            ? `First rental fare is free. Refundable deposit target: ${formatINR(COMPANY_SECURITY_DEPOSIT)}.`
+            ? `The first rental day is free. Refundable deposit target: ${formatINR(COMPANY_SECURITY_DEPOSIT)}.`
             : "Rental fare and refundable deposit are due before pickup."
         : "Reserve a scooter first."}
 </p>
@@ -3160,7 +3162,7 @@ PAYMENT AMOUNT
   {remainingPayLocked
     ? "Remaining amount due."
     : firstRideFree
-      ? `First ride fare is free. Refundable deposit target: ${formatINR(COMPANY_SECURITY_DEPOSIT)}.`
+      ? `First rental day is free. Refundable deposit target: ${formatINR(COMPANY_SECURITY_DEPOSIT)}.`
       : "Rental fare plus refundable deposit."}
 </p>
 {remainingPayLocked ? (

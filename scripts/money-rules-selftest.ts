@@ -115,6 +115,44 @@ assert.equal(belowMinimumFirstRide.securityDepositHeld, 0);
 const belowMinimumProgress = nextPaymentProgress(firstRideFreeBooking, 1499, 1001);
 assert.equal(belowMinimumProgress.pickupOTP, undefined);
 
+const firstWeeklyBooking = {
+  paymentDue: 3694,
+  pendingAmount: 3694,
+  receivedAmount: 0,
+  securityDeposit: 2500,
+  securityDepositRequired: 2500,
+  securityDepositHeld: 0,
+  rateApplied: 1137.14,
+  totalAmount: 1137.14,
+  gstAmount: 56.86,
+  firstRideFree: true,
+  rentalMode: "Weekly",
+};
+assert.equal(
+  pickupPaymentThreshold(firstWeeklyBooking),
+  2694,
+  "A weekly first booking waives one day but still collects the remaining six days and minimum deposit"
+);
+assert.equal(minRiderPaymentInr(firstWeeklyBooking).min, 2694);
+assert.equal(validateRiderPaymentAmount(firstWeeklyBooking, 2694).ok, true);
+const weeklyPartialDeposit = settleSecurityDepositAfterPayment(
+  firstWeeklyBooking,
+  3194,
+  { allowRiderPartialDeposit: true }
+);
+assert.equal(weeklyPartialDeposit.paymentDue, 3194);
+assert.equal(weeklyPartialDeposit.pendingAmount, 0);
+assert.equal(weeklyPartialDeposit.securityDepositHeld, 2000);
+assert.equal(weeklyPartialDeposit.securityDepositShortfall, 500);
+assert.equal(
+  pickupPaymentThreshold({
+    ...firstWeeklyBooking,
+    ...weeklyPartialDeposit,
+  }),
+  3194,
+  "Pickup threshold uses the actual collected deposit and remaining weekly rental"
+);
+
 const normalFullDepositBooking = {
   paymentDue: 4800,
   pendingAmount: 4800,
