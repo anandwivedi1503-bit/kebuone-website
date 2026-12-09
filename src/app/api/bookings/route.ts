@@ -125,7 +125,7 @@ function bookingClientPayload(booking: {
       Number(booking.securityDepositRequired ?? booking.securityDeposit ?? 0) -
         Number(booking.securityDepositCollected ?? booking.securityDepositHeld ?? 0)
     )),
-    rideStatus: booking.rideStatus;
+    rideStatus: booking.rideStatus,
     pickupOTPVerified: booking.pickupOTPVerified,
     pickupOtpTestMode: isPickupOtpTestRider({ userPhone: booking.userPhone }),
   };
