@@ -12,9 +12,46 @@ import SectionHeader from "../DashboardUI/SectionHeader";
 import ActionButton from "../DashboardUI/ActionButton";
 import { CATALOG_RATES, COMPANY_SECURITY_DEPOSIT, MINIMUM_SECURITY_DEPOSIT, RTO_PLAN } from "@/lib/rentalPlans";
 
+function parseCsvRows(source: string) {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let value = "";
+  let quoted = false;
+
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if (character === '"') {
+      if (quoted && source[index + 1] === '"') {
+        value += '"';
+        index += 1;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (character === "," && !quoted) {
+      row.push(value);
+      value = "";
+    } else if ((character === "\n" || character === "\r") && !quoted) {
+      if (character === "\r" && source[index + 1] === "\n") index += 1;
+      row.push(value);
+      if (row.some((cell) => cell.trim())) rows.push(row);
+      row = [];
+      value = "";
+    } else {
+      value += character;
+    }
+  }
+
+  row.push(value);
+  if (row.some((cell) => cell.trim())) rows.push(row);
+  return rows;
+}
+
 export default function VehicleManagement() {
 
         const [saving, setSaving] = useState(false);
+const [importFile, setImportFile] = useState<File | null>(null);
+const [importing, setImporting] = useState(false);
+const [importSummary, setImportSummary] = useState("");
 
 const [hubs, setHubs] = useState<
   Array<{ hubCode: string; hubName: string; city?: string }>
@@ -245,6 +282,79 @@ setSaving(false);
 }
 
 };
+
+const handleCsvImport = async () => {
+  if (!importFile) {
+    setImportSummary("Choose the prepared supplier CSV first.");
+    return;
+  }
+  if (!formData.currentHub.trim()) {
+    setImportSummary("Choose the active yard in Current Hub before importing.");
+    return;
+  }
+
+  setImporting(true);
+  setImportSummary("");
+  try {
+    const rows = parseCsvRows((await importFile.text()).replace(/^\uFEFF/, ""));
+    const headers = rows[0]?.map((header) => header.trim()) || [];
+    const required = ["FleetId", "RegistrationReference", "RegistrationType", "VehicleType", "Model", "Color", "ChassisNumber", "ControllerNumber"];
+    const missing = required.filter((header) => !headers.includes(header));
+    if (missing.length) {
+      setImportSummary(`CSV is missing required columns: ${missing.join(", ")}.`);
+      return;
+    }
+    const records = rows.slice(1);
+    if (!records.length || records.length > 50) {
+      setImportSummary("The CSV must contain between 1 and 50 vehicle rows.");
+      return;
+    }
+
+    const column = (record: string[], name: string) => record[headers.indexOf(name)]?.trim() || "";
+    let created = 0;
+    const failed: string[] = [];
+    for (const [index, record] of records.entries()) {
+      const vehicleId = column(record, "FleetId");
+      const chassisNumber = column(record, "ChassisNumber");
+      const response = await fetch("/api/vehicles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          vehicleId,
+          registrationNumber: column(record, "RegistrationReference"),
+          registrationType: column(record, "RegistrationType"),
+          chassisNumber,
+          controllerNumber: column(record, "ControllerNumber"),
+          vehicleType: column(record, "VehicleType"),
+          vehicleModel: column(record, "Model"),
+          color: column(record, "Color"),
+          batteryType: "Swappable",
+          currentHub: formData.currentHub,
+          vehicleStatus: "Maintenance",
+          remarks: "Supplier inventory import; pending commissioning and battery verification.",
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result.success) {
+        created += 1;
+      } else {
+        failed.push(`row ${index + 2} (${vehicleId || chassisNumber || "missing ID"}): ${result.errors?.join(" ") || result.message || "request failed"}`);
+      }
+    }
+
+    setImportSummary(
+      failed.length
+        ? `Created ${created} of ${records.length}. Failed: ${failed.join("; ")}`
+        : `Created ${created} vehicles in Maintenance. They will not be bookable until inspection and fresh battery telemetry are confirmed.`
+    );
+  } catch (error) {
+    console.error("Vehicle CSV import failed:", error);
+    setImportSummary("Could not read this CSV. Choose the prepared EVUDDY inventory file and retry.");
+  } finally {
+    setImporting(false);
+  }
+};
+
 return(
 
 <PageContainer>
@@ -1113,6 +1223,18 @@ resize-none
 "
 />
 
+</div>
+
+<div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-slate-50 p-5">
+  <h3 className="font-bold text-[#0A1134]">Import supplier vehicle CSV</h3>
+  <p className="mt-2 text-sm text-slate-600">Select the active yard above. Imported scooters start in Maintenance and stay hidden from riders until they pass inspection and report fresh battery telemetry.</p>
+  <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+    <input type="file" accept=".csv,text/csv" onChange={(event) => { setImportFile(event.target.files?.[0] || null); setImportSummary(""); }} className="block w-full text-sm" />
+    <button type="button" onClick={() => void handleCsvImport()} disabled={importing || saving} className="min-h-12 shrink-0 rounded-xl bg-[#0A1134] px-5 font-bold text-white disabled:opacity-60">
+      {importing ? "Importing vehicles…" : "Import CSV"}
+    </button>
+  </div>
+  {importSummary ? <p role="status" className="mt-3 break-words text-sm font-medium text-slate-700">{importSummary}</p> : null}
 </div>
 
 <div className="lg:col-span-2 pt-6">
