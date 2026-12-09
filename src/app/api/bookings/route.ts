@@ -1,5 +1,6 @@
 import Rider from "@/models/Rider";
 import Vehicle from "@/models/Vehicle";
+import { VEHICLE_ONLINE_WINDOW_MS } from "@/lib/vehicleTelemetry";
 import { API_DASHBOARDS } from "@/lib/adminCan";
 import { isAdminAuthenticated, requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { resolveBookingActor } from "@/lib/bookingActor";
@@ -848,6 +849,7 @@ const vehicle = await Vehicle.findOneAndUpdate(
     currentBookingId: "",
     assignedRider: "",
     batteryPercentage: { $gte: 20 },
+    lastPingTime: { $gte: new Date(Date.now() - VEHICLE_ONLINE_WINDOW_MS) },
     ...NOT_DELETED_FILTER,
   },
   {
