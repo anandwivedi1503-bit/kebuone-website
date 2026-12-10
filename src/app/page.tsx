@@ -1,45 +1,28 @@
-import dynamic from "next/dynamic";
 import type { Metadata } from "next";
-
 import Navbar from "./Navbar/Navbar";
 import AnchorScroll from "./components/AnchorScroll/AnchorScroll";
-import HomeScrollLine from "./components/HomeScrollLine/HomeScrollLine";
 import Hero from "./components/Hero/Hero";
 import HomePartners from "./components/HomePartners/HomePartners";
-import HomeTrustBar from "./components/HomeTrustBar/HomeTrustBar";
 import HomePlans from "./components/HomePlans/HomePlans";
+import HomeHub from "./components/HomeHub/HomeHub";
+import HowItWorks from "./components/HowItWorks/HowItWorks";
 import PartnerSpotlight from "./components/PartnerSpotlight/PartnerSpotlight";
+import RiderReviews from "./components/RiderReviews/RiderReviews";
 import Footer from "./components/Footer/Footer";
 
-const HomeFilm = dynamic(() => import("./components/HomeFilm/HomeFilm"), {
-  loading: () => <section className="h-[min(56svh,440px)] bg-[#1C1917]" aria-hidden />,
-});
-const EvuddyNetwork = dynamic(() => import("./components/EvuddyNetwork/EvuddyNetwork"));
-const Services = dynamic(() => import("./components/Services/Services"));
-const WhyKebu = dynamic(() => import("./components/WhyKebu/WhyKebu"));
-
-export const metadata: Metadata = {
-  alternates: { canonical: "/" },
-};
-const HowItWorks = dynamic(() => import("./components/HowItWorks/HowItWorks"));
-const RiderReviews = dynamic(() => import("./components/RiderReviews/RiderReviews"));
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 export default function Home() {
   return (
     <main className="evuddy-home">
       <AnchorScroll />
-      <HomeScrollLine />
       <Navbar />
       <Hero />
       <HomePartners />
-      <HomeTrustBar />
-      <HomeFilm />
       <HomePlans />
-      <EvuddyNetwork />
-      <Services />
-      <WhyKebu />
-      <PartnerSpotlight />
+      <HomeHub />
       <HowItWorks />
+      <PartnerSpotlight />
       <RiderReviews />
       <Footer />
     </main>
