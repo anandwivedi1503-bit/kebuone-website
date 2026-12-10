@@ -146,6 +146,7 @@ export async function GET(req: Request) {
     { isDeleted: false },
     { isDeleted: { $exists: false } },
   ],
+  isLegacyDemo: { $ne: true },
 };
     if (rideStatus) filter.rideStatus = rideStatus;
     if (paymentStatus) filter.paymentStatus = paymentStatus;
@@ -934,9 +935,16 @@ const catalogRental =
     ? rtoInstallment(vehicle.rentToOwnDailyRate)
     : 0;
 const firstRideFree =
-  rentalMode !== "Rent To Own" &&
+  ["Daily", "Weekly", "Monthly"].includes(rentalMode) &&
   (await riderQualifiesForFirstRideFree(rider.riderId, session));
-const rentalAmount = firstRideFree ? 0 : catalogRental;
+const firstDayRate =
+  rentalTierRate("Daily", rentalPlan?.id) ??
+  catalogRate("Daily", vehicle.dailyRate);
+const rentalAmount = firstRideFree
+  ? rentalMode === "Daily"
+    ? 0
+    : money(Math.max(0, catalogRental - firstDayRate))
+  : catalogRental;
 
 const rentalEndDate = new Date(rentalStartDate);
 

@@ -36,6 +36,7 @@ export async function GET(req: Request) {
     const contractFilter: Record<string, unknown> = {
       $and: [
         NOT_DELETED_FILTER,
+        { isLegacyDemo: { $ne: true } },
         { rentalMode: "Rent To Own" },
         applyHubScope({}, hubs, ["currentHub", "startHub"]),
       ],

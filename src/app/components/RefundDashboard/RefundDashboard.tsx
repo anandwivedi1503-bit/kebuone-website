@@ -627,6 +627,11 @@ transition
 
 <td className="px-6 py-5">
 {refund.bookingId || "-"}
+{refund.bookingSnapshot?.isLegacyDemo && (
+  <div className="mt-1 text-[11px] font-bold text-amber-700">
+    Legacy fleet · refund follow-up
+  </div>
+)}
 </td>
 
 <td className="px-6 py-5">

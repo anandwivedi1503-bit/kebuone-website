@@ -77,6 +77,7 @@ export async function GET(req: Request) {
       $and: [
         belongs,
         NOT_DELETED_FILTER,
+        { isLegacyDemo: { $ne: true } },
         { rideStatus: { $nin: ["Cancelled", "Completed"] } },
         { vehicleId: { $exists: true, $nin: ["", null] } },
         {
@@ -99,7 +100,7 @@ export async function GET(req: Request) {
     };
 
     const completedDoc = await Booking.findOne({
-      $and: [belongs, NOT_DELETED_FILTER, { rideStatus: "Completed" }],
+      $and: [belongs, NOT_DELETED_FILTER, { isLegacyDemo: { $ne: true } }, { rideStatus: "Completed" }],
     })
       .select(BOOKING_PUBLIC_SELECT)
       .sort({ completedAt: -1, actualRideEnd: -1, updatedAt: -1 });

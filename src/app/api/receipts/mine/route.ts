@@ -37,7 +37,7 @@ export async function GET(req: Request) {
     }
 
     const bookings = await Booking.find({
-      $and: [NOT_DELETED_FILTER, { riderId: rider.riderId }],
+      $and: [NOT_DELETED_FILTER, { isLegacyDemo: { $ne: true } }, { riderId: rider.riderId }],
     })
       .select("bookingId")
       .lean();

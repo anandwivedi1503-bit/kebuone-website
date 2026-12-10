@@ -45,6 +45,7 @@ export async function GET(req: Request) {
       $and: [
         bookingBelongsToRiderFilter(rider),
         NOT_DELETED_FILTER,
+        { isLegacyDemo: { $ne: true } },
         {
           $or: [
             { rideStatus: "Completed" },

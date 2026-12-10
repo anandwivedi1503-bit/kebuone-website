@@ -93,7 +93,7 @@ async function buildAdminCommandCenter(session: AdminSessionInfo) {
 
   const hubCodes = await resolveHubScope(session);
   const bookingFilter = applyHubScope(
-    { ...NOT_DELETED_FILTER },
+    { ...NOT_DELETED_FILTER, isLegacyDemo: { $ne: true } },
     hubCodes,
     ["currentHub", "startHub"]
   );

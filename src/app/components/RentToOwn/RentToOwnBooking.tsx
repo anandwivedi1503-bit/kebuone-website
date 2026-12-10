@@ -47,6 +47,7 @@ type Vehicle = {
   vehicleId: string;
   registrationNumber?: string;
   vehicleModel?: string;
+  vehicleColor?: string;
   rentToOwnDailyRate?: number;
   rentToOwnMonths?: number;
   securityDeposit?: number;
@@ -827,6 +828,7 @@ export default function RentToOwnBooking() {
                   >
                     <p className="font-black">{bike.vehicleId}</p>
                     <p className="text-sm text-slate-500">{bike.vehicleModel || "EVUDDY Scooter"}</p>
+                    {bike.vehicleColor && <p className="text-xs font-medium text-slate-500">{bike.vehicleColor}</p>}
                     {bike.registrationNumber ? (
                       <p className="text-xs text-slate-400">Reg: {bike.registrationNumber}</p>
                     ) : null}

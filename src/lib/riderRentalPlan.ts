@@ -11,10 +11,19 @@ export function getRiderPayableRentalFare(input: {
   catalogRate: unknown;
   firstRideFree: boolean;
   rentToOwn: boolean;
+  rentalMode: unknown;
+  firstDayRate: unknown;
 }): number {
   const catalogRate = Number(input.catalogRate);
   if (!Number.isFinite(catalogRate) || catalogRate < 0) return 0;
-  return input.firstRideFree && !input.rentToOwn ? 0 : catalogRate;
+  const mode = String(input.rentalMode || "").trim();
+  if (!input.firstRideFree || input.rentToOwn) return catalogRate;
+  if (mode === "Daily") return 0;
+  if (mode !== "Weekly" && mode !== "Monthly") return catalogRate;
+
+  const firstDayRate = Number(input.firstDayRate);
+  if (!Number.isFinite(firstDayRate) || firstDayRate < 0) return catalogRate;
+  return Number(Math.max(0, catalogRate - firstDayRate).toFixed(2));
 }
 
 export function isBookableRentalPlan(input: {
