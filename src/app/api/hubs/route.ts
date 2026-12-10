@@ -372,17 +372,18 @@ const hubQuery: Record<string, unknown> = {
 };
 
 if (!isAdmin) {
-  // The live rider-facing fleet is currently operating only from the supplied
-  // Lucknow yard. Keep other active/historical records available to admins.
+  // Riders can book only from an active Lucknow pickup hub.
   hubQuery.status = "Active";
-  hubQuery.hubCode = "01";
+  hubQuery.city = /^Lucknow$/i;
 }
 
 if (cityFilter) {
-  hubQuery.city = new RegExp(
-    `^${cityFilter.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
-    "i"
-  );
+  hubQuery.city = !isAdmin && cityFilter.toLowerCase() !== "lucknow"
+    ? "__NOT_A_PUBLIC_PICKUP_CITY__"
+    : new RegExp(
+        `^${cityFilter.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+        "i"
+      );
 }
 
 const publicCityIndex = !isAdmin && !cityFilter;
