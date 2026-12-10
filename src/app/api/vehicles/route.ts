@@ -632,6 +632,24 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const cityFilter = clean(searchParams.get("city"));
     const hubFilter = clean(searchParams.get("hub") || searchParams.get("currentHub")).toUpperCase();
+    if (cityFilter && cityFilter.toLowerCase() !== "lucknow") {
+      return NextResponse.json({ success: true, data: [] });
+    }
+    const publicLucknowHubCodes = (
+      await Hub.distinct("hubCode", {
+        status: "Active",
+        city: /^Lucknow$/i,
+        $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
+      })
+    )
+      .map((code) => String(code || "").trim().toUpperCase())
+      .filter(Boolean);
+    if (
+      publicLucknowHubCodes.length === 0 ||
+      (hubFilter && !publicLucknowHubCodes.includes(hubFilter))
+    ) {
+      return NextResponse.json({ success: true, data: [] });
+    }
     const availability: Record<string, unknown>[] = [
       {
         $or: [
@@ -654,21 +672,9 @@ export async function GET(req: Request) {
     ];
     if (hubFilter) {
       availability.push({ currentHub: hubFilter });
-    } else if (cityFilter) {
-      const hubCodes = (
-        await Hub.distinct("hubCode", {
-          status: "Active",
-          city: new RegExp(
-            `^${cityFilter.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
-            "i"
-          ),
-          $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
-        })
-      )
-        .map((code) => String(code || "").trim().toUpperCase())
-        .filter(Boolean);
+    } else {
       availability.push({
-        currentHub: { $in: hubCodes.length ? hubCodes : ["__none__"] },
+        currentHub: { $in: publicLucknowHubCodes },
       });
     }
 
