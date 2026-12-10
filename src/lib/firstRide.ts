@@ -6,7 +6,7 @@ const NOT_DELETED = {
   isDeleted: { $ne: true },
 };
 
-/** First completed standard rental is free. Deposit is still charged. Rent-to-own is excluded. */
+/** Waive one day on a rider's first completed Daily, Weekly, or Monthly rental. */
 export async function riderQualifiesForFirstRideFree(
   riderId: string,
   session?: mongoose.ClientSession | null
@@ -16,7 +16,8 @@ export async function riderQualifiesForFirstRideFree(
   const query = Booking.countDocuments({
     riderId: id,
     rideStatus: "Completed",
-    rentalMode: { $ne: "Rent To Own" },
+    rentalMode: { $in: ["Daily", "Weekly", "Monthly"] },
+    isLegacyDemo: { $ne: true },
     ...NOT_DELETED,
   });
   const completed = session ? await query.session(session) : await query;

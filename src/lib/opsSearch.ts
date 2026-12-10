@@ -132,7 +132,7 @@ export async function universalOpsSearch(
   const bookingIds = await scopedBookingIds(session);
   const riderIds = await scopedRiderIds(session);
   const bookingBase = () =>
-    applyHubScope({ ...NOT_DELETED_FILTER }, hubs, ["currentHub", "startHub"]);
+    applyHubScope({ ...NOT_DELETED_FILTER, isLegacyDemo: { $ne: true } }, hubs, ["currentHub", "startHub"]);
   const vehicleBase = () => applyHubScope({ ...NOT_DELETED_FILTER }, hubs, ["currentHub"]);
   const ticketScope = idInScopeOrWebsiteFilter("bookingId", bookingIds);
   const riderScope = idInScopeFilter("riderId", riderIds);

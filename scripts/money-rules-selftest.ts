@@ -78,6 +78,29 @@ assert.equal(
 assert.equal(validateRiderPaymentAmount(firstRideFreeBooking, 2500).ok, true);
 assert.equal(hasPickupPaymentMinimum(firstRideFreeBooking, 1499), false);
 assert.equal(hasPickupPaymentMinimum(firstRideFreeBooking, 1500), true);
+const firstWeeklyDayFreeBooking = {
+  paymentDue: 3694,
+  pendingAmount: 3694,
+  receivedAmount: 0,
+  securityDeposit: 2500,
+  securityDepositRequired: 2500,
+  securityDepositHeld: 0,
+  rateApplied: 1137.14,
+  totalAmount: 1137.14,
+  gstAmount: 56.86,
+  firstRideFree: true,
+  rentalMode: "Weekly",
+};
+assert.equal(pickupPaymentThreshold(firstWeeklyDayFreeBooking), 2694);
+assert.equal(minRiderPaymentInr(firstWeeklyDayFreeBooking).min, 2694);
+const settledFirstWeeklyDayFree = settleSecurityDepositAfterPayment(
+  firstWeeklyDayFreeBooking,
+  2694,
+  { allowRiderFirstRidePartialDeposit: true }
+);
+assert.equal(settledFirstWeeklyDayFree.paymentDue, 2694);
+assert.equal(settledFirstWeeklyDayFree.pendingAmount, 0);
+assert.equal(settledFirstWeeklyDayFree.securityDepositHeld, 1500);
 assert.equal(
   minRiderPaymentInr(firstRideFreeBooking, { allowAdminPartialDeposit: true }).min,
   1500,

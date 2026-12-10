@@ -36,7 +36,7 @@ export async function GET(req: Request) {
     const hubs = await resolveHubScope(gate.session);
     const bookingIds = await scopedBookingIds(gate.session);
     const riderIds = await scopedRiderIds(gate.session);
-    const bookingMatch = applyHubScope({ ...NOT_DELETED }, hubs, [
+  const bookingMatch = applyHubScope({ ...NOT_DELETED, isLegacyDemo: { $ne: true } }, hubs, [
       "currentHub",
       "startHub",
     ]);

@@ -10,44 +10,54 @@ assert.equal(normalizeRiderRentalMode("hourly"), "Hourly");
 assert.equal(normalizeRiderRentalMode(" Daily "), "Daily");
 assert.equal(normalizeRiderRentalMode("old-plan-value"), "Daily");
 
-// Waive exactly one daily rate for an eligible Daily, Weekly, or Monthly first booking.
+// The first rental waives one day for daily, weekly, and monthly plans only.
 assert.equal(
   getRiderPayableRentalFare({
     catalogRate: 199,
-    dailyRate: 199,
-    rentalMode: "Daily",
     firstRideFree: true,
     rentToOwn: false,
+    rentalMode: "Daily",
+    firstDayRate: 199,
   }),
   0
 );
 assert.equal(
   getRiderPayableRentalFare({
-    catalogRate: 1393,
-    dailyRate: 199,
-    rentalMode: "Weekly",
+    catalogRate: 398,
     firstRideFree: true,
     rentToOwn: false,
+    rentalMode: "Daily",
+    firstDayRate: 199,
+  }),
+  199
+);
+assert.equal(
+  getRiderPayableRentalFare({
+    catalogRate: 1393,
+    firstRideFree: true,
+    rentToOwn: false,
+    rentalMode: "Weekly",
+    firstDayRate: 199,
   }),
   1194
 );
 assert.equal(
   getRiderPayableRentalFare({
     catalogRate: 5970,
-    dailyRate: 199,
-    rentalMode: "Monthly",
     firstRideFree: true,
     rentToOwn: false,
+    rentalMode: "Monthly",
+    firstDayRate: 199,
   }),
   5771
 );
 assert.equal(
   getRiderPayableRentalFare({
     catalogRate: 60,
-    dailyRate: 199,
-    rentalMode: "Hourly",
     firstRideFree: true,
     rentToOwn: false,
+    rentalMode: "Hourly",
+    firstDayRate: 199,
   }),
   60
 );
@@ -66,10 +76,10 @@ assert.equal(
 assert.equal(
   getRiderPayableRentalFare({
     catalogRate: 250,
-    dailyRate: 250,
-    rentalMode: "Rent To Own",
     firstRideFree: true,
     rentToOwn: true,
+    rentalMode: "Rent To Own",
+    firstDayRate: 250,
   }),
   250
 );

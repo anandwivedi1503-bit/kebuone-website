@@ -108,6 +108,8 @@ const matchesSearch =
 vehicle.vehicleId?.toLowerCase().includes(query) ||
 vehicle.registrationNumber?.toLowerCase().includes(query) ||
 vehicle.vehicleModel?.toLowerCase().includes(query) ||
+vehicle.vehicleColor?.toLowerCase().includes(query) ||
+vehicle.controllerNumber?.toLowerCase().includes(query) ||
 vehicle.chassisNumber?.toLowerCase().includes(query) ||
 vehicle.currentHub?.toLowerCase().includes(query);
 
@@ -328,6 +330,10 @@ Ready For Pickup
         </th>
 
         <th className="text-left px-6 py-5 font-bold text-[#0A1134]">
+          Vehicle details
+        </th>
+
+        <th className="text-left px-6 py-5 font-bold text-[#0A1134]">
           Battery
         </th>
 
@@ -366,7 +372,7 @@ Ready For Pickup
 <tr>
 
 <td
-colSpan={8}
+colSpan={9}
 className="text-center py-16 text-gray-500"
 >
 
@@ -396,6 +402,19 @@ filteredVehicles.map((vehicle) => (
 
           <td className="px-6 py-5 font-semibold">
             {vehicle.vehicleId}
+          </td>
+
+          <td className="px-6 py-5 text-sm">
+            <div className="font-semibold text-slate-900">
+              {vehicle.vehicleModel || "Electric Scooter"}
+              {vehicle.vehicleColor ? ` · ${vehicle.vehicleColor}` : ""}
+            </div>
+            <div className="mt-1 text-xs text-slate-500">
+              Chassis: {vehicle.chassisNumber || "—"}
+            </div>
+            <div className="mt-1 text-xs text-slate-500">
+              Controller: {vehicle.controllerNumber || "Not supplied"}
+            </div>
           </td>
 
           <td

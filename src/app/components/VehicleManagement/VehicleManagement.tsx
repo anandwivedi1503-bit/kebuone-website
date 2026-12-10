@@ -109,14 +109,15 @@ registrationType: "Non-RTO",
 
 chassisNumber: "",
 
-color: "",
-controllerNumber: "",
-
 vehicleType: "Electric Scooter",
 
 vehicleModel: "",
 
-batteryType: "Swappable",
+vehicleColor: "",
+
+controllerNumber: "",
+
+batteryType: "Chargeable",
 
 dailyRate: CATALOG_RATES.Daily,
 hourlyRate: CATALOG_RATES.Hourly,
@@ -220,14 +221,15 @@ registrationType:"Non-RTO",
 
 chassisNumber:"",
 
-color:"",
-controllerNumber:"",
-
 vehicleType:"Electric Scooter",
 
 vehicleModel:"",
 
-batteryType:"Swappable",
+vehicleColor:"",
+
+controllerNumber:"",
+
+batteryType:"Chargeable",
 
 dailyRate: CATALOG_RATES.Daily,
 
@@ -594,18 +596,6 @@ transition
 </div>
 
 <div>
-<label className="block mb-3 font-bold text-[#0A1134]">Color</label>
-<input type="text" maxLength={80} value={formData.color} onChange={(e)=>setFormData({...formData,color:e.target.value})}
-className="w-full h-14 rounded-2xl border border-pink-100 bg-pink-50/40 px-5 focus:outline-none focus:ring-2 focus:ring-pink-200 focus:border-[#FF165E] transition" />
-</div>
-
-<div>
-<label className="block mb-3 font-bold text-[#0A1134]">Controller Number (admin only)</label>
-<input type="text" maxLength={80} value={formData.controllerNumber} onChange={(e)=>setFormData({...formData,controllerNumber:e.target.value})}
-className="w-full h-14 rounded-2xl border border-pink-100 bg-pink-50/40 px-5 focus:outline-none focus:ring-2 focus:ring-pink-200 focus:border-[#FF165E] transition" />
-</div>
-
-<div>
 
 <label className="block mb-3 font-bold text-[#0A1134]">
 Vehicle Model
@@ -634,6 +624,48 @@ focus:ring-pink-200
 focus:border-[#FF165E]
 transition
 "
+/>
+
+</div>
+
+<div>
+
+<label className="block mb-3 font-bold text-[#0A1134]">
+Vehicle Color
+</label>
+
+<input
+type="text"
+value={formData.vehicleColor}
+onChange={(e) =>
+setFormData({
+...formData,
+vehicleColor: e.target.value,
+})
+}
+placeholder="For example, Yellow + Teal"
+className="w-full h-14 rounded-2xl border border-pink-100 bg-pink-50/40 px-5 focus:outline-none focus:ring-2 focus:ring-pink-200 focus:border-[#FF165E] transition"
+/>
+
+</div>
+
+<div>
+
+<label className="block mb-3 font-bold text-[#0A1134]">
+Controller Number
+</label>
+
+<input
+type="text"
+value={formData.controllerNumber}
+onChange={(e) =>
+setFormData({
+...formData,
+controllerNumber: e.target.value,
+})
+}
+placeholder="Optional"
+className="w-full h-14 rounded-2xl border border-pink-100 bg-pink-50/40 px-5 focus:outline-none focus:ring-2 focus:ring-pink-200 focus:border-[#FF165E] transition"
 />
 
 </div>

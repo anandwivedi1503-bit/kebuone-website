@@ -173,6 +173,7 @@ export async function GET(req: Request) {
     { isDeleted: false },
     { isDeleted: { $exists: false } },
   ],
+  isLegacyDemo: { $ne: true },
 };
     if (rideStatus) filter.rideStatus = rideStatus;
     if (paymentStatus) filter.paymentStatus = paymentStatus;
@@ -968,7 +969,9 @@ const listedRental =
 const firstRideFree =
   ["Daily", "Weekly", "Monthly"].includes(rentalMode) &&
   (await riderQualifiesForFirstRideFree(rider.riderId, session));
-const firstDayRate = rentalTierRate("Daily", rentalPlan?.id) ?? catalogRate("Daily", vehicle.dailyRate);
+const firstDayRate =
+  rentalTierRate("Daily", rentalPlan?.id) ??
+  catalogRate("Daily", vehicle.dailyRate);
 const rentalAmount = firstRideFree
   ? money(Math.max(0, listedRental - firstDayRate))
   : listedRental;

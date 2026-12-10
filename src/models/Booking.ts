@@ -783,6 +783,12 @@ isDeleted: {
   default: false,
 },
 
+isLegacyDemo: {
+  type: Boolean,
+  default: false,
+  index: true,
+},
+
 deletedAt: Date,
   },
   {

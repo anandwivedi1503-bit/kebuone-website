@@ -105,11 +105,13 @@ export async function POST(req: Request) {
 
     const chassisNumber =
       upper(body.chassisNumber);
-    const color = clean(body.color);
-    const controllerNumber = upper(body.controllerNumber);
+    const color = clean(body.color || body.vehicleColor);
 
     const vehicleModel =
       clean(body.vehicleModel);
+
+    const vehicleColor = clean(body.vehicleColor || body.color);
+    const controllerNumber = upper(body.controllerNumber);
 
     const requestedHub =
       upper(body.currentHub);
@@ -155,6 +157,7 @@ export async function POST(req: Request) {
       );
     }
     if (color.length > 80) errors.push("Color must be 80 characters or fewer.");
+    if (vehicleColor.length > 40) errors.push("Vehicle color must be 40 characters or fewer.");
     if (controllerNumber.length > 80) errors.push("Controller number must be 80 characters or fewer.");
 
     if (!requestedHub) {
@@ -434,6 +437,8 @@ export async function POST(req: Request) {
 
         vehicleModel,
 
+        vehicleColor,
+
         batteryType,
 
         hourlyRate,
@@ -628,6 +633,24 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const cityFilter = clean(searchParams.get("city"));
     const hubFilter = clean(searchParams.get("hub") || searchParams.get("currentHub")).toUpperCase();
+    if (cityFilter && cityFilter.toLowerCase() !== "lucknow") {
+      return NextResponse.json({ success: true, data: [] });
+    }
+    const publicLucknowHubCodes = (
+      await Hub.distinct("hubCode", {
+        status: "Active",
+        city: /^Lucknow$/i,
+        $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
+      })
+    )
+      .map((code) => String(code || "").trim().toUpperCase())
+      .filter(Boolean);
+    if (
+      publicLucknowHubCodes.length === 0 ||
+      (hubFilter && !publicLucknowHubCodes.includes(hubFilter))
+    ) {
+      return NextResponse.json({ success: true, data: [] });
+    }
     const availability: Record<string, unknown>[] = [
       {
         $or: [
@@ -652,21 +675,9 @@ export async function GET(req: Request) {
     ];
     if (hubFilter) {
       availability.push({ currentHub: hubFilter });
-    } else if (cityFilter) {
-      const hubCodes = (
-        await Hub.distinct("hubCode", {
-          status: "Active",
-          city: new RegExp(
-            `^${cityFilter.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
-            "i"
-          ),
-          $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
-        })
-      )
-        .map((code) => String(code || "").trim().toUpperCase())
-        .filter(Boolean);
+    } else {
       availability.push({
-        currentHub: { $in: hubCodes.length ? hubCodes : ["__none__"] },
+        currentHub: { $in: publicLucknowHubCodes },
       });
     }
 
@@ -681,6 +692,7 @@ export async function GET(req: Request) {
             "vehicleType",
             "vehicleModel",
             "color",
+            "vehicleColor",
             "batteryType",
             "registrationType",
             "hourlyRate",

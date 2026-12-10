@@ -74,9 +74,23 @@ export async function GET(req: Request) {
     }
 
     if (!isAdmin) {
-      cities = cities.filter(
-        (city) => String(city.cityName || "").toLowerCase() !== "kanpur"
-      );
+      const hasActiveLucknowHub = await Hub.exists({
+        status: "Active",
+        city: /^Lucknow$/i,
+        isDeleted: { $ne: true },
+      });
+      cities = hasActiveLucknowHub
+        ? cities.filter((city) => String(city.cityName || "").toLowerCase() === "lucknow")
+        : [];
+      if (hasActiveLucknowHub && cities.length === 0) {
+        cities = [{
+          _id: "Lucknow",
+          cityName: "Lucknow",
+          state: "Uttar Pradesh",
+          status: "Active",
+          isDeleted: false,
+        }];
+      }
     }
 
     return NextResponse.json({
