@@ -109,6 +109,12 @@ export async function POST(req: Request) {
     const vehicleModel =
       clean(body.vehicleModel);
 
+    const vehicleColor =
+      clean(body.vehicleColor);
+
+    const controllerNumber =
+      upper(body.controllerNumber);
+
     const requestedHub =
       upper(body.currentHub);
 
@@ -428,6 +434,10 @@ export async function POST(req: Request) {
 
         vehicleModel,
 
+        vehicleColor,
+
+        controllerNumber,
+
         batteryType,
 
         hourlyRate,
@@ -672,6 +682,7 @@ export async function GET(req: Request) {
             "registrationNumber",
             "vehicleType",
             "vehicleModel",
+            "vehicleColor",
             "batteryType",
             "registrationType",
             "hourlyRate",

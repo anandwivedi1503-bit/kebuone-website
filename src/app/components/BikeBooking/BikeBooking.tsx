@@ -113,6 +113,7 @@ type Vehicle = {
   chassisNumber?: string;
   vehicleType?: string;
   vehicleModel?: string;
+  vehicleColor?: string;
   batteryType?: string;
   registrationType?: string;
   dailyRate?: number;
@@ -1004,10 +1005,20 @@ const selectedRentalTier =
   rentalPlanById(rentalPlanId) ?? RENTAL_PLAN_TIERS[0];
 
 const catalogRentalAmount = getPlanRate(currentBike, rentalMode);
+const firstDayRentalRate =
+  rentalTierRate("Daily", rentalPlanId) ?? catalogRate("Daily", currentBike?.dailyRate);
+const firstRideDiscountApplied =
+  firstRideFree && !isRentToOwn && rentalMode !== "Hourly";
+const firstRidePaymentNote =
+  rentalMode === "Daily"
+    ? `First day rent is free. Deposit target: ${formatINR(COMPANY_SECURITY_DEPOSIT)}.`
+    : `First day's rent is free. The rest of the plan rent and deposit are due.`;
 const rentalAmount = getRiderPayableRentalFare({
   catalogRate: catalogRentalAmount,
-  firstRideFree,
+  firstRideFree: firstRideDiscountApplied,
   rentToOwn: isRentToOwn,
+  rentalMode,
+  firstDayRate: firstDayRentalRate,
 });
 const tax = gstBreakdownInclusive(rentalAmount);
 const selectedSecurityDeposit = bookingDone && riderDepositAmount > 0
@@ -1027,7 +1038,7 @@ const pickupPaymentBounds = minRiderPaymentInr({
   rateApplied: rentalAmount,
   totalAmount: rentalAmount,
   gstAmount: tax.gstAmount,
-  firstRideFree,
+  firstRideFree: firstRideDiscountApplied,
 }, { pickupOtpTestMode });
 const pickupPaymentMet = !pickupPaymentBounds.firstPayment;
 const remainingPayLocked =
@@ -1354,7 +1365,7 @@ referenceBy,
       setBookingDone(true);
       setMessage(
         bookingFirstRideFree
-          ? `First rental fare is free. Refundable deposit target: ${formatINR(COMPANY_SECURITY_DEPOSIT)}.`
+          ? firstRidePaymentNote
           : `Scooter reserved. Rental fare and refundable deposit are due before pickup.`
       );
       setStep(4);
@@ -1394,7 +1405,7 @@ referenceBy,
         totalAmount: rentalAmount,
         gstAmount: tax.gstAmount,
         rentalMode: isRentToOwn ? "Rent To Own" : rentalMode,
-        firstRideFree,
+        firstRideFree: firstRideDiscountApplied,
       },
       payNow,
       { pickupOtpTestMode }
@@ -1655,7 +1666,10 @@ referenceBy,
       totalAmount: rentalAmount,
       gstAmount: tax.gstAmount,
       rentalMode: isRentToOwn ? "Rent To Own" : rentalMode,
-      firstRideFree: bookingRecord.firstRideFree === true || firstRideFree,
+      firstRideFree:
+        typeof bookingRecord.firstRideFree === "boolean"
+          ? bookingRecord.firstRideFree
+          : firstRideDiscountApplied,
     }, { pickupOtpTestMode: pickupTestModeAfterPayment });
     const pickupPaymentMetAfterPayment = !nextPickupBounds.firstPayment;
     if (Number.isFinite(due) && due > 0) {
@@ -1939,7 +1953,7 @@ referenceBy,
         totalAmount: rentalAmount,
         gstAmount: tax.gstAmount,
         rentalMode: isRentToOwn ? "Rent To Own" : rentalMode,
-        firstRideFree,
+        firstRideFree: firstRideDiscountApplied,
       },
       payNow,
       { pickupOtpTestMode }
@@ -2710,6 +2724,11 @@ font-medium
 text-slate-500
 "
 >{bike.vehicleModel || "Electric Scooter"}</p>
+                          {bike.vehicleColor && (
+                            <p className="mt-1 text-xs font-medium text-slate-500">
+                              {bike.vehicleColor}
+                            </p>
+                          )}
                           <p
 className="
 mt-1
@@ -3112,15 +3131,15 @@ text-[#0F172A]
       ? pickupOtp || pickupOtpVerified
         ? "Pickup OTP is issued. Razorpay will charge only the remaining due."
         : securityDepositPending > 0.009
-          ? firstRideFree
+          ? firstRideDiscountApplied
             ? `The minimum refundable deposit is received. Pickup OTP is being prepared; ${formatINR(securityDepositPending)} remains to the target.`
             : `The full rental charge and minimum deposit are covered. Pickup OTP is being prepared; ${formatINR(securityDepositPending)} remains to the deposit target.`
           : "The booking amount is paid. Pickup OTP is being prepared."
       : bookingDone
         ? paidAmount > 0.009 && pickupPaymentBounds.firstPayment
           ? `Paid ${formatINR(paidAmount)} · deposit pending ${formatINR(securityDepositPending)}.`
-          : firstRideFree
-            ? `First rental fare is free. Refundable deposit target: ${formatINR(COMPANY_SECURITY_DEPOSIT)}.`
+          : firstRideDiscountApplied
+            ? firstRidePaymentNote
             : "Rental fare and refundable deposit are due before pickup."
         : "Reserve a scooter first."}
 </p>
@@ -3159,8 +3178,8 @@ PAYMENT AMOUNT
 <p className="mt-2 text-sm text-slate-500">
   {remainingPayLocked
     ? "Remaining amount due."
-    : firstRideFree
-      ? `First ride fare is free. Refundable deposit target: ${formatINR(COMPANY_SECURITY_DEPOSIT)}.`
+    : firstRideDiscountApplied
+      ? firstRidePaymentNote
       : "Rental fare plus refundable deposit."}
 </p>
 {remainingPayLocked ? (
@@ -3396,8 +3415,8 @@ focus:ring-[#18B368]/10
                   </div>
                 ) : bookingDone ? (
                   <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
-                    {firstRideFree
-                      ? `First rental fare is free. Deposit target: ${formatINR(COMPANY_SECURITY_DEPOSIT)}.`
+                    {firstRideDiscountApplied
+                      ? firstRidePaymentNote
                       : "Rental fare and refundable deposit are due before pickup."}
                   </div>
                 ) : null}

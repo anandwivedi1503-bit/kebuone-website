@@ -49,10 +49,10 @@ export function pickupPaymentThreshold(booking: PickupPaymentSource) {
   const listedRentalCharge = money(
     money(booking.rateApplied ?? booking.totalAmount) + money(booking.gstAmount)
   );
-  const rentalCharge = booking.firstRideFree === true
-    ? 0
-    : hasRentalBreakdown
-      ? listedRentalCharge
+  const rentalCharge = hasRentalBreakdown
+    ? listedRentalCharge
+    : booking.firstRideFree === true && booking.rentalMode === "Daily"
+      ? 0
       : money(Math.max(0, totalPayable - requiredDeposit));
   const actualDeposit = money(booking.securityDepositHeld);
   // Every rental requires the full rental charge plus at least the minimum

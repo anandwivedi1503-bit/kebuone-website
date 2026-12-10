@@ -31,7 +31,7 @@ export async function getOpsPulse(session: AdminSessionInfo): Promise<OpsStat[]>
   const hubs = await resolveHubScope(session);
   const bookingIds = await scopedBookingIds(session);
   const riderIds = await scopedRiderIds(session);
-  const bookingBase = applyHubScope({ ...NOT_DELETED_FILTER }, hubs, [
+  const bookingBase = applyHubScope({ ...NOT_DELETED_FILTER, isLegacyDemo: { $ne: true } }, hubs, [
     "currentHub",
     "startHub",
   ]);

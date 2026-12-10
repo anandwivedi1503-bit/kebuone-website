@@ -1966,6 +1966,7 @@ export async function GET(req: Request) {
       ? await Booking.find({
           $and: [
             NOT_DELETED_FILTER,
+            { isLegacyDemo: { $ne: true } },
             {
               $or: [
                 { rideStatus: { $in: ["Booked", "Reserved", "Payment Pending", "Ready For Pickup", "In Ride"] } },

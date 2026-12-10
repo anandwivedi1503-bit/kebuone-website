@@ -35,7 +35,6 @@ export function getHeldSecurityDeposit(booking: DepositBooking) {
 }
 
 export function getRentalChargeDue(booking: DepositBooking) {
-  if (booking.firstRideFree === true) return 0;
   const taxable = money(booking.rateApplied ?? booking.totalAmount);
   const gst = money(booking.gstAmount);
   const explicit = money(taxable + gst);

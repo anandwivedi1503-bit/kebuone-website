@@ -52,6 +52,21 @@ const VehicleSchema = new mongoose.Schema(
       maxlength: 100,
     },
 
+    vehicleColor: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+      default: "",
+    },
+
+    controllerNumber: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      maxlength: 50,
+      default: "",
+    },
+
     batteryType: {
       type: String,
       enum: ["Chargeable", "Swappable"],

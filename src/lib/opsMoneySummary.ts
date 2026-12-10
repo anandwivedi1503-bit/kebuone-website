@@ -27,6 +27,7 @@ export async function getOpsMoneySummary(session: AdminSessionInfo | null) {
     "currentHub",
     "startHub",
   ]);
+  Object.assign(bookingMatch, { isLegacyDemo: { $ne: true } });
   const txScope = idInScopeFilter("bookingId", bookingIds);
   const walletScope = idInScopeFilter("riderId", riderIds);
 
@@ -373,7 +374,7 @@ export async function attachBookingSnapshotsToRefunds(
   }
 
   const bookings = await Booking.find({ bookingId: { $in: bookingIds } })
-    .select("bookingId receivedAmount pendingAmount paymentStatus rideStatus securityDeposit securityDepositRequired securityDepositHeld depositRefunded securityDepositRefunded")
+    .select("bookingId receivedAmount pendingAmount paymentStatus rideStatus isLegacyDemo securityDeposit securityDepositRequired securityDepositHeld depositRefunded securityDepositRefunded")
     .lean();
   const byId = new Map(bookings.map((booking) => [String(booking.bookingId).toUpperCase(), booking]));
 
@@ -390,6 +391,7 @@ export async function attachBookingSnapshotsToRefunds(
       bookingSnapshot: booking
         ? {
             bookingId: booking.bookingId,
+            isLegacyDemo: Boolean(booking.isLegacyDemo),
             receivedAmount: Number(booking.receivedAmount || 0),
             pendingAmount: Number(booking.pendingAmount || 0),
             paymentStatus: booking.paymentStatus,
