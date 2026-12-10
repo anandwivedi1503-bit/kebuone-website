@@ -1,115 +1,41 @@
-"use client";
-
 import Link from "next/link";
-import { ArrowRight, KeyRound, MapPinned, Smartphone, Wallet } from "lucide-react";
-import { useHomeCatalog } from "../HomeCatalog/useHomeCatalog";
-import { BRAND } from "@/lib/brandMedia";
-import HomeImg from "../HomeMedia/HomeImg";
+import { ArrowRight, BadgeCheck, CalendarDays, KeyRound, Smartphone } from "lucide-react";
+
+const STEPS = [
+  { n: "01", icon: Smartphone, title: "Create your rider account", text: "Verify your mobile number and submit the required KYC details." },
+  { n: "02", icon: CalendarDays, title: "Choose a plan and hub", text: "Select a rental period and an available scooter at the Lucknow pickup hub." },
+  { n: "03", icon: BadgeCheck, title: "Complete checkout", text: "Review the rental, refundable deposit and booking details before payment." },
+  { n: "04", icon: KeyRound, title: "Collect with your OTP", text: "Show your pickup OTP to the hub team and begin your ride." },
+];
 
 export default function HowItWorks() {
-  const { catalog } = useHomeCatalog();
-  const cityLine =
-    catalog.cities.length > 0
-      ? catalog.cities.map((city) => city.cityName).join(" · ")
-      : "City · hub · scooter";
-  const hubLine =
-    catalog.hubCount > 0
-      ? `${catalog.hubCount} live hub${catalog.hubCount === 1 ? "" : "s"}`
-      : "Pick a live hub on Book EV";
-
-  const steps = [
-    {
-      n: "01",
-      title: "Register once",
-      hi: "Phone OTP + KYC",
-      text: "Sign up with your mobile. Finish KYC. Staff enable booking — Eva cannot approve.",
-      icon: Smartphone,
-      image: BRAND.register,
-    },
-    {
-      n: "02",
-      title: "Pick hub & plan",
-      hi: cityLine,
-      text: `${hubLine}. Choose hourly, daily, weekly, monthly — or Rent to Own.`,
-      icon: MapPinned,
-      image: BRAND.afterWork,
-    },
-    {
-      n: "03",
-      title: "Pay on Book EV",
-      hi: "Razorpay / wallet",
-      text: "Pay the rental amount and refundable security deposit before pickup. The first eligible standard ride has a free rental fare.",
-      icon: Wallet,
-      image: BRAND.pay,
-    },
-    {
-      n: "04",
-      title: "Ride with OTP",
-      hi: "Show at the yard",
-      text: "Show pickup OTP at the hub. They unlock. Swipe Ride started. Return when remaining is ₹0.",
-      icon: KeyRound,
-      image: BRAND.yard,
-    },
-  ];
-
   return (
-    <section id="how-it-works" className="relative scroll-mt-28 bg-[#F7F4EE] py-14 sm:scroll-mt-40 sm:py-28">
-      <div className="relative mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
-        <div className="max-w-2xl">
-          <span className="text-[11px] font-medium uppercase tracking-[0.26em] text-[#5F6B63]">
-            How it works
-          </span>
-          <h2 className="font-display mt-4 text-4xl font-medium tracking-[-0.03em] text-[#1C1917] sm:text-5xl">
-            Four steps. <span className="italic text-[#1F6B4A]">Phone-first.</span>
-          </h2>
-          <p className="mt-4 text-[15px] leading-8 text-[#5C635E]">
-            Same flow — KYC, hub pickup, OTP, live GPS
-            {catalog.cities.length
-              ? ` — in ${catalog.cities.map((city) => city.cityName).join(", ")}.`
-              : "."}
-          </p>
+    <section id="how-it-works" className="home-section home-steps-section scroll-mt-28">
+      <div className="mx-auto max-w-[1440px] px-5 py-16 sm:px-8 sm:py-24 lg:px-12">
+        <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+          <div className="max-w-2xl">
+            <p className="home-section-kicker">Simple from the start</p>
+            <h2 className="home-section-title mt-3">Your next ride,<span>in four clear steps.</span></h2>
+          </div>
+          <Link href="/ride-options" className="home-text-link">
+            Start a booking <ArrowRight size={16} aria-hidden="true" />
+          </Link>
         </div>
-
-        <div className="mt-14 space-y-4">
-          {steps.map((step, index) => {
+        <ol className="home-steps-grid mt-10">
+          {STEPS.map((step) => {
             const Icon = step.icon;
-            const reverse = index % 2 === 1;
             return (
-              <article
-                key={step.n}
-                className={`grid overflow-hidden bg-[#FBF9F5] lg:grid-cols-2 ${
-                  reverse ? "lg:[&>div:first-child]:order-2" : ""
-                }`}
-              >
-                <div className="relative min-h-[280px] bg-[#EDE8DE] sm:min-h-[360px]">
-                  <HomeImg
-                    src={step.image}
-                    alt={step.title}
-                    className="absolute inset-0 h-full w-full object-contain object-center"
-                  />
+              <li key={step.n} className="home-step-card">
+                <div className="flex items-center justify-between">
+                  <span className="home-step-number">{step.n}</span>
+                  <span className="home-step-icon"><Icon size={20} strokeWidth={1.7} aria-hidden="true" /></span>
                 </div>
-                <div className="flex flex-col justify-center px-6 py-8 sm:px-10">
-                  <p className="font-display text-4xl font-medium text-[#1F6B4A]">{step.n}</p>
-                  <Icon size={18} strokeWidth={1.5} className="mt-5 text-[#1F6B4A]" />
-                  <h3 className="font-display mt-3 text-2xl font-medium text-[#1C1917] sm:text-3xl">
-                    {step.title}
-                  </h3>
-                  <p className="mt-2 text-[11px] font-medium uppercase tracking-[0.14em] text-[#1F6B4A]">
-                    {step.hi}
-                  </p>
-                  <p className="mt-3 max-w-md text-sm leading-7 text-[#5C635E]">{step.text}</p>
-                </div>
-              </article>
+                <h3 className="mt-9 text-lg font-semibold tracking-[-0.02em] text-[#173727]">{step.title}</h3>
+                <p className="mt-2 text-sm leading-6 text-[#647168]">{step.text}</p>
+              </li>
             );
           })}
-        </div>
-
-        <Link href="/ride-options" className="mt-8 inline-flex">
-          <span className="inline-flex min-h-12 items-center justify-center gap-2 bg-[#1F6B4A] px-8 text-[13px] font-medium tracking-[0.08em] text-white">
-            Book an EV
-            <ArrowRight size={16} />
-          </span>
-        </Link>
+        </ol>
       </div>
     </section>
   );

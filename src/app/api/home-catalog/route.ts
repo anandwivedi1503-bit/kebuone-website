@@ -38,7 +38,20 @@ export async function GET() {
   try {
     await connectDB();
 
-    const [cityDocs, hubStats, vehicles, ratingAgg] = await Promise.all([
+    const lucknowHubQuery = {
+      city: /^Lucknow$/i,
+      status: "Active",
+      $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
+    };
+    const availableVehicleFilter = {
+      $and: [
+        { $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }] },
+        { $or: [{ isActive: true }, { isActive: { $exists: false } }] },
+        { $or: [{ vehicleStatus: "Available" }, { vehicleStatus: "available" }] },
+      ],
+    };
+
+    const [cityDocs, hubStats, lucknowHubs, ratingAgg] = await Promise.all([
       City.find({ isDeleted: false, status: "Active" })
         .sort({ cityName: 1 })
         .select("cityName")
@@ -58,22 +71,27 @@ export async function GET() {
           },
         },
       ]),
-      Vehicle.find({
-        $and: [
-          { $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }] },
-          { $or: [{ isActive: true }, { isActive: { $exists: false } }] },
-          { $or: [{ vehicleStatus: "Available" }, { vehicleStatus: "available" }] },
-        ],
-      })
+      Hub.find(lucknowHubQuery).select("hubCode hubName").lean(),
+      Review.aggregate([
+        { $match: { ...NOT_DELETED_FILTER, status: "Published" } },
+        { $group: { _id: null, avg: { $avg: "$stars" }, n: { $sum: 1 } } },
+      ]),
+    ]);
+
+    const lucknowHubKeys = [...new Set(lucknowHubs.flatMap((hub) =>
+      [hub.hubCode, hub.hubName].map((value) => clean(value).toUpperCase()).filter(Boolean)
+    ))];
+    const lucknowAvailableFilter = lucknowHubKeys.length
+      ? { ...availableVehicleFilter, currentHub: { $in: lucknowHubKeys } }
+      : { ...availableVehicleFilter, _id: { $exists: false } };
+    const [vehicles, availableVehicleCount] = await Promise.all([
+      Vehicle.find(lucknowAvailableFilter)
         .select(
           "hourlyRate dailyRate weeklyRate monthlyRate rentToOwnDailyRate rentToOwnMonths vehicleType vehicleModel batteryType gpsStatus"
         )
         .limit(500)
         .lean(),
-      Review.aggregate([
-        { $match: { ...NOT_DELETED_FILTER, status: "Published" } },
-        { $group: { _id: null, avg: { $avg: "$stars" }, n: { $sum: 1 } } },
-      ]),
+      Vehicle.countDocuments(lucknowAvailableFilter),
     ]);
 
     let cityNames = cityDocs.map((row) => clean(row.cityName)).filter(Boolean);
@@ -127,7 +145,7 @@ export async function GET() {
           HOME_CATALOG_FALLBACK.product.batteryType
         ),
         gpsLive: vehicles.some((row) => String(row.gpsStatus || "") === "ONLINE"),
-        availableCount: vehicles.length,
+        availableCount: Number(availableVehicleCount || 0),
       },
       ratings: {
         average: Number(ratingAgg[0]?.n || 0)

@@ -44,7 +44,7 @@ export const HOME_CATALOG_FALLBACK: HomeCatalog = {
     vehicleType: "Electric Scooter",
     vehicleModel: "EVUDDY Electric Scooter",
     batteryType: "Chargeable",
-    gpsLive: true,
+    gpsLive: false,
     availableCount: 0,
   },
   ratings: {
