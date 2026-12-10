@@ -38,8 +38,14 @@ export function getRentalChargeDue(booking: DepositBooking) {
   const taxable = money(booking.rateApplied ?? booking.totalAmount);
   const gst = money(booking.gstAmount);
   const explicit = money(taxable + gst);
-  if (explicit > 0) return explicit;
-  return money(Math.max(0, money(booking.paymentDue) - getRequiredSecurityDeposit(booking)));
+  if (explicit > 0.009) return explicit;
+  const held = getHeldSecurityDeposit(booking);
+  return money(
+    Math.max(
+      0,
+      money(booking.paymentDue) - (held || getRequiredSecurityDeposit(booking))
+    )
+  );
 }
 
 /**
@@ -84,7 +90,7 @@ export function settleSecurityDepositAfterPayment(
   );
   if (
     candidate < required &&
-    (!allowPartialDeposit || candidate < MINIMUM_SECURITY_DEPOSIT)
+    (!allowPartialDeposit || candidate < Math.min(required, MINIMUM_SECURITY_DEPOSIT))
   ) {
     return {
       paymentDue: oldDue,

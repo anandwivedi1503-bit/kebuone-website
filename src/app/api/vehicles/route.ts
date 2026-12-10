@@ -105,15 +105,13 @@ export async function POST(req: Request) {
 
     const chassisNumber =
       upper(body.chassisNumber);
+    const color = clean(body.color || body.vehicleColor);
 
     const vehicleModel =
       clean(body.vehicleModel);
 
-    const vehicleColor =
-      clean(body.vehicleColor);
-
-    const controllerNumber =
-      upper(body.controllerNumber);
+    const vehicleColor = clean(body.vehicleColor || body.color);
+    const controllerNumber = upper(body.controllerNumber);
 
     const requestedHub =
       upper(body.currentHub);
@@ -158,6 +156,9 @@ export async function POST(req: Request) {
         "Vehicle Model is required."
       );
     }
+    if (color.length > 80) errors.push("Color must be 80 characters or fewer.");
+    if (vehicleColor.length > 40) errors.push("Vehicle color must be 40 characters or fewer.");
+    if (controllerNumber.length > 80) errors.push("Controller number must be 80 characters or fewer.");
 
     if (!requestedHub) {
       errors.push(
@@ -414,7 +415,7 @@ export async function POST(req: Request) {
      *
      * Client is NOT allowed to decide this.
      */
-    const vehicleStatus = "Available" as const;
+    const vehicleStatus = "Maintenance" as const;
 
     /*
      * Only explicitly allowed fields
@@ -429,14 +430,14 @@ export async function POST(req: Request) {
         registrationType,
 
         chassisNumber,
+        color,
+        controllerNumber,
 
         vehicleType,
 
         vehicleModel,
 
         vehicleColor,
-
-        controllerNumber,
 
         batteryType,
 
@@ -669,6 +670,8 @@ export async function GET(req: Request) {
           { vehicleStatus: "available" },
         ],
       },
+      { batteryPercentage: { $gte: 20 } },
+      { lastPingTime: { $gte: new Date(Date.now() - 15 * 60 * 1000) } },
     ];
     if (hubFilter) {
       availability.push({ currentHub: hubFilter });
@@ -688,6 +691,7 @@ export async function GET(req: Request) {
             "registrationNumber",
             "vehicleType",
             "vehicleModel",
+            "color",
             "vehicleColor",
             "batteryType",
             "registrationType",

@@ -38,6 +38,21 @@ const VehicleSchema = new mongoose.Schema(
       maxlength: 50,
     },
 
+    color: {
+      type: String,
+      trim: true,
+      maxlength: 80,
+      default: "",
+    },
+
+    controllerNumber: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      maxlength: 80,
+      default: "",
+    },
+
     vehicleType: {
       type: String,
       default: "Electric Scooter",
@@ -56,14 +71,6 @@ const VehicleSchema = new mongoose.Schema(
       type: String,
       trim: true,
       maxlength: 40,
-      default: "",
-    },
-
-    controllerNumber: {
-      type: String,
-      trim: true,
-      uppercase: true,
-      maxlength: 50,
       default: "",
     },
 

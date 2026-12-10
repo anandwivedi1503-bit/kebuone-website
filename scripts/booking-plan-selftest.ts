@@ -23,6 +23,16 @@ assert.equal(
 );
 assert.equal(
   getRiderPayableRentalFare({
+    catalogRate: 398,
+    firstRideFree: true,
+    rentToOwn: false,
+    rentalMode: "Daily",
+    firstDayRate: 199,
+  }),
+  199
+);
+assert.equal(
+  getRiderPayableRentalFare({
     catalogRate: 1393,
     firstRideFree: true,
     rentToOwn: false,

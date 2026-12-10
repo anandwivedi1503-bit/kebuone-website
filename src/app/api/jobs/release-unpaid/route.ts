@@ -19,7 +19,11 @@ export async function POST(req: Request) {
   try {
     await connectDB();
     const result = await runUnpaidBookingSweep("cron");
-    return NextResponse.json({ success: true, ...result });
+    const failed = result.skipped ? 0 : result.unpaid.failed;
+    return NextResponse.json(
+      { success: failed === 0, ...result },
+      { status: failed === 0 ? 200 : 503 }
+    );
   } catch (error) {
     const message = String(error instanceof Error ? error.message : error);
     const { notifyOpsAlert } = await import("@/lib/notify/opsAlert");

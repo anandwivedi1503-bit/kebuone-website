@@ -306,6 +306,14 @@ rentalHours: {
   max: 72,
 },
 
+/** Number of daily, weekly, or monthly rental packages in this booking. */
+rentalUnits: {
+  type: Number,
+  default: 1,
+  min: 1,
+  max: 14,
+},
+
     actualRideStart: Date,
 
 actualRideEnd: Date,
@@ -518,6 +526,13 @@ dropLongitude: {
     securityDepositRefunded: {
       type: Boolean,
       default: false,
+    },
+
+    /** Idempotency marker for the single active deposit refund request per booking. */
+    securityDepositRefundRequestId: {
+      type: String,
+      trim: true,
+      default: "",
     },
 
     securityDepositHoldReleased: {

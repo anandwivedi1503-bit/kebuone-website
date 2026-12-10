@@ -41,6 +41,8 @@ const vehicleTypes = [
 
 const allowedUpdateFields = [
   "registrationType",
+  "color",
+  "controllerNumber",
   "vehicleType",
   "vehicleModel",
   "batteryType",
@@ -208,6 +210,17 @@ export async function PATCH(
       errors.push(
         "Invalid vehicle status."
       );
+    }
+
+    if (updateData.color !== undefined) {
+      const value = clean(updateData.color);
+      if (value.length > 80) errors.push("Color must be 80 characters or fewer.");
+      updateData.color = value;
+    }
+    if (updateData.controllerNumber !== undefined) {
+      const value = upper(updateData.controllerNumber);
+      if (value.length > 80) errors.push("Controller number must be 80 characters or fewer.");
+      updateData.controllerNumber = value;
     }
 
     if (
