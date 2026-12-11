@@ -46,11 +46,20 @@ async function post(path, body, headers = {}) {
 
 await probe("health", async () => {
   const { status, json } = await get("/api/health");
+  const indexReady = json?.scaleIndexes?.state === "ready";
+  const indexFailures = Array.isArray(json?.scaleIndexes?.failed)
+    ? json.scaleIndexes.failed.join(",")
+    : "unknown";
+  const jobOk = json?.unpaidJob?.ok === true && json?.unpaidJob?.stale === false;
   const stale = json?.unpaidJob?.stale;
   return {
-    ok: status === 200 && json?.success && json?.database === true,
-    detail: `db=${json?.database} unpaidJob.stale=${stale}`,
-    severity: stale ? "warn" : "pass",
+    ok: status === 200 && json?.success && json?.database === true && indexReady,
+    detail: `db=${json?.database} indexes=${json?.scaleIndexes?.state} failed=${indexFailures} unpaidJob.ok=${json?.unpaidJob?.ok} stale=${stale}`,
+    severity: status !== 200 || json?.database !== true || !indexReady
+      ? "fail"
+      : jobOk
+        ? "pass"
+        : "warn",
   };
 });
 

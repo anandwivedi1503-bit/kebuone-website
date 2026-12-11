@@ -147,6 +147,9 @@ export default function VehicleRideOtpCell({
 
   return (
     <div className="min-w-[220px] space-y-2 text-left">
+      <p className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700">
+        Scooter sticker ID: <span className="font-mono">{vehicle.vehicleId || "Not assigned"}</span>
+      </p>
       <p className="text-xs font-semibold text-slate-500">{bookingId}</p>
       {pending > 0.009 ? (
         <CashCollectForm bookingId={bookingId} pendingAmount={pending} onDone={onDone} />
