@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
-import City from "@/models/City";
 import Hub from "@/models/Hub";
 import Vehicle from "@/models/Vehicle";
 import {
@@ -54,15 +53,12 @@ export async function GET() {
       ],
     };
 
-    const [cityDocs, hubStats, lucknowHubs, ratingAgg] = await Promise.all([
-      City.find({ isDeleted: false, status: "Active" })
-        .sort({ cityName: 1 })
-        .select("cityName")
-        .lean(),
+    const [hubStats, lucknowHubs, ratingAgg] = await Promise.all([
       Hub.aggregate([
         {
           $match: {
             status: "Active",
+            city: /^Lucknow$/i,
             $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
           },
         },
@@ -97,14 +93,10 @@ export async function GET() {
       Vehicle.countDocuments(lucknowAvailableFilter),
     ]);
 
-    let cityNames = cityDocs.map((row) => clean(row.cityName)).filter(Boolean);
-    if (cityNames.length === 0) {
-      cityNames = hubStats
-        .map((row: { city?: string }) => clean(row.city))
-        .filter(Boolean)
-        .sort((a: string, b: string) => a.localeCompare(b));
-    }
-    cityNames = cityNames.filter((name) => name.toLowerCase() !== "kanpur");
+    // Only customer-facing service cities belong in this catalogue. The
+    // operations database may retain cities for future expansion or admin
+    // reference, but EVUDDY is currently accepting pickups in Lucknow only.
+    const cityNames = lucknowHubKeys.length > 0 ? ["Lucknow"] : [];
 
     const hubCountByCity = new Map<string, number>();
     let hubCount = 0;

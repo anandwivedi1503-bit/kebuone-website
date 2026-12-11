@@ -28,9 +28,10 @@ export async function GET(req: Request) {
     await connectDB();
 
     const { searchParams } = new URL(req.url);
-    const status = clean(searchParams.get("status"));
+    const publicAudience = clean(searchParams.get("audience")).toLowerCase() === "public";
+    const status = publicAudience ? "" : clean(searchParams.get("status"));
 
-    const isAdmin = sessionHasAnyDashboard(
+    const isAdmin = !publicAudience && sessionHasAnyDashboard(
       await getAdminSession(),
       ...API_DASHBOARDS.citiesRead
     );

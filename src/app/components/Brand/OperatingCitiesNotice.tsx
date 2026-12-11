@@ -14,7 +14,10 @@ export default function OperatingCitiesNotice({ compact = false, className = "" 
   const [cities, setCities] = useState<string[]>([DEFAULT_LIVE_CITY]);
 
   useEffect(() => {
-    fetch("/api/cities")
+    // This notice is customer-facing even inside an authenticated admin
+    // browser. Use the public city feed so internal city records do not leak
+    // into rider-facing service-area copy.
+    fetch("/api/cities?audience=public")
       .then((res) => res.json())
       .then((data) => {
         const names = (data.data || [])
