@@ -1,6 +1,5 @@
 import Rider from "@/models/Rider";
 import Vehicle from "@/models/Vehicle";
-import { VEHICLE_ONLINE_WINDOW_MS } from "@/lib/vehicleTelemetry";
 import { API_DASHBOARDS } from "@/lib/adminCan";
 import { isAdminAuthenticated, requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { resolveBookingActor } from "@/lib/bookingActor";
@@ -97,6 +96,8 @@ function bookingClientPayload(booking: {
   securityDepositPending?: number;
   rideStatus?: string;
   pickupOTPVerified?: boolean;
+  handoverIdentityVerifiedAt?: Date | string;
+  handoverIdentityVerifiedBy?: string;
   userPhone?: string;
 }) {
   return {
@@ -128,6 +129,8 @@ function bookingClientPayload(booking: {
     )),
     rideStatus: booking.rideStatus,
     pickupOTPVerified: booking.pickupOTPVerified,
+    handoverIdentityVerifiedAt: booking.handoverIdentityVerifiedAt,
+    handoverIdentityVerifiedBy: booking.handoverIdentityVerifiedBy,
     pickupOtpTestMode: isPickupOtpTestRider({ userPhone: booking.userPhone }),
   };
 }
@@ -343,7 +346,6 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   let session: mongoose.ClientSession | null = null;
    let booking: any = null;
-   let lockedVehicleId = "";
 
    try {
     await connectDB();
@@ -849,14 +851,9 @@ const vehicle = await Vehicle.findOneAndUpdate(
     $or: [{ isActive: true }, { isActive: { $exists: false } }],
     currentBookingId: { $in: ["", null] },
     assignedRider: { $in: ["", null] },
-    // Explicit Available status from the yard remains bookable when a tracker
-    // is not installed or has no recent reading. Only fresh low battery blocks it.
-    $nor: [
-      {
-        lastPingTime: { $gte: new Date(Date.now() - VEHICLE_ONLINE_WINDOW_MS) },
-        batteryPercentage: { $lt: 20 },
-      },
-    ],
+    // Yard readiness is authoritative. BatterySmart supplies battery state;
+    // missing or stale telemetry must not prevent a physically ready scooter
+    // from being reserved.
     ...NOT_DELETED_FILTER,
   },
   {
@@ -926,7 +923,6 @@ await session.endSession();
   );
 }
 
-    lockedVehicleId = String(vehicle._id);
 
     const rentalStartDate = new Date();
 
@@ -1283,20 +1279,6 @@ void writeAudit({
 
     await session.endSession();
     session = null;
-  }
-
-  if (lockedVehicleId) {
-    try {
-      await Vehicle.findByIdAndUpdate(lockedVehicleId, {
-        vehicleStatus: "Available",
-        assignedRider: "",
-        currentBookingId: "",
-        currentRiderId: "",
-        lockStatus: "Unlocked",
-      });
-    } catch (unlockError) {
-      console.error("VEHICLE UNLOCK ERROR:", unlockError);
-    }
   }
 
   const errorMessage =

@@ -51,6 +51,8 @@ const batteryTypes = [
   "Swappable",
 ];
 
+const newVehicleStatuses = ["Available", "Maintenance"] as const;
+
 function clean(value: unknown) {
   return String(value ?? "").trim();
 }
@@ -136,6 +138,11 @@ export async function POST(req: Request) {
       );
 
     const errors: string[] = [];
+    const vehicleStatus = clean(body.vehicleStatus || "Available");
+
+    if (!newVehicleStatuses.includes(vehicleStatus as (typeof newVehicleStatuses)[number])) {
+      errors.push("New vehicles can start as Available or Maintenance.");
+    }
 
     if (vehicleId.length < 3) {
       errors.push(
@@ -242,7 +249,7 @@ export async function POST(req: Request) {
     const rentToOwnMonths =
       numberOrDefault(
         body.rentToOwnMonths,
-        18
+        rtoTenureMonths()
       );
 
     const odometer =
@@ -413,13 +420,6 @@ export async function POST(req: Request) {
         { status: 409 }
       );
     }
-
-    /*
-     * Backend controls initial operational state.
-     *
-     * Client is NOT allowed to decide this.
-     */
-    const vehicleStatus = "Maintenance" as const;
 
     /*
      * Only explicitly allowed fields
@@ -676,19 +676,9 @@ export async function GET(req: Request) {
       },
       { currentBookingId: { $in: ["", null] } },
       { assignedRider: { $in: ["", null] } },
-      // The yard's Available status is the operational readiness signal. A missing
-      // or stale tracker ping must not hide a commissioned scooter from booking;
-      // a fresh low-battery reading still prevents it from being reserved.
-      {
-        $nor: [
-          {
-            lastPingTime: {
-              $gte: new Date(Date.now() - VEHICLE_ONLINE_WINDOW_MS),
-            },
-            batteryPercentage: { $lt: 20 },
-          },
-        ],
-      },
+      // The yard's Available status is the sole booking-readiness signal.
+      // Battery Smart is the battery source; missing Nexular telemetry does not
+      // hide a scooter or block booking.
     ];
     if (hubFilter) {
       availability.push({ currentHub: hubFilter });

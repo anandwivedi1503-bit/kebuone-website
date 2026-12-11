@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import CashCollectForm from "./CashCollectForm";
 
 type BookingLite = {
@@ -37,6 +37,7 @@ export default function VehicleRideOtpCell({
   onDone?: () => void;
 }) {
   const [pickupOtp, setPickupOtp] = useState("");
+  const [identityConfirmed, setIdentityConfirmed] = useState(false);
   const [rideEndOtp, setRideEndOtp] = useState("");
   const [showPickupOtpForm, setShowPickupOtpForm] = useState(false);
   const [endHub, setEndHub] = useState(
@@ -67,6 +68,12 @@ export default function VehicleRideOtpCell({
     ["Booked", "Reserved", "Payment Pending", "Ready For Pickup"].includes(status);
   const needsPickupPreparation =
     canPreparePickup && (status !== "Ready For Pickup" || !pickupGenerated);
+
+  useEffect(() => {
+    setIdentityConfirmed(false);
+    setPickupOtp("");
+    setShowPickupOtpForm(false);
+  }, [bookingId]);
 
   if (!bookingId || !deskStatuses.includes(status)) {
     return <span className="text-slate-400">—</span>;
@@ -99,15 +106,19 @@ export default function VehicleRideOtpCell({
       setNote("Enter pickup OTP from the rider.");
       return;
     }
+    if (!identityConfirmed) {
+      setNote("Check the rider's approved KYC photo and name before handing over the scooter.");
+      return;
+    }
     const confirmed = window.confirm(
-      "Confirm pickup OTP and unlock for the rider? The rider then swipes Ride started on Book EV."
+      "Confirm the present rider matches the approved KYC and the pickup OTP is valid? The identity check will be recorded."
     );
     if (!confirmed) return;
     void run(async () => {
       const res = await fetch("/api/rides/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookingId, pickupOTP: pickupOtp.trim() }),
+        body: JSON.stringify({ bookingId, pickupOTP: pickupOtp.trim(), identityConfirmed: true }),
       });
       const data = await res.json();
       setNote(data.message || (data.success ? "Unlocked." : "Failed."));
@@ -184,9 +195,18 @@ export default function VehicleRideOtpCell({
                 maxLength={6}
                 className="h-10 w-full rounded-xl border px-3 text-sm"
               />
+              <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs leading-5 text-amber-950">
+                <input
+                  type="checkbox"
+                  checked={identityConfirmed}
+                  onChange={(e) => setIdentityConfirmed(e.target.checked)}
+                  className="mt-1"
+                />
+                <span>I checked the rider present against the approved KYC photo and registered name. I will hand the scooter only to this rider.</span>
+              </label>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || !identityConfirmed}
                 onClick={() => void confirmPickup()}
                 className="h-10 w-full rounded-xl bg-[#16A34A] text-sm font-bold text-white disabled:opacity-60"
               >

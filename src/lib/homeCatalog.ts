@@ -1,4 +1,10 @@
-import { CATALOG_RATES, RTO_PLAN } from "@/lib/rentalPlans";
+import {
+  CATALOG_RATES,
+  COMPANY_SECURITY_DEPOSIT,
+  MINIMUM_SECURITY_DEPOSIT,
+  RENTAL_PLAN_TIERS,
+  RTO_PLAN,
+} from "@/lib/rentalPlans";
 
 export type HomeCatalogCity = {
   cityName: string;
@@ -15,7 +21,10 @@ export type HomeCatalog = {
     monthly: number;
     rtoDaily: number;
     rtoMonths: number;
+    securityDeposit: number;
+    minimumSecurityDeposit: number;
   };
+  rentalPlans: typeof RENTAL_PLAN_TIERS;
   product: {
     vehicleType: string;
     vehicleModel: string;
@@ -39,7 +48,10 @@ export const HOME_CATALOG_FALLBACK: HomeCatalog = {
     monthly: CATALOG_RATES.Monthly,
     rtoDaily: RTO_PLAN.dailyRate,
     rtoMonths: RTO_PLAN.tenureMonths,
+    securityDeposit: COMPANY_SECURITY_DEPOSIT,
+    minimumSecurityDeposit: MINIMUM_SECURITY_DEPOSIT,
   },
+  rentalPlans: RENTAL_PLAN_TIERS,
   product: {
     vehicleType: "Electric Scooter",
     vehicleModel: "EVUDDY Electric Scooter",

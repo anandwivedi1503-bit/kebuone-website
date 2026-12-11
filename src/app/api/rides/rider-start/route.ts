@@ -66,6 +66,16 @@ export async function POST(req: Request) {
       );
     }
 
+    if (!booking.handoverIdentityVerifiedAt) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "The yard must verify the present rider against the approved KYC before starting the ride.",
+        },
+        { status: 409 }
+      );
+    }
+
     const assignedVehicle = (await Vehicle.findOne({ vehicleId: booking.vehicleId })
       .select("vehicleId currentBookingId nexularDeviceId lockStatus nexularLockUpdatedAt")
       .lean()) as {

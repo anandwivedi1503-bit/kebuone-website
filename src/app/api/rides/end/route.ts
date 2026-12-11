@@ -251,10 +251,27 @@ export async function POST(req: Request) {
     booking.rideEndOTP = "";
     booking.rideEndOTPExpiry = null;
 
+    const batteryPercentage = Number(vehicle.batteryPercentage);
+    const lastBatteryPing = vehicle.lastPingTime
+      ? new Date(vehicle.lastPingTime).getTime()
+      : 0;
+    const hasFreshBatteryReading =
+      Number.isFinite(batteryPercentage) &&
+      batteryPercentage >= 0 &&
+      batteryPercentage <= 100 &&
+      Number.isFinite(lastBatteryPing) &&
+      lastBatteryPing >= Date.now() - 5 * 60 * 1000;
+
     await Vehicle.findOneAndUpdate(
       { vehicleId: booking.vehicleId },
       {
-        vehicleStatus: vehicle.batteryPercentage < 20 ? "Low Battery" : "Available",
+        // Do not infer an empty battery from a missing/offline reading. If a
+        // fresh provider reading confirms a critical level, keep the scooter
+        // out of booking until the yard checks it.
+        vehicleStatus:
+          hasFreshBatteryReading && batteryPercentage < 20
+            ? "Low Battery"
+            : "Available",
         currentHub: endHub || booking.startHub,
         currentBookingId: "",
         currentRiderId: "",

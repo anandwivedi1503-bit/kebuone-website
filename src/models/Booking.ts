@@ -706,6 +706,17 @@ pickupOTPVerifiedAt: {
   type: Date,
 },
 
+handoverIdentityVerifiedAt: {
+  type: Date,
+},
+
+handoverIdentityVerifiedBy: {
+  type: String,
+  trim: true,
+  maxlength: 100,
+  default: "",
+},
+
 rideStartOTP: {
   type: String,
   trim: true,
