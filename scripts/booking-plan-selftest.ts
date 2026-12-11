@@ -1,10 +1,20 @@
 import assert from "node:assert/strict";
 
+import { CATALOG_RATES, rentalTierRate } from "../src/lib/rentalPlans";
 import {
   getRiderPayableRentalFare,
   isBookableRentalPlan,
   normalizeRiderRentalMode,
 } from "../src/lib/riderRentalPlan";
+
+assert.deepEqual(CATALOG_RATES, {
+  Hourly: 60,
+  Daily: 199,
+  Weekly: 1393,
+  Monthly: 5970,
+});
+assert.equal(rentalTierRate("Weekly", "plus"), 1610);
+assert.equal(rentalTierRate("Monthly", "lite"), 5970);
 
 assert.equal(normalizeRiderRentalMode("hourly"), "Hourly");
 assert.equal(normalizeRiderRentalMode(" Daily "), "Daily");

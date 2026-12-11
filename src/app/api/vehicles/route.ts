@@ -23,7 +23,11 @@ import {
   rtoTenureMonths,
 } from "@/lib/rentalPlans";
 import { applyHubScope, resolveHubScope } from "@/lib/staffHubScope";
-import { effectiveGpsStatus, hasRecentVehiclePing } from "@/lib/vehicleTelemetry";
+import {
+  effectiveGpsStatus,
+  hasRecentVehiclePing,
+  VEHICLE_ONLINE_WINDOW_MS,
+} from "@/lib/vehicleTelemetry";
 import {
   applyCreatedCursor,
   listResponseFromPage,
@@ -670,8 +674,21 @@ export async function GET(req: Request) {
           { vehicleStatus: "available" },
         ],
       },
-      { batteryPercentage: { $gte: 20 } },
-      { lastPingTime: { $gte: new Date(Date.now() - 15 * 60 * 1000) } },
+      { currentBookingId: { $in: ["", null] } },
+      { assignedRider: { $in: ["", null] } },
+      // The yard's Available status is the operational readiness signal. A missing
+      // or stale tracker ping must not hide a commissioned scooter from booking;
+      // a fresh low-battery reading still prevents it from being reserved.
+      {
+        $nor: [
+          {
+            lastPingTime: {
+              $gte: new Date(Date.now() - VEHICLE_ONLINE_WINDOW_MS),
+            },
+            batteryPercentage: { $lt: 20 },
+          },
+        ],
+      },
     ];
     if (hubFilter) {
       availability.push({ currentHub: hubFilter });
@@ -703,6 +720,7 @@ export async function GET(req: Request) {
             "rentToOwnMonths",
             "securityDeposit",
             "batteryPercentage",
+            "lastPingTime",
             "currentHub",
             "vehicleStatus",
           ].join(" ")
@@ -717,8 +735,9 @@ export async function GET(req: Request) {
       success: true,
       data: vehicles.map((vehicle) => {
         const telemetryFresh = hasRecentVehiclePing(vehicle.lastPingTime);
+        const { lastPingTime: _lastPingTime, ...publicVehicle } = vehicle;
         return {
-          ...vehicle,
+          ...publicVehicle,
           telemetryFresh,
           gpsStatus: effectiveGpsStatus(vehicle.gpsStatus, vehicle.lastPingTime),
           batteryPercentage: telemetryFresh ? vehicle.batteryPercentage : null,
