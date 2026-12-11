@@ -1,13 +1,13 @@
 /**
  * Public rental catalogue shared by booking UI and booking API.
- * CATALOG_RATES remains the compatibility price for older app clients that do
- * not send a tier ID. New bookings should always select an EVUDDY tier.
+ * CATALOG_RATES is the EVUDDY Lite fallback for older app clients that do not
+ * send a tier ID. New bookings should always select an EVUDDY tier.
  */
 export const CATALOG_RATES = {
   Hourly: 60,
-  Daily: 250,
-  Weekly: 1750,
-  Monthly: 7500,
+  Daily: 199,
+  Weekly: 1393,
+  Monthly: 5970,
 } as const;
 
 export const RENTAL_PLAN_TIERS = [

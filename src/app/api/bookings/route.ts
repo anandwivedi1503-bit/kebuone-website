@@ -845,12 +845,18 @@ if (!riderLock) {
 const vehicle = await Vehicle.findOneAndUpdate(
   {
     vehicleId,
-    vehicleStatus: "Available",
-    isActive: true,
-    currentBookingId: "",
-    assignedRider: "",
-    batteryPercentage: { $gte: 20 },
-    lastPingTime: { $gte: new Date(Date.now() - VEHICLE_ONLINE_WINDOW_MS) },
+    vehicleStatus: { $in: ["Available", "available"] },
+    $or: [{ isActive: true }, { isActive: { $exists: false } }],
+    currentBookingId: { $in: ["", null] },
+    assignedRider: { $in: ["", null] },
+    // Explicit Available status from the yard remains bookable when a tracker
+    // is not installed or has no recent reading. Only fresh low battery blocks it.
+    $nor: [
+      {
+        lastPingTime: { $gte: new Date(Date.now() - VEHICLE_ONLINE_WINDOW_MS) },
+        batteryPercentage: { $lt: 20 },
+      },
+    ],
     ...NOT_DELETED_FILTER,
   },
   {

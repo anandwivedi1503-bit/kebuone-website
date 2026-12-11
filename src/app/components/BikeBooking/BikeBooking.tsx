@@ -21,7 +21,6 @@ import {
   RENTAL_PLAN_TIERS,
   catalogRate,
   rentalPlanById,
-  rentalTierRate,
   type RentalTierDuration,
 } from "@/lib/rentalPlans";
 import {
@@ -61,7 +60,7 @@ type MineBooking = {
   vehicleId?: string;
   vehicleModel?: string;
   vehicleNumber?: string;
-  batteryPercentage?: number;
+  batteryPercentage?: number | null;
   currentHub?: string;
   startHub?: string;
   pickupHubName?: string;
@@ -121,7 +120,7 @@ type Vehicle = {
   monthlyRate?: number;
   hourlyRate?: number;
   securityDeposit?: number;
-  batteryPercentage?: number;
+  batteryPercentage?: number | null;
   currentHub?: string;
   vehicleStatus?: string;
 };
@@ -212,7 +211,9 @@ const [loading, setLoading] = useState(true);
   const [rentalMode, setRentalMode] = useState<
     "Hourly" | "Daily" | "Weekly" | "Monthly"
   >(() => normalizeRiderRentalMode(loadRentalDraft()?.rentalMode));
-  const [rentalPlanId, setRentalPlanId] = useState(() => loadRentalDraft()?.rentalPlanId || "lite");
+  const [rentalPlanId, setRentalPlanId] = useState(
+    () => rentalPlanById(loadRentalDraft()?.rentalPlanId)?.id || "lite",
+  );
   const [rentalHours, setRentalHours] = useState(() => {
     const draft = loadRentalDraft()?.rentalHours;
     const n = Number(draft);
@@ -323,7 +324,9 @@ const [pickupOtp, setPickupOtp] = useState("");
         ? active.rentalMode
         : "Daily") as "Hourly" | "Daily" | "Weekly" | "Monthly"
     );
-    if (active.rentalPlanId) setRentalPlanId(active.rentalPlanId);
+    if (active.rentalPlanId) {
+      setRentalPlanId(rentalPlanById(active.rentalPlanId)?.id || "lite");
+    }
     setIsRentToOwn(String(active.rentalMode || "") === "Rent To Own");
     setFirstRideFree(active.firstRideFree === true);
     const requiredDeposit = Number(active.securityDepositRequired || active.securityDeposit || COMPANY_SECURITY_DEPOSIT);
@@ -994,19 +997,14 @@ const getPlanRate = (bike: Vehicle | undefined, mode: string) => {
     return Number((perHour * rentalHours).toFixed(2));
   }
   const tierMode = mode as RentalTierDuration;
-  const tierRate = rentalTierRate(tierMode, rentalPlanId);
-  if (tierRate) return tierRate;
-  if (mode === "Daily") return catalogRate("Daily", bike?.dailyRate);
-  if (mode === "Weekly") return catalogRate("Weekly", bike?.weeklyRate);
-  return catalogRate("Monthly", bike?.monthlyRate);
+  return selectedRentalTier.rates[tierMode];
 };
 
 const selectedRentalTier =
   rentalPlanById(rentalPlanId) ?? RENTAL_PLAN_TIERS[0];
 
 const catalogRentalAmount = getPlanRate(currentBike, rentalMode);
-const firstDayRentalRate =
-  rentalTierRate("Daily", rentalPlanId) ?? catalogRate("Daily", currentBike?.dailyRate);
+const firstDayRentalRate = selectedRentalTier.rates.Daily;
 const firstRideDiscountApplied =
   firstRideFree && !isRentToOwn && rentalMode !== "Hourly";
 const firstRidePaymentNote =
@@ -2533,7 +2531,7 @@ cursor-pointer
                         {formatINR(
                           item === "Hourly"
                             ? catalogRate("Hourly")
-                            : rentalTierRate(item as RentalTierDuration, rentalPlanId) || CATALOG_RATES[item]
+                            : selectedRentalTier.rates[item as RentalTierDuration]
                         )}
                         {item === "Hourly" ? "/hr" : item === "Daily" ? "/day" : item === "Weekly" ? "/wk" : "/mo"}
                       </span>
@@ -2754,12 +2752,12 @@ font-black
 text-[#16A34A]
 "
 >
-{amount(bike.batteryPercentage)}%
+{bike.batteryPercentage == null ? "No live reading" : `${amount(bike.batteryPercentage)}%`}
 </span>
 
 </div>
 
-<div
+{bike.batteryPercentage != null ? <div
 className="
 h-3
 overflow-hidden
@@ -2782,7 +2780,7 @@ shadow-inner
   }}
 />
 
-</div>
+</div> : null}
 
 </div>
                             <div className="flex items-center justify-between">

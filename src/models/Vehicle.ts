@@ -89,19 +89,19 @@ const VehicleSchema = new mongoose.Schema(
 
     dailyRate: {
       type: Number,
-      default: 250,
+      default: 199,
       min: 0,
     },
 
     weeklyRate: {
       type: Number,
-      default: 1750,
+      default: 1393,
       min: 0,
     },
 
     monthlyRate: {
       type: Number,
-      default: 7500,
+      default: 5970,
       min: 0,
     },
 
