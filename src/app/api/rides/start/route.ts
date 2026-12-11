@@ -44,9 +44,19 @@ export async function POST(req: Request) {
 
     await connectDB();
 
-    const { bookingId, pickupOTP } = await req.json();
+    const { bookingId, pickupOTP, identityConfirmed } = await req.json();
     const normalizedBookingId = clean(bookingId).toUpperCase();
     const normalizedPickupOTP = clean(pickupOTP);
+
+    if (identityConfirmed !== true) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Before handover, confirm the person present matches the rider's approved KYC photo and registered name.",
+        },
+        { status: 400 }
+      );
+    }
 
     if (!normalizedBookingId) {
       return NextResponse.json(
@@ -251,6 +261,11 @@ export async function POST(req: Request) {
 
     booking.pickupOTPVerified = true;
     booking.pickupOTPVerifiedAt = new Date();
+    booking.handoverIdentityVerifiedAt = new Date();
+    booking.handoverIdentityVerifiedBy =
+      gate.session?.displayName ||
+      gate.session?.username ||
+      "Authorized yard staff";
     booking.pickupOTP = "";
     booking.pickupOTPExpiry = null;
     booking.rideStatus = "Ready For Pickup";

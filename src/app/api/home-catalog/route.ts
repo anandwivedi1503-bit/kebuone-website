@@ -5,6 +5,9 @@ import Hub from "@/models/Hub";
 import Vehicle from "@/models/Vehicle";
 import {
   CATALOG_RATES,
+  COMPANY_SECURITY_DEPOSIT,
+  MINIMUM_SECURITY_DEPOSIT,
+  RENTAL_PLAN_TIERS,
   rtoDailyRate,
   rtoTenureMonths,
 } from "@/lib/rentalPlans";
@@ -130,7 +133,10 @@ export async function GET() {
         rtoMonths: rtoTenureMonths(
           vehicles.find((row) => Number(row.rentToOwnMonths) > 0)?.rentToOwnMonths
         ),
+        securityDeposit: COMPANY_SECURITY_DEPOSIT,
+        minimumSecurityDeposit: MINIMUM_SECURITY_DEPOSIT,
       },
+      rentalPlans: RENTAL_PLAN_TIERS,
       product: {
         vehicleType: mostCommon(
           vehicles.map((row) => String(row.vehicleType || "")),

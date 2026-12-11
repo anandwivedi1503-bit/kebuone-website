@@ -238,7 +238,7 @@ const startRide = async (
   }
 
   const confirmStart = confirm(
-    "Confirm pickup OTP and unlock for the rider? The rider then swipes Ride started on Book EV."
+    "Confirm that the person present matches the approved KYC photo and registered name, and that the pickup OTP is valid? This identity check will be recorded."
   );
 
   if (!confirmStart) return;
@@ -256,6 +256,7 @@ const startRide = async (
         body: JSON.stringify({
           bookingId: booking.bookingId,
           pickupOTP,
+          identityConfirmed: true,
         }),
       }
     );
@@ -1930,6 +1931,13 @@ OTP Details
   {selectedBooking.pickupOTPVerifiedAt
     ? new Date(selectedBooking.pickupOTPVerifiedAt).toLocaleString("en-IN")
     : "-"}
+</p>
+
+<p>
+  <b>Rider identity check :</b>{" "}
+  {selectedBooking.handoverIdentityVerifiedAt
+    ? `Checked by ${selectedBooking.handoverIdentityVerifiedBy || "yard staff"} · ${new Date(selectedBooking.handoverIdentityVerifiedAt).toLocaleString("en-IN")}`
+    : "Not recorded"}
 </p>
 
 <hr className="my-3"/>

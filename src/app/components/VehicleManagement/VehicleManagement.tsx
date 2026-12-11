@@ -10,7 +10,7 @@ import KPIGrid from "../DashboardUI/KPIGrid";
 import KPICard from "../DashboardUI/KPICard";
 import SectionHeader from "../DashboardUI/SectionHeader";
 import ActionButton from "../DashboardUI/ActionButton";
-import { CATALOG_RATES, COMPANY_SECURITY_DEPOSIT, MINIMUM_SECURITY_DEPOSIT, RTO_PLAN } from "@/lib/rentalPlans";
+import { CATALOG_RATES, COMPANY_SECURITY_DEPOSIT, MINIMUM_SECURITY_DEPOSIT, RENTAL_PLAN_TIERS, RTO_PLAN } from "@/lib/rentalPlans";
 
 function parseCsvRows(source: string) {
   const rows: string[][] = [];
@@ -124,7 +124,7 @@ hourlyRate: CATALOG_RATES.Hourly,
 weeklyRate: CATALOG_RATES.Weekly,
 monthlyRate: CATALOG_RATES.Monthly,
 rentToOwnDailyRate: RTO_PLAN.dailyRate,
-rentToOwnMonths: 18,
+rentToOwnMonths: Number(RTO_PLAN.tenureMonths),
 
 securityDeposit: COMPANY_SECURITY_DEPOSIT,
 
@@ -134,7 +134,7 @@ lockStatus: "Locked",
 
 currentHub: "",
 
-vehicleStatus: "Maintenance",
+vehicleStatus: "Available",
 
 assignedRider: "",
 
@@ -241,7 +241,7 @@ monthlyRate: CATALOG_RATES.Monthly,
 
 rentToOwnDailyRate: RTO_PLAN.dailyRate,
 
-rentToOwnMonths:18,
+rentToOwnMonths:Number(RTO_PLAN.tenureMonths),
 
 securityDeposit: COMPANY_SECURITY_DEPOSIT,
 
@@ -251,7 +251,7 @@ lockStatus:"Locked",
 
 currentHub:"",
 
-vehicleStatus:"Maintenance",
+vehicleStatus:"Available",
 
 assignedRider:"",
 
@@ -332,8 +332,8 @@ const handleCsvImport = async () => {
           color: column(record, "Color"),
           batteryType: "Swappable",
           currentHub: formData.currentHub,
-          vehicleStatus: "Maintenance",
-          remarks: "Supplier inventory import; pending commissioning and battery verification.",
+          vehicleStatus: formData.vehicleStatus,
+          remarks: `Supplier inventory import; yard readiness set to ${formData.vehicleStatus}.`,
         }),
       });
       const result = await response.json().catch(() => ({}));
@@ -347,7 +347,7 @@ const handleCsvImport = async () => {
     setImportSummary(
       failed.length
         ? `Created ${created} of ${records.length}. Failed: ${failed.join("; ")}`
-        : `Created ${created} vehicles in Maintenance. They will not be bookable until inspection and fresh battery telemetry are confirmed.`
+        : `Created ${created} vehicles as ${formData.vehicleStatus}. Battery and GPS will show as unavailable until their providers send live readings.`
     );
   } catch (error) {
     console.error("Vehicle CSV import failed:", error);
@@ -788,11 +788,48 @@ focus:border-[#FF165E]
 <div className="lg:col-span-2">
 <SectionHeader
   title="Plans & fare settings"
-  subtitle="Company rental rates stay locked so rider checkout matches the app and website."
+  subtitle="Shared catalogue rates below are the same values used by website checkout, app checkout and booking records."
 />
 </div>
 
-<div>
+<div className="lg:col-span-2 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+  <div className="rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 to-white p-4">
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="font-bold text-slate-900">Hourly</h3>
+      <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-800">GST included</span>
+    </div>
+    <p className="mt-3 text-2xl font-black text-slate-900">₹{CATALOG_RATES.Hourly}<span className="text-sm font-semibold text-slate-500"> / hour</span></p>
+  </div>
+  {RENTAL_PLAN_TIERS.map((plan, index) => (
+    <div key={plan.id} className={`rounded-2xl border p-4 ${[
+      "border-emerald-100 bg-gradient-to-br from-emerald-50 to-white",
+      "border-cyan-100 bg-gradient-to-br from-cyan-50 to-white",
+      "border-violet-100 bg-gradient-to-br from-violet-50 to-white",
+      "border-amber-100 bg-gradient-to-br from-amber-50 to-white",
+    ][index]}`}>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-bold text-slate-900">{plan.name}</h3>
+        <span className="rounded-full bg-white/80 px-2.5 py-1 text-xs font-bold text-slate-600">GST included</span>
+      </div>
+      <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
+        <p><span className="block text-xs text-slate-500">Daily</span><b>₹{plan.rates.Daily}</b></p>
+        <p><span className="block text-xs text-slate-500">Weekly</span><b>₹{plan.rates.Weekly}</b></p>
+        <p><span className="block text-xs text-slate-500">Monthly</span><b>₹{plan.rates.Monthly}</b></p>
+      </div>
+      <p className="mt-3 text-xs font-medium text-slate-600">{plan.batterySwapLabel} · {plan.serviceLabel}</p>
+    </div>
+  ))}
+  <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-100 to-white p-4">
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="font-bold text-slate-900">Rent to Own</h3>
+      <span className="rounded-full bg-white/80 px-2.5 py-1 text-xs font-bold text-slate-600">GST included</span>
+    </div>
+    <p className="mt-3 text-2xl font-black text-slate-900">₹{RTO_PLAN.dailyRate}<span className="text-sm font-semibold text-slate-500"> / day</span></p>
+    <p className="mt-2 text-xs font-medium text-slate-600">{RTO_PLAN.tenureMonths}-month term · refundable deposit</p>
+  </div>
+</div>
+
+<div className="hidden">
 
 <label className="block mb-3 font-bold text-[#0A1134]">
 Daily Rate (₹)
@@ -821,7 +858,7 @@ transition
 
 </div>
 
-<div>
+<div className="hidden">
 
 <label className="block mb-3 font-bold text-[#0A1134]">
 Weekly Rate (₹)
@@ -850,7 +887,7 @@ transition
 
 </div>
 
-<div>
+<div className="hidden">
 
 <label className="block mb-3 font-bold text-[#0A1134]">
 Monthly Rate (₹)
@@ -879,7 +916,7 @@ transition
 
 </div>
 
-<div>
+<div className="hidden">
 
 <label className="block mb-3 font-bold text-[#0A1134]">
 Hourly Rate (₹)
@@ -908,7 +945,7 @@ transition
 
 </div>
 
-<div>
+<div className="hidden">
 
 <label className="block mb-3 font-bold text-[#0A1134]">
 Rent to Own Daily (₹)
@@ -940,7 +977,7 @@ transition
 
 </div>
 
-<div>
+<div className="hidden">
 
 <label className="block mb-3 font-bold text-[#0A1134]">
 Rent to Own Months
@@ -1013,7 +1050,7 @@ Minimum ₹1,500; the chosen deposit is shown to the rider before payment.
 <div className="lg:col-span-2">
 <SectionHeader
 title="Vehicle Status & IoT"
-subtitle="Device telemetry supplies battery and GPS readings after the first authenticated check-in."
+subtitle="Yard readiness controls booking availability. Missing battery or GPS telemetry does not hide an otherwise ready scooter."
 />
 </div>
 
@@ -1043,7 +1080,15 @@ Lock Status
 Vehicle Status
 </label>
 
-<div className="flex min-h-14 items-center rounded-2xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-600">Maintenance · activate only after battery and safety checks</div>
+<select
+  value={formData.vehicleStatus}
+  onChange={(e) => setFormData({ ...formData, vehicleStatus: e.target.value })}
+  className="h-14 w-full rounded-2xl border border-pink-100 bg-white px-4 font-semibold text-slate-800 focus:border-[#FF165E] focus:outline-none focus:ring-2 focus:ring-pink-200"
+>
+  <option value="Available">Available · show on rider booking</option>
+  <option value="Maintenance">Maintenance · hide from booking</option>
+</select>
+<p className="mt-2 text-xs text-slate-500">Choose Available after the yard has checked the scooter is physically ready. Battery Smart and Nexular readings can arrive later.</p>
 
 </div>
 
