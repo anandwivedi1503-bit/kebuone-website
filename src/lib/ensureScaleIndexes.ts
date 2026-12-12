@@ -21,6 +21,7 @@ import StaffLocationSnapshot from "@/models/StaffLocationSnapshot";
 import StaffMessage from "@/models/StaffMessage";
 import StaffReport from "@/models/StaffReport";
 import StaffShift from "@/models/StaffShift";
+import ExternalDataAccess from "@/models/ExternalDataAccess";
 
 type ScaleIndexStatus = {
   state: "pending" | "checking" | "ready" | "failed";
@@ -670,4 +671,5 @@ async function createScaleIndexes() {
   await createIndexSafe(() => StaffLocationSnapshot.createIndexes(), "staff attendance location retention");
   await createIndexSafe(() => StaffReport.createIndexes(), "staff reports");
   await createIndexSafe(() => StaffMessage.createIndexes(), "staff messages");
+  await createIndexSafe(() => ExternalDataAccess.createIndexes(), "external vendor data access");
 }

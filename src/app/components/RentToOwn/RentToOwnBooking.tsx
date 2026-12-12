@@ -22,6 +22,7 @@ import RiderComplaintTicket from "../BikeBooking/RiderComplaintTicket";
 import {
   shouldAutoResumeOpenBooking,
   loadRtoDraft,
+  clearRiderBookingLock,
   markRiderBookingLock,
   rememberRiderProfile,
   saveRtoDraft,
@@ -478,6 +479,26 @@ export default function RentToOwnBooking() {
     }
   };
 
+  const handleExpiredReservation = (message = "") => {
+    clearRiderBookingLock();
+    setBookingId("");
+    setBookingMongoId("");
+    setCertificateNumber("");
+    setPendingAmount(0);
+    setPickupOtp("");
+    setPaymentSuccess(false);
+    setRideStatus("");
+    setPickupOtpVerified(false);
+    setSelectedBike("");
+    setPaymentLoading(false);
+    setStep(3);
+    setError(
+      message ||
+        "Your 4-minute scooter hold expired and the scooter was released. Review your Rent to Own details and reserve again."
+    );
+    void loadData(city, true);
+  };
+
   const payWithRazorpay = async () => {
     setError("");
     setPaymentLoading(true);
@@ -515,6 +536,10 @@ export default function RentToOwnBooking() {
       }
       const orderData = await orderRes.json();
       if (!orderData.success) {
+        if (orderRes.status === 410) {
+          handleExpiredReservation(orderData.message);
+          return;
+        }
         setError(orderData.message || "Unable to start payment.");
         setPaymentLoading(false);
         return;
@@ -680,6 +705,10 @@ export default function RentToOwnBooking() {
       });
       const orderData = await orderRes.json();
       if (!orderData.success) {
+        if (orderRes.status === 410) {
+          handleExpiredReservation(orderData.message);
+          return;
+        }
         setError(orderData.message || "Wallet payment failed.");
         return;
       }

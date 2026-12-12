@@ -38,7 +38,10 @@ export async function getYardQueue(session: AdminSessionInfo) {
     );
 
   const bookingIds = await scopedBookingIds(session);
-  const liveBookingsQuery = sessionCanOpen(session, "users")
+  const canRunYardRideDesk = ["bookings", "fleet", "hub"].some((dashboard) =>
+    sessionCanOpen(session, dashboard)
+  );
+  const liveBookingsQuery = canRunYardRideDesk
     ? Booking.find(
         scope({
           rideStatus: { $in: LIVE_RIDES },

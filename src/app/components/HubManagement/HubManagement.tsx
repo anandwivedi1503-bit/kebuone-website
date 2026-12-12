@@ -10,7 +10,15 @@ import KPICard from "../DashboardUI/KPICard";
 import SectionHeader from "../DashboardUI/SectionHeader";
 import ActionButton from "../DashboardUI/ActionButton";
 
-export default function HubManagement() {
+type HubManagementProps = {
+  canOpenYardDesk?: boolean;
+  onOpenYardDesk?: () => void;
+};
+
+export default function HubManagement({
+  canOpenYardDesk = false,
+  onOpenYardDesk,
+}: HubManagementProps) {
 
 const [saving, setSaving] = useState(false);
 
@@ -167,6 +175,26 @@ title="Hub Management"
 subtitle="Register and configure operational hubs across the EVUDDY network."
 
 />
+
+<div className="mb-5 flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+  <div>
+    <p className="font-bold text-emerald-950">Pickup and return OTPs are in Hub Dashboard</p>
+    <p className="mt-1 text-sm text-emerald-800">
+      Hub Management is for hub setup. Open the yard desk to view vehicles, prepare pickup OTPs, and verify ride returns.
+    </p>
+  </div>
+  {canOpenYardDesk ? (
+    <button
+      type="button"
+      onClick={onOpenYardDesk}
+      className="min-h-11 shrink-0 rounded-xl bg-emerald-700 px-4 py-2 font-bold text-white hover:bg-emerald-800"
+    >
+      Open Hub Dashboard
+    </button>
+  ) : (
+    <span className="text-sm font-semibold text-emerald-900">Ask the super admin to grant Hub Dashboard access.</span>
+  )}
+</div>
 
 <KPIGrid>
 

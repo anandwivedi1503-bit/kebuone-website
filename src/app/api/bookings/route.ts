@@ -172,6 +172,7 @@ export async function GET(req: Request) {
     const gate = await requireAdminDashboards(...API_DASHBOARDS.bookingsRead);
     if (gate.error) return gate.error;
     await connectDB();
+    await maybeSweepUnpaidBookings();
 
     const parsed = parseListQuery(req);
     const { page, limit, skip, cursor, q, rideStatus, paymentStatus, rentalMode } = parsed;
@@ -354,7 +355,7 @@ export async function POST(req: Request) {
 
    try {
     await connectDB();
-    void maybeSweepUnpaidBookings();
+    await maybeSweepUnpaidBookings();
 
     session = await mongoose.startSession();
     session.startTransaction();

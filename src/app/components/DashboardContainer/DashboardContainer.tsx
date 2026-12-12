@@ -197,7 +197,10 @@ export default function DashboardContainer() {
           {activeDashboard === "fleet" && show("fleet") && <FleetDashboard />}
           {activeDashboard === "hub" && show("hub") && <HubDashboard />}
           {activeDashboard === "hubmanagement" && show("hubmanagement") && (
-            <HubManagement />
+            <HubManagement
+              canOpenYardDesk={show("hub")}
+              onOpenYardDesk={() => setActiveDashboard("hub")}
+            />
           )}
           {activeDashboard === "citymanagement" && show("citymanagement") && (
             <CityManagement />
