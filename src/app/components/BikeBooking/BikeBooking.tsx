@@ -1379,6 +1379,37 @@ referenceBy,
     }
   };
 
+  const handleExpiredReservation = (message = "") => {
+    clearRiderBookingLock();
+    setBookingDone(false);
+    setBookingMongoId("");
+    setBookingId("");
+    bookingMongoIdRef.current = "";
+    bookingIdRef.current = "";
+    setPaymentAmount("");
+    paymentAmountEditedRef.current = false;
+    setPaidAmount(0);
+    setPendingAmount(0);
+    setPaymentSuccess(false);
+    setPickupOtp("");
+    setRideEndOtp("");
+    setRideStatus("");
+    setPickupOtpVerified(false);
+    setRiderReturnedAt("");
+    setPaymentMessage("");
+    setPaymentLoading(false);
+    setBookingPaymentStatus("");
+    setReservedBike(null);
+    setReservedHub(null);
+    setSelectedBike("");
+    setStep(2);
+    setError(
+      message ||
+        "Your 4-minute scooter hold expired and the scooter was released. Choose an available scooter to start again."
+    );
+    void loadData(city, true);
+  };
+
   const payWithRazorpay = async () => {
     setError("");
     setPaymentMessage("");
@@ -1463,6 +1494,10 @@ referenceBy,
 
     if (!orderData.success) {
       setPaymentMessage("");
+      if (orderRes.status === 410) {
+        handleExpiredReservation(orderData.message);
+        return;
+      }
       setError(orderData.message || "Unable to create Razorpay order.");
       return;
     }
@@ -2002,6 +2037,10 @@ referenceBy,
     const orderData = await orderRes.json();
     if (!orderData.success) {
       setPaymentMessage("");
+      if (orderRes.status === 410) {
+        handleExpiredReservation(orderData.message);
+        return;
+      }
       setError(orderData.message || "Wallet payment failed.");
       setPaymentLoading(false);
       return;

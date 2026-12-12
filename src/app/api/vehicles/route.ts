@@ -36,6 +36,7 @@ import {
   parseListQuery,
   withNextCursor,
 } from "@/lib/listQuery";
+import { maybeSweepUnpaidBookings } from "@/lib/jobs/releaseUnpaidBookings";
 
 const registrationTypes = [
   "RTO",
@@ -568,6 +569,7 @@ export async function POST(req: Request) {
 export async function GET(req: Request) {
   try {
     await connectDB();
+      await maybeSweepUnpaidBookings();
 
     const session = await getAdminSession();
     const isAdmin = sessionHasAnyDashboard(

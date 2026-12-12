@@ -408,6 +408,12 @@ const filteredBookings = bookings.filter((booking) => {
 statusFilter === "ALL" ||
 booking.rideStatus === statusFilter;
 
+const expiredUnpaidHold =
+  booking.rideStatus === "Cancelled" &&
+  booking.cancelledBy === "System" &&
+  String(booking.cancellationReason || "").toLowerCase() === "unpaid reservation expired";
+const matchesExpiredHoldVisibility = !expiredUnpaidHold || statusFilter === "Cancelled";
+
 const matchesPayment =
 paymentFilter === "ALL" ||
 booking.paymentStatus === paymentFilter;
@@ -438,6 +444,7 @@ const matchesExtra =
 return (
 matchesSearch &&
 matchesStatus &&
+matchesExpiredHoldVisibility &&
 matchesPayment &&
 matchesMode &&
 matchesExtra
