@@ -4,7 +4,8 @@ import { pickupPaymentThreshold } from "@/lib/pickupPaymentRule";
 import { MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 import { isUnpaidPrePaymentReserve, type UnpaidReserveBooking } from "@/lib/unpaidPrePaymentReserve";
 
-export const UNPAID_RESERVE_TTL_MS = 30 * 60 * 1000;
+// Keep a short, consistent hold on fleet inventory when checkout is unpaid.
+export const UNPAID_RESERVE_TTL_MS = 10 * 60 * 1000;
 
 export type BookingPayTiming = {
   createdAt?: Date | string;

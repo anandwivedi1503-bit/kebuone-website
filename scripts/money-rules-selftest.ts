@@ -560,17 +560,38 @@ assert.ok(validateRiderPaymentAmount(sampleBooking, 2800).ok);
 assert.ok(
   !validateRiderPaymentAmount({ ...sampleBooking, receivedAmount: 1150, pendingAmount: 1650 }, 250).ok
 );
+assert.equal(UNPAID_RESERVE_TTL_MS, 10 * 60 * 1000);
+const reserveNow = Date.now();
+const unpaidReserve = {
+  _id: "abc",
+  createdAt: new Date(reserveNow - UNPAID_RESERVE_TTL_MS + 1000),
+  receivedAmount: 0,
+  paymentStatus: "Pending",
+  rideStatus: "Booked",
+  bookingId: "B1",
+  vehicleId: "V1",
+};
+assert.equal(isUnpaidReserveTimedOut(unpaidReserve, reserveNow), false);
 assert.equal(
   isUnpaidReserveTimedOut({
     _id: "abc",
-    createdAt: new Date(Date.now() - UNPAID_RESERVE_TTL_MS - 1000),
+    createdAt: new Date(reserveNow - UNPAID_RESERVE_TTL_MS - 1000),
     receivedAmount: 0,
     paymentStatus: "Pending",
     rideStatus: "Booked",
     bookingId: "B1",
     vehicleId: "V1",
-  }),
+  }, reserveNow),
   true
+);
+assert.equal(
+  isUnpaidReserveTimedOut({
+    ...unpaidReserve,
+    receivedAmount: 100,
+    paymentStatus: "Partial",
+    rideStatus: "Payment Pending",
+  }, reserveNow),
+  false
 );
 
 console.log("money-rules self-test ok");

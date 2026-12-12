@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type mongoose from "mongoose";
 
 import { recordJobHeartbeat } from "@/lib/jobHeartbeat";
+import { UNPAID_RESERVE_TTL_MS } from "@/lib/bookingReserveTimeout";
 import {
   abortOptionalTransaction,
   commitOptionalTransaction,
@@ -17,7 +18,6 @@ import JobLock from "@/models/JobLock";
 import Rider from "@/models/Rider";
 import Vehicle from "@/models/Vehicle";
 
-const UNPAID_TTL_MS = 30 * 60 * 1000;
 const ABANDONED_PARTIAL_TTL_MS = 24 * 60 * 60 * 1000;
 const STALLED_PICKUP_TTL_MS = 2 * 60 * 60 * 1000;
 const HELD_PRE_RIDE = ["Booked", "Reserved", "Payment Pending", "Ready For Pickup"];
@@ -136,10 +136,9 @@ async function releaseHeldBooking(
       { vehicleId: rawBooking.vehicleId, currentBookingId: rawBooking.bookingId },
       {
         $set: {
-          vehicleStatus:
-            Number(vehicle.batteryPercentage || 0) < 20
-              ? "Low Battery"
-              : "Available",
+          // The vehicle was available before this unpaid reservation. Missing
+          // telemetry must not strand it in Low Battery after release.
+          vehicleStatus: "Available",
           assignedRider: "",
           currentBookingId: "",
           currentRiderId: "",
@@ -172,7 +171,7 @@ async function releaseHeldBooking(
 }
 
 export async function releaseUnpaidBookings(limit = 50) {
-  const unpaidCutoff = new Date(Date.now() - UNPAID_TTL_MS);
+  const unpaidCutoff = new Date(Date.now() - UNPAID_RESERVE_TTL_MS);
   const partialCutoff = new Date(Date.now() - ABANDONED_PARTIAL_TTL_MS);
 
   const stalledCutoff = new Date(Date.now() - STALLED_PICKUP_TTL_MS);
