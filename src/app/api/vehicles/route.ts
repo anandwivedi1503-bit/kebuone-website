@@ -11,6 +11,8 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 
 import Vehicle from "@/models/Vehicle";
+import { allocateVehicleStickerCode } from "@/lib/allocateVehicleStickerCode";
+import { withVehicleStickerCodes } from "@/lib/vehicleStickerCode";
 import Hub, {
   IHub,
 } from "@/models/Hub";
@@ -425,8 +427,11 @@ export async function POST(req: Request) {
      * Only explicitly allowed fields
      * are written to MongoDB.
      */
-    const vehicle =
-      await Vehicle.create({
+    let vehicle: Awaited<ReturnType<typeof Vehicle.create>> | null = null;
+    for (let attempt = 0; attempt < 5 && !vehicle; attempt += 1) {
+      const stickerCode = await allocateVehicleStickerCode(chassisNumber);
+      try {
+        vehicle = await Vehicle.create({
         vehicleId,
 
         registrationNumber,
@@ -434,6 +439,7 @@ export async function POST(req: Request) {
         registrationType,
 
         chassisNumber,
+        stickerCode,
         color,
         controllerNumber,
 
@@ -506,6 +512,32 @@ export async function POST(req: Request) {
 
         updatedBy: "Admin",
       });
+      } catch (error) {
+        const mongoError = error as {
+          code?: number;
+          keyPattern?: Record<string, unknown>;
+          keyValue?: Record<string, unknown>;
+        };
+        const stickerCollision =
+          mongoError.code === 11000 &&
+          Boolean(mongoError.keyPattern?.stickerCode || mongoError.keyValue?.stickerCode);
+        if (stickerCollision && attempt < 4) continue;
+        if (mongoError.code === 11000) {
+          return NextResponse.json(
+            { success: false, errors: ["Vehicle ID, registration number, chassis number, or sticker code already exists."] },
+            { status: 409 }
+          );
+        }
+        throw error;
+      }
+    }
+
+    if (!vehicle) {
+      return NextResponse.json(
+        { success: false, message: "Could not allocate a unique scooter sticker code." },
+        { status: 503 }
+      );
+    }
 
     return NextResponse.json(
       {
@@ -583,8 +615,9 @@ export async function GET(req: Request) {
           },
         ]),
       ]);
+      const rowsWithStickerCodes = withVehicleStickerCodes(vehicleRows);
       const payload = listResponseFromPage(
-        vehicleRows.map((vehicle) => {
+        rowsWithStickerCodes.map((vehicle) => {
           const telemetryFresh = hasRecentVehiclePing(vehicle.lastPingTime);
           return {
             ...vehicle,
@@ -695,6 +728,8 @@ export async function GET(req: Request) {
         .select(
           [
             "vehicleId",
+            "stickerCode",
+            "chassisNumber",
             "registrationNumber",
             "vehicleType",
             "vehicleModel",
@@ -723,7 +758,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       success: true,
-      data: vehicles.map((vehicle) => {
+      data: withVehicleStickerCodes(vehicles).map((vehicle) => {
         const telemetryFresh = hasRecentVehiclePing(vehicle.lastPingTime);
         const { lastPingTime: _lastPingTime, ...publicVehicle } = vehicle;
         return {

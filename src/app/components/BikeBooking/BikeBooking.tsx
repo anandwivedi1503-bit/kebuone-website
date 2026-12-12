@@ -58,6 +58,7 @@ type MineBooking = {
   _id?: string;
   bookingId?: string;
   vehicleId?: string;
+  vehicleStickerCode?: string;
   vehicleModel?: string;
   vehicleNumber?: string;
   batteryPercentage?: number | null;
@@ -108,6 +109,7 @@ type RazorpayOptions = import("@/types/razorpay-window").RazorpayCheckoutOptions
 type Vehicle = {
   _id: string;
   vehicleId: string;
+  stickerCode?: string;
   registrationNumber?: string;
   chassisNumber?: string;
   vehicleType?: string;
@@ -380,6 +382,7 @@ const [pickupOtp, setPickupOtp] = useState("");
     setReservedBike({
       _id: String(active.vehicleId || ""),
       vehicleId: String(active.vehicleId || ""),
+      stickerCode: String(active.vehicleStickerCode || ""),
       vehicleModel: active.vehicleModel,
       registrationNumber: active.vehicleNumber,
       batteryPercentage: active.batteryPercentage,
@@ -1346,6 +1349,7 @@ referenceBy,
       setReservedBike({
         ...(currentBike || ({} as Vehicle)),
         vehicleId: bookingData.data.vehicleId || currentBike?.vehicleId || selectedBike,
+        stickerCode: bookingData.data.vehicleStickerCode || currentBike?.stickerCode,
         vehicleModel: bookingData.data.vehicleModel || currentBike?.vehicleModel,
         registrationNumber:
           bookingData.data.vehicleNumber || currentBike?.registrationNumber,
@@ -2642,6 +2646,7 @@ cursor-pointer
                     {filteredBikes.map((bike) => {
                       const isSelected = selectedBike === bike.vehicleId;
                       const price = getPlanRate(bike, rentalMode);
+                      const scooterStickerCode = bike.stickerCode || bike.vehicleId.slice(-3);
 
                       return (
                         <button
@@ -2693,7 +2698,12 @@ font-black
 tracking-[-0.03em]
 text-[#0F172A]
 "
->{bike.vehicleId}</h4>
+                            >Scooter</h4>
+                            {scooterStickerCode ? (
+                              <span className="mt-1 inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-emerald-800">
+                                Sticker #{scooterStickerCode}
+                              </span>
+                            ) : null}
                             {isSelected && (
 
 <div
@@ -2980,7 +2990,7 @@ text-[#0F172A]
 
     <Summary label="Rider ID" value={riderId || "-"} />
 
-    <Summary label="Vehicle ID" value={selectedBike} />
+    <Summary label="Scooter sticker code" value={currentBike?.stickerCode ? `#${currentBike.stickerCode}` : "Assigned on confirmation"} />
 
     <Summary
       label="Vehicle Model"
@@ -3598,7 +3608,7 @@ lg:p-8
                       ["Phone", riderPhone || "-"],
                       ["City", city || "-"],
                       ["Hub", hubLabel || "-"],
-                      ["Bike", selectedBike || "-"],
+                      ["Scooter sticker code", currentBike?.stickerCode ? `#${currentBike.stickerCode}` : "-"],
                       ["Model", currentBike?.vehicleModel || "-"],
                       ["Registration", currentBike?.registrationNumber || "-"],
                       ["Rental", formatINR(rentalAmount)],
@@ -3639,7 +3649,7 @@ lg:p-8
                 displayHub.hubLocation !== displayHub.hubName ? (
                   <Summary label="Yard address" value={String(displayHub.hubLocation)} />
                 ) : null}
-                <Summary label="Bike" value={selectedBike || "-"} />
+                <Summary label="Scooter sticker code" value={currentBike?.stickerCode ? `#${currentBike.stickerCode}` : "-"} />
                 <Summary
   label="Model"
   value={currentBike?.vehicleModel || "-"}

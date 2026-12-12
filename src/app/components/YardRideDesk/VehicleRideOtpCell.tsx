@@ -5,6 +5,9 @@ import CashCollectForm from "./CashCollectForm";
 
 type BookingLite = {
   bookingId?: string;
+  userName?: string;
+  userPhone?: string;
+  vehicleStickerCode?: string;
   pendingAmount?: number;
   paymentStatus?: string;
   rideStatus?: string;
@@ -22,6 +25,8 @@ type BookingLite = {
 
 type VehicleLite = {
   vehicleId?: string;
+  stickerCode?: string;
+  chassisNumber?: string;
   currentBookingId?: string;
   vehicleStatus?: string;
   currentHub?: string;
@@ -52,6 +57,7 @@ export default function VehicleRideOtpCell({
   const pickupVerified = Boolean(booking?.pickupOTPVerified);
   const isRentToOwn = String(booking?.rentalMode || "") === "Rent To Own";
   const ownershipDone = Boolean(booking?.ownershipTransferred);
+  const stickerCode = String(vehicle.stickerCode || booking?.vehicleStickerCode || "").trim();
   const endOtpReady = Boolean(booking?.rideEndOTPGenerated || booking?.riderReturnedAt);
   const deskStatuses = [
     "Booked",
@@ -157,40 +163,53 @@ export default function VehicleRideOtpCell({
     });
 
   return (
-    <div className="min-w-[220px] space-y-2 text-left">
-      <p className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700">
-        Scooter sticker ID: <span className="font-mono">{vehicle.vehicleId || "Not assigned"}</span>
+    <div className="min-w-[230px] space-y-2.5 text-left">
+      <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold uppercase tracking-wide text-emerald-900">
+        Scooter sticker <span className="ml-1 font-mono text-base">{stickerCode ? `#${stickerCode}` : "Not assigned"}</span>
       </p>
+      <p className="text-xs font-medium text-slate-500">Fleet ID: {vehicle.vehicleId || "Not assigned"}</p>
       <p className="text-xs font-semibold text-slate-500">{bookingId}</p>
+      {booking?.userName || booking?.userPhone ? (
+        <p className="rounded-lg bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700">
+          Rider: {booking.userName || "Name unavailable"}{booking.userPhone ? ` · ${booking.userPhone}` : ""}
+        </p>
+      ) : null}
       {pending > 0.009 ? (
         <CashCollectForm bookingId={bookingId} pendingAmount={pending} onDone={onDone} />
       ) : null}
       {needsPickupPreparation ? (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void preparePickup()}
-          className="h-10 w-full rounded-xl bg-[#0A1134] text-sm font-bold text-white disabled:opacity-60"
-        >
-          {busy ? "Preparing..." : "Prepare pickup OTP"}
-        </button>
+        <div className="space-y-1.5">
+          <p className="text-xs font-bold uppercase tracking-wide text-slate-700">Pickup handover · Step 1</p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void preparePickup()}
+            className="h-10 w-full rounded-xl bg-[#0A1134] text-sm font-bold text-white disabled:opacity-60"
+          >
+            {busy ? "Preparing..." : "Prepare pickup OTP"}
+          </button>
+          <p className="text-xs leading-4 text-slate-500">After preparation, the rider shares the OTP from Book EV. Enter it here to verify and unlock.</p>
+        </div>
       ) : null}
       {status === "Ready For Pickup" && !pickupVerified && pickupGenerated ? (
         <>
           {!showPickupOtpForm ? (
-            <button
-              type="button"
-              onClick={() => setShowPickupOtpForm(true)}
-              className="h-10 w-full rounded-xl bg-[#16A34A] text-sm font-bold text-white"
-            >
-              Start ride · enter pickup OTP
-            </button>
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-700">Pickup handover · Step 2</p>
+              <button
+                type="button"
+                onClick={() => setShowPickupOtpForm(true)}
+                className="h-10 w-full rounded-xl bg-[#16A34A] text-sm font-bold text-white"
+              >
+                Enter rider’s pickup OTP
+              </button>
+            </div>
           ) : (
             <>
               <input
                 value={pickupOtp}
                 onChange={(e) => setPickupOtp(e.target.value)}
-                placeholder="Pickup OTP from rider"
+                placeholder="Enter pickup OTP from rider"
                 inputMode="numeric"
                 maxLength={6}
                 className="h-10 w-full rounded-xl border px-3 text-sm"
@@ -235,10 +254,11 @@ export default function VehicleRideOtpCell({
         </p>
       ) : status === "In Ride" && endOtpReady ? (
         <>
+          <p className="text-xs font-bold uppercase tracking-wide text-slate-700">Ride return · enter rider’s ride-end OTP</p>
           <input
             value={rideEndOtp}
             onChange={(e) => setRideEndOtp(e.target.value)}
-            placeholder="Ride end OTP"
+            placeholder="Enter ride-end OTP"
             className="h-10 w-full rounded-xl border px-3 text-sm"
           />
           <input
@@ -253,7 +273,7 @@ export default function VehicleRideOtpCell({
             onClick={() => void takeBack()}
             className="h-10 w-full rounded-xl bg-[#0F172A] text-sm font-bold text-white disabled:opacity-60"
           >
-            {busy ? "Returning..." : "Take back"}
+            {busy ? "Confirming return..." : "Verify OTP and confirm return"}
           </button>
         </>
       ) : status === "Completed" ? (
