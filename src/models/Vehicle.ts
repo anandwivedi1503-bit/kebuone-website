@@ -38,6 +38,13 @@ const VehicleSchema = new mongoose.Schema(
       maxlength: 50,
     },
 
+    stickerCode: {
+      type: String,
+      trim: true,
+      match: /^\d{3}$/,
+      default: undefined,
+    },
+
     color: {
       type: String,
       trim: true,
@@ -353,6 +360,14 @@ const VehicleSchema = new mongoose.Schema(
 
 // Indexes
 VehicleSchema.index({ vehicleStatus: 1 });
+VehicleSchema.index(
+  { stickerCode: 1 },
+  {
+    unique: true,
+    name: "unique_vehicle_sticker_code",
+    partialFilterExpression: { stickerCode: { $type: "string", $gt: "" } },
+  }
+);
 VehicleSchema.index({ currentHub: 1 });
 VehicleSchema.index({ batteryPercentage: 1 });
 VehicleSchema.index({ currentBookingId: 1 });

@@ -9,6 +9,7 @@ import { sessionCanOpen } from "@/lib/adminCan";
 import { connectDB } from "@/lib/mongodb";
 import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
 import { redactBookingOtps } from "@/lib/listQuery";
+import { getVehicleStickerCode } from "@/lib/vehicleStickerCode";
 import {
   hasPickupPaymentMinimum,
   isPickupOtpTestRider,
@@ -45,7 +46,7 @@ export async function getYardQueue(session: AdminSessionInfo) {
         })
       )
         .select(
-          "bookingId vehicleId riderId userName userPhone rideStatus paymentStatus receivedAmount pendingAmount paymentDue rateApplied totalAmount gstAmount securityDeposit rentalMode currentHub startHub currentBookingId createdAt pickupOTP pickupOTPExpiry pickupOTPVerified rideEndOTP riderReturnedAt"
+          "bookingId vehicleId vehicleStickerCode chassisNumber riderId userName userPhone rideStatus paymentStatus receivedAmount pendingAmount paymentDue rateApplied totalAmount gstAmount securityDeposit rentalMode currentHub startHub currentBookingId createdAt pickupOTP pickupOTPExpiry pickupOTPVerified rideEndOTP riderReturnedAt"
         )
         .sort({ updatedAt: -1 })
         .limit(120)
@@ -117,6 +118,7 @@ export async function getYardQueue(session: AdminSessionInfo) {
       const pickupOtpTestMode = isPickupOtpTestRider(paymentMinimumBooking);
       return {
         ...redactBookingOtps(booking),
+        vehicleStickerCode: getVehicleStickerCode(booking),
         pickupOtpTestMode,
         pickupPaymentMinimumMet: hasPickupPaymentMinimum(paymentMinimumBooking),
         pickupPaymentTopUp: pickupPaymentTopUp(paymentMinimumBooking),

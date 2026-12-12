@@ -35,6 +35,7 @@ import { writeAudit } from "@/lib/writeAudit";
 import { nextBookingId } from "@/lib/nextBookingId";
 import { clientIp, rateLimitAllowed } from "@/lib/rateLimit";
 import { maybeSweepUnpaidBookings } from "@/lib/jobs/releaseUnpaidBookings";
+import { getVehicleStickerCode } from "@/lib/vehicleStickerCode";
 import { riderQualifiesForFirstRideFree } from "@/lib/firstRide";
 import { cancelUnpaidPrePaymentReserveInSession } from "@/lib/cancelUnpaidPrePaymentReserve";
 import { isUnpaidPrePaymentReserve } from "@/lib/unpaidPrePaymentReserve";
@@ -79,6 +80,8 @@ function bookingClientPayload(booking: {
   receivedAmount?: number;
   paymentStatus?: string;
   vehicleId?: string;
+  vehicleStickerCode?: string;
+  chassisNumber?: string;
   vehicleModel?: string;
   rtoCertificateNumber?: string;
   pickupOTP?: string;
@@ -108,6 +111,7 @@ function bookingClientPayload(booking: {
     receivedAmount: booking.receivedAmount,
     paymentStatus: booking.paymentStatus,
     vehicleId: booking.vehicleId,
+    vehicleStickerCode: getVehicleStickerCode(booking),
     vehicleModel: booking.vehicleModel,
     rtoCertificateNumber: booking.rtoCertificateNumber,
     pickupOTP: booking.pickupOTP,
@@ -306,6 +310,7 @@ export async function GET(req: Request) {
           };
           return {
             ...redactBookingOtps(booking),
+            vehicleStickerCode: getVehicleStickerCode(booking),
             pickupOtpTestMode: isPickupOtpTestRider(paymentBooking),
             pickupPaymentMinimumMet: hasPickupPaymentMinimum(paymentBooking),
             pickupPaymentTopUp: pickupPaymentTopUp(paymentBooking),
@@ -1071,6 +1076,7 @@ new mongoose.Types.ObjectId().toString(),
 
       vehicleId: vehicle.vehicleId,
       vehicleNumber: vehicle.registrationNumber,
+      vehicleStickerCode: getVehicleStickerCode(vehicle),
       chassisNumber: vehicle.chassisNumber,
 
       vehicleType:

@@ -24,12 +24,14 @@ import {
 import Booking from "@/models/Booking";
 import Rider from "@/models/Rider";
 import Vehicle from "@/models/Vehicle";
+import { getVehicleStickerCode } from "@/lib/vehicleStickerCode";
 
 export const runtime = "nodejs";
 
 const BOOKING_PUBLIC_SELECT = "-rideStartOTP -securityDepositShortfall";
 
 function riderBookingPayload(value: Record<string, unknown>) {
+  value.vehicleStickerCode = getVehicleStickerCode(value);
   const heldBeforeRefund = Number(value.securityDepositHeld || 0);
   const required = Number(value.securityDepositRequired || value.securityDeposit || 0);
   const refunded = value.securityDepositRefunded === true;

@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   X,
+  ArrowLeft,
   ChevronRight,
   Building2,
   Wallet,
@@ -19,7 +20,7 @@ import FestiveLogo from "@/app/components/Festive/FestiveLogo";
 import SessionExit from "@/app/components/SessionExit/SessionExit";
 import NavbarErrorBoundary from "./NavbarErrorBoundary";
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 const navLinks = [
   { title: "Home", href: "/" },
@@ -46,6 +47,8 @@ function isHandsetScreen() {
 
 function NavbarInner() {
   const pathname = usePathname();
+  const router = useRouter();
+  const showBackButton = pathname !== "/";
   const hideSessionExitOnBooking =
     pathname.startsWith("/book-bike") || pathname.startsWith("/rent-to-own");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -105,6 +108,14 @@ function NavbarInner() {
     if (checkbox instanceof HTMLInputElement) checkbox.checked = false;
   };
 
+  const goBack = () => {
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.back();
+      return;
+    }
+    router.push("/");
+  };
+
   return (
     <nav
       data-compact-nav={compactNav ? "true" : "false"}
@@ -116,6 +127,17 @@ function NavbarInner() {
         </Link>
 
         <div className="nav-desktop-row min-w-0 flex-1 items-center justify-center gap-[clamp(0.4rem,1vw,1.5rem)]">
+          {showBackButton ? (
+            <button
+              type="button"
+              onClick={goBack}
+              className="nav-back-button"
+              aria-label="Go back to the previous page"
+              title="Go back"
+            >
+              <ArrowLeft size={17} />
+            </button>
+          ) : null}
           {navLinks.map((item) => (
             <Link
               key={item.title}
@@ -161,6 +183,17 @@ function NavbarInner() {
         </div>
 
         <div className="nav-phone-toggle">
+          {showBackButton ? (
+            <button
+              type="button"
+              onClick={goBack}
+              className="nav-back-button"
+              aria-label="Go back to the previous page"
+              title="Go back"
+            >
+              <ArrowLeft size={19} />
+            </button>
+          ) : null}
           {riderLoggedIn && <RiderAccountMenu compact />}
           <input
             id="evuddy-nav-menu"

@@ -526,6 +526,9 @@ const pickupOtpReady = (booking: any) =>
     generatedPickupOTP[booking._id]
   );
 
+const rideEndOtpReady = (booking: any) =>
+  Boolean(booking.rideEndOTPGenerated || booking.riderReturnedAt);
+
 return(
 
 <PageContainer>
@@ -534,7 +537,7 @@ return(
 
 title="Booking Management"
 
-subtitle="Same live booking ledger as Wallet, Refunds, Transactions and Hub. Razorpay, wallet credit, or cash at the yard all update paid vs pending here."
+subtitle="Same live booking ledger as Wallet, Refunds, Transactions and Hub. Pickup: prepare the OTP after payment, then enter the rider’s code here. Return: wait for the rider to swipe Ride end, then enter that OTP here."
 
 />
 
@@ -682,6 +685,7 @@ rightContent={
       BookingID: b.bookingId,
       Customer: b.userName,
       Phone: b.userPhone,
+      ScooterSticker: b.vehicleStickerCode ? `#${b.vehicleStickerCode}` : "",
       Vehicle: b.vehicleId,
       Model: b.vehicleModel,
       Registration: b.vehicleNumber,
@@ -1016,7 +1020,8 @@ transition
 </td>
 
 <td className="px-6 py-5">
-  <div className="font-semibold">{booking.vehicleId || "-"}</div>
+  <div className="font-bold text-emerald-800">Sticker #{booking.vehicleStickerCode || "—"}</div>
+  <div className="text-xs font-semibold text-slate-600">Fleet ID: {booking.vehicleId || "-"}</div>
   <div className="text-xs text-slate-500">
     {booking.vehicleModel || "Model -"}
   </div>
@@ -1360,7 +1365,7 @@ disabled:cursor-not-allowed
         }}
         className="rounded-lg bg-[#18B368] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
       >
-        Enter rider OTP
+        Step 2 · Enter rider pickup OTP
       </button>
     ) : (
       <button
@@ -1368,7 +1373,7 @@ disabled:cursor-not-allowed
         onClick={() => void generatePickupOTP(booking)}
         className="rounded-lg bg-[#0A1134] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
       >
-        {processingId === booking._id ? "Preparing..." : "Prepare pickup OTP"}
+        {processingId === booking._id ? "Preparing..." : "Step 1 · Prepare pickup OTP"}
       </button>
     )
   ) : (
@@ -1393,7 +1398,7 @@ onClick={()=>generatePickupOTP(booking)}
 className="rounded-lg bg-[#0A1134] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
 >
 
-{processingId===booking._id ? "Loading..." : "Prepare pickup OTP"}
+{processingId===booking._id ? "Loading..." : "Step 1 · Prepare pickup OTP"}
 
 </button>
 
@@ -1412,7 +1417,7 @@ onClick={() => {
 }}
 className="rounded-lg bg-[#18B368] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
 >
-Enter rider OTP
+Step 2 · Enter rider pickup OTP
 </button>
 </div>
 
@@ -1442,6 +1447,10 @@ View
   <div className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs font-semibold text-amber-900">
     Remaining {rupees(booking.pendingAmount)}. Collect cash at yard or rider pays on Book EV. Ride end OTP only after ₹0 pending.
   </div>
+) : !rideEndOtpReady(booking) ? (
+  <div className="rounded-lg border border-sky-200 bg-sky-50 p-2 text-xs font-semibold text-sky-900">
+    Waiting for the rider to tap Ride end in Book EV. OTP entry appears after that.
+  </div>
 ) : (
 <button
 disabled={processingId === booking._id}
@@ -1469,7 +1478,7 @@ disabled:opacity-50
 disabled:cursor-not-allowed
 "
 >
-{processingId === booking._id ? "Ending..." : "Enter Ride End OTP"}
+{processingId === booking._id ? "Opening..." : "Enter rider’s ride-end OTP"}
 </button>
 )}
 
@@ -2118,6 +2127,9 @@ Booking :
 {selectedRideBooking.bookingId}
 </strong>
 </p>
+<p className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-900">
+  Hand over scooter sticker #{selectedRideBooking.vehicleStickerCode || "—"} only after the rider’s KYC identity and pickup OTP are verified.
+</p>
 
 <div className="mt-6">
 
@@ -2214,6 +2226,9 @@ Booking :
 {" "}
 {selectedEndRideBooking.bookingId}
 </strong>
+</p>
+<p className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-900">
+  Confirm the returned scooter is sticker #{selectedEndRideBooking.vehicleStickerCode || "—"} before closing this ride.
 </p>
 {Number(selectedEndRideBooking.pendingAmount || 0) > 0 ? (
   <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">

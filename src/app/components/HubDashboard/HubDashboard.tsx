@@ -178,13 +178,13 @@ color="yellow"
 <DashboardCard>
   <h2 className="mb-2 text-2xl font-black text-[#0A1134]">Yard vehicles</h2>
   <p className="mb-4 text-sm text-slate-500">
-    Enter the pickup OTP the rider tells you to unlock. Remaining must be ₹0, then the rider swipes Ride end to generate OTP — same pattern as pickup. Rent to Own bikes stay with the rider.
+    Pickup: first prepare the OTP, then enter the code shown in the rider’s Book EV screen here after checking the rider’s approved ID. Return: the rider taps Ride end, then you enter their ride-end OTP in this same vehicle row. Stick the scooter code on the vehicle for quick matching.
   </p>
   <div className="overflow-x-auto">
     <table className="min-w-full text-sm">
       <thead>
         <tr className="border-b text-left text-slate-500">
-          <th className="px-3 py-3">Vehicle</th>
+          <th className="px-3 py-3">Scooter code / fleet ID</th>
           <th className="px-3 py-3">Hub</th>
           <th className="px-3 py-3">Status</th>
           <th className="px-3 py-3">OTP</th>
@@ -207,7 +207,8 @@ color="yellow"
             .map((vehicle) => (
               <tr key={vehicle._id} className="border-b border-slate-100">
                 <td className="px-3 py-3 font-semibold">
-                  {vehicle.vehicleId}
+                  <span className="block text-emerald-800">Sticker #{vehicle.stickerCode || "—"}</span>
+                  <span className="text-xs text-slate-700">{vehicle.vehicleId}</span>
                   <div className="text-xs text-slate-500">{vehicle.registrationNumber || ""}</div>
                 </td>
                 <td className="px-3 py-3">{vehicle.currentHub}</td>

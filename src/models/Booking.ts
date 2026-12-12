@@ -77,6 +77,13 @@ vehicleNumber: {
   default: "",
 },
 
+vehicleStickerCode: {
+  type: String,
+  trim: true,
+  match: /^\d{3}$/,
+  default: "",
+},
+
 chassisNumber: {
   type: String,
   trim: true,

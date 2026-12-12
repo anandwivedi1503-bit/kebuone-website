@@ -105,6 +105,7 @@ const filteredVehicles = vehicles.filter(
 const query = searchTerm.toLowerCase();
 
 const matchesSearch =
+vehicle.stickerCode?.toLowerCase().includes(query) ||
 vehicle.vehicleId?.toLowerCase().includes(query) ||
 vehicle.registrationNumber?.toLowerCase().includes(query) ||
 vehicle.vehicleModel?.toLowerCase().includes(query) ||
@@ -188,7 +189,9 @@ subtitle="Same vehicles and booking money as Hub and Booking Management. Yard ca
 <DashboardActions
   filename="fleet-vehicles"
   rows={filteredVehicles.map((vehicle) => ({
+    stickerCode: vehicle.stickerCode ? `#${vehicle.stickerCode}` : "",
     vehicleId: vehicle.vehicleId,
+    chassisNumber: vehicle.chassisNumber,
     hubName: vehicle.hubName,
     status: vehicle.vehicleStatus,
     battery: hasFreshBattery(vehicle) ? vehicle.batteryPercentage : "No live reading",
@@ -401,7 +404,8 @@ filteredVehicles.map((vehicle) => (
         >
 
           <td className="px-6 py-5 font-semibold">
-            {vehicle.vehicleId}
+            <span className="block text-emerald-800">Sticker #{vehicle.stickerCode || "—"}</span>
+            <span className="text-xs text-slate-600">{vehicle.vehicleId}</span>
           </td>
 
           <td className="px-6 py-5 text-sm">
