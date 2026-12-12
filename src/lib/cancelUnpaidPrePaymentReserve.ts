@@ -41,11 +41,12 @@ export async function cancelUnpaidPrePaymentReserve(
 
     if (vehicle && vehicle.currentBookingId === booking.bookingId) {
       await Vehicle.updateOne(
-        { vehicleId: booking.vehicleId },
+        { vehicleId: booking.vehicleId, currentBookingId: booking.bookingId },
         {
           $set: {
-            vehicleStatus:
-              Number(vehicle.batteryPercentage || 0) < 20 ? "Low Battery" : "Available",
+            // This scooter was available immediately before the unpaid hold.
+            // Do not treat missing IoT/BatterySmart telemetry as 0% battery.
+            vehicleStatus: "Available",
             assignedRider: "",
             currentBookingId: "",
             currentRiderId: "",
@@ -104,11 +105,10 @@ export async function cancelUnpaidPrePaymentReserveInSession(
 
   if (vehicle && vehicle.currentBookingId === booking.bookingId) {
     await Vehicle.updateOne(
-      { vehicleId: booking.vehicleId },
+      { vehicleId: booking.vehicleId, currentBookingId: booking.bookingId },
       {
         $set: {
-          vehicleStatus:
-            Number(vehicle.batteryPercentage || 0) < 20 ? "Low Battery" : "Available",
+          vehicleStatus: "Available",
           assignedRider: "",
           currentBookingId: "",
           currentRiderId: "",

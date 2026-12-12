@@ -14,6 +14,6 @@ if [ ! -f "$APP_DIR/.env.local" ] || ! grep -Eq '^CRON_SECRET=.+$' "$APP_DIR/.en
   exit 0
 fi
 
-CRON_LINE="*/10 * * * * cd '$APP_DIR' && '$NODE_BIN' '$APP_DIR/scripts/run-unpaid-sweep.mjs' >/dev/null 2>&1 # EVUDDY_UNPAID_SWEEP"
+CRON_LINE="*/5 * * * * cd '$APP_DIR' && '$NODE_BIN' '$APP_DIR/scripts/run-unpaid-sweep.mjs' >/dev/null 2>&1 # EVUDDY_UNPAID_SWEEP"
 { crontab -l 2>/dev/null | grep -v 'EVUDDY_UNPAID_SWEEP' || true; printf '%s\n' "$CRON_LINE"; } | crontab -
-echo "Installed the idempotent ten-minute unpaid booking sweep on the host."
+echo "Installed the idempotent five-minute unpaid booking sweep on the host."
