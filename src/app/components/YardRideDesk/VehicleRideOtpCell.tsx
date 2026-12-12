@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import CashCollectForm from "./CashCollectForm";
+import { formatVehicleStickerCode } from "@/lib/vehicleStickerCode";
 
 type BookingLite = {
   bookingId?: string;
@@ -165,7 +166,7 @@ export default function VehicleRideOtpCell({
   return (
     <div className="min-w-[230px] space-y-2.5 text-left">
       <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold uppercase tracking-wide text-emerald-900">
-        Scooter sticker <span className="ml-1 font-mono text-base">{stickerCode ? `#${stickerCode}` : "Not assigned"}</span>
+        Scooter sticker <span className="ml-1 font-mono text-base">{stickerCode ? formatVehicleStickerCode(stickerCode) : "Not assigned"}</span>
       </p>
       <p className="text-xs font-medium text-slate-500">Fleet ID: {vehicle.vehicleId || "Not assigned"}</p>
       <p className="text-xs font-semibold text-slate-500">{bookingId}</p>

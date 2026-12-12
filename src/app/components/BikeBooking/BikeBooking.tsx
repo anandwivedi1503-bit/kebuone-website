@@ -35,6 +35,7 @@ import RiderComplaintTicket from "./RiderComplaintTicket";
 import RideReviewCard from "../RideReview/RideReviewCard";
 import { isRecentCompletedRide } from "@/lib/riderCompletion";
 import { isUnpaidPrePaymentReserve } from "@/lib/unpaidPrePaymentReserve";
+import { formatVehicleStickerCode } from "@/lib/vehicleStickerCode";
 import {
   minRiderPaymentInr,
   reserveExpiredMessage,
@@ -2740,7 +2741,7 @@ text-[#0F172A]
                             >Scooter</h4>
                             {scooterStickerCode ? (
                               <span className="mt-1 inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-emerald-800">
-                                Sticker #{scooterStickerCode}
+                                {formatVehicleStickerCode(scooterStickerCode)}
                               </span>
                             ) : null}
                             {isSelected && (
@@ -3029,7 +3030,7 @@ text-[#0F172A]
 
     <Summary label="Rider ID" value={riderId || "-"} />
 
-    <Summary label="Scooter sticker code" value={currentBike?.stickerCode ? `#${currentBike.stickerCode}` : "Assigned on confirmation"} />
+    <Summary label="Scooter sticker code" value={currentBike?.stickerCode ? formatVehicleStickerCode(currentBike.stickerCode) : "Assigned on confirmation"} />
 
     <Summary
       label="Vehicle Model"
@@ -3647,7 +3648,7 @@ lg:p-8
                       ["Phone", riderPhone || "-"],
                       ["City", city || "-"],
                       ["Hub", hubLabel || "-"],
-                      ["Scooter sticker code", currentBike?.stickerCode ? `#${currentBike.stickerCode}` : "-"],
+                      ["Scooter sticker code", currentBike?.stickerCode ? formatVehicleStickerCode(currentBike.stickerCode) : "-"],
                       ["Model", currentBike?.vehicleModel || "-"],
                       ["Registration", currentBike?.registrationNumber || "-"],
                       ["Rental", formatINR(rentalAmount)],
@@ -3688,7 +3689,7 @@ lg:p-8
                 displayHub.hubLocation !== displayHub.hubName ? (
                   <Summary label="Yard address" value={String(displayHub.hubLocation)} />
                 ) : null}
-                <Summary label="Scooter sticker code" value={currentBike?.stickerCode ? `#${currentBike.stickerCode}` : "-"} />
+                <Summary label="Scooter sticker code" value={currentBike?.stickerCode ? formatVehicleStickerCode(currentBike.stickerCode) : "-"} />
                 <Summary
   label="Model"
   value={currentBike?.vehicleModel || "-"}

@@ -26,6 +26,7 @@ import CashCollectForm from "../YardRideDesk/CashCollectForm";
 import CashHandoverPanel from "../TransactionDashboard/CashHandoverPanel";
 import OpsContactRail from "../DashboardUI/OpsContactRail";
 import { maskOtpDigits } from "@/lib/maskOtp";
+import { formatVehicleStickerCode } from "@/lib/vehicleStickerCode";
 
 export default function BookingDashboard() {
 
@@ -692,7 +693,7 @@ rightContent={
       BookingID: b.bookingId,
       Customer: b.userName,
       Phone: b.userPhone,
-      ScooterSticker: b.vehicleStickerCode ? `#${b.vehicleStickerCode}` : "",
+      ScooterSticker: b.vehicleStickerCode ? formatVehicleStickerCode(b.vehicleStickerCode) : "",
       Vehicle: b.vehicleId,
       Model: b.vehicleModel,
       Registration: b.vehicleNumber,
@@ -1027,7 +1028,7 @@ transition
 </td>
 
 <td className="px-6 py-5">
-  <div className="font-bold text-emerald-800">Sticker #{booking.vehicleStickerCode || "—"}</div>
+  <div className="font-bold text-emerald-800">Sticker {booking.vehicleStickerCode ? formatVehicleStickerCode(booking.vehicleStickerCode) : "—"}</div>
   <div className="text-xs font-semibold text-slate-600">Fleet ID: {booking.vehicleId || "-"}</div>
   <div className="text-xs text-slate-500">
     {booking.vehicleModel || "Model -"}
@@ -2135,7 +2136,7 @@ Booking :
 </strong>
 </p>
 <p className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-900">
-  Hand over scooter sticker #{selectedRideBooking.vehicleStickerCode || "—"} only after the rider’s KYC identity and pickup OTP are verified.
+  Hand over scooter sticker {selectedRideBooking.vehicleStickerCode ? formatVehicleStickerCode(selectedRideBooking.vehicleStickerCode) : "—"} only after the rider’s KYC identity and pickup OTP are verified.
 </p>
 
 <div className="mt-6">
@@ -2235,7 +2236,7 @@ Booking :
 </strong>
 </p>
 <p className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-900">
-  Confirm the returned scooter is sticker #{selectedEndRideBooking.vehicleStickerCode || "—"} before closing this ride.
+  Confirm the returned scooter is sticker {selectedEndRideBooking.vehicleStickerCode ? formatVehicleStickerCode(selectedEndRideBooking.vehicleStickerCode) : "—"} before closing this ride.
 </p>
 {Number(selectedEndRideBooking.pendingAmount || 0) > 0 ? (
   <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
