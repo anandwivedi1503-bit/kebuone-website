@@ -19,14 +19,13 @@ import { gstBreakdownInclusive, money } from "@/lib/gst";
 import {
   COMPANY_SECURITY_DEPOSIT,
   MINIMUM_SECURITY_DEPOSIT,
-  catalogRate,
-  rentalPlanById,
-  rentalTierRate,
   rtoContractDays,
   rtoDailyRate,
   rtoInstallment,
   rtoTenureMonths,
+  type RentalTierDuration,
 } from "@/lib/rentalPlans";
+import { getManagedRentalCatalog, resolveRentalPlans } from "@/lib/managedRentalCatalog";
 import { rtoDailyPayable } from "@/lib/rtoInstallmentCycle";
 import { publicApiError } from "@/lib/publicError";
 import { applyCreatedCursor, applyOpsListFilters, listResponseFromPage, parseListQuery, redactBookingOtps, withNextCursor } from "@/lib/listQuery";
@@ -378,6 +377,13 @@ export async function POST(req: Request) {
    try {
     await connectDB();
     await maybeSweepUnpaidBookings();
+    const managedRentalCatalog = await getManagedRentalCatalog();
+    const managedRentalPlans = resolveRentalPlans(managedRentalCatalog);
+    const runtimeRate = (mode: "Hourly" | RentalTierDuration, planId?: string) => {
+      if (mode === "Hourly") return managedRentalCatalog.hourlyRate;
+      const selected = managedRentalPlans.find((plan) => plan.id === planId) || managedRentalPlans[0];
+      return selected?.rates[mode] ?? 0;
+    };
 
     session = await mongoose.startSession();
     session.startTransaction();
@@ -400,7 +406,7 @@ const hubAliases = Array.from(
 );
     const rentalMode = clean(body.rentalMode);
     const requestedRentalPlanId = clean(body.rentalPlanId).toLowerCase();
-    const requestedRentalPlan = rentalPlanById(requestedRentalPlanId);
+    const requestedRentalPlan = managedRentalPlans.find((plan) => plan.id === requestedRentalPlanId);
     const rentalHoursRaw = Number(body.rentalHours);
     const rentalHours =
       rentalMode === "Hourly"
@@ -986,13 +992,13 @@ if (
 
 const listedRental =
   rentalMode === "Hourly"
-    ? money(catalogRate("Hourly", vehicle.hourlyRate) * rentalHours)
+    ? money(runtimeRate("Hourly") * rentalHours)
     : rentalMode === "Daily"
-    ? money((rentalTierRate("Daily", rentalPlan?.id) ?? catalogRate("Daily", vehicle.dailyRate)) * rentalUnits)
+    ? money(runtimeRate("Daily", rentalPlan?.id) * rentalUnits)
     : rentalMode === "Weekly"
-    ? money((rentalTierRate("Weekly", rentalPlan?.id) ?? catalogRate("Weekly", vehicle.weeklyRate)) * rentalUnits)
+    ? money(runtimeRate("Weekly", rentalPlan?.id) * rentalUnits)
     : rentalMode === "Monthly"
-    ? money((rentalTierRate("Monthly", rentalPlan?.id) ?? catalogRate("Monthly", vehicle.monthlyRate)) * rentalUnits)
+    ? money(runtimeRate("Monthly", rentalPlan?.id) * rentalUnits)
     : rentalMode === "Rent To Own"
     ? rtoInstallment(vehicle.rentToOwnDailyRate)
     : 0;
@@ -1000,8 +1006,7 @@ const firstRideFree =
   ["Daily", "Weekly", "Monthly"].includes(rentalMode) &&
   (await riderQualifiesForFirstRideFree(rider.riderId, session));
 const firstDayRate =
-  rentalTierRate("Daily", rentalPlan?.id) ??
-  catalogRate("Daily", vehicle.dailyRate);
+  runtimeRate("Daily", rentalPlan?.id);
 const rentalAmount = firstRideFree
   ? money(Math.max(0, listedRental - firstDayRate))
   : listedRental;
@@ -1143,16 +1148,16 @@ new mongoose.Types.ObjectId().toString(),
       rentalUnits,
 
 dailyRate:
-  rentalPlan?.rates.Daily ?? catalogRate("Daily", vehicle.dailyRate),
+  rentalPlan?.rates.Daily ?? runtimeRate("Daily"),
 
 weeklyRate:
-  rentalPlan?.rates.Weekly ?? catalogRate("Weekly", vehicle.weeklyRate),
+  rentalPlan?.rates.Weekly ?? runtimeRate("Weekly"),
 
 monthlyRate:
-  rentalPlan?.rates.Monthly ?? catalogRate("Monthly", vehicle.monthlyRate),
+  rentalPlan?.rates.Monthly ?? runtimeRate("Monthly"),
 
 hourlyRate:
-  catalogRate("Hourly", vehicle.hourlyRate),
+  runtimeRate("Hourly"),
 
 rentToOwnDailyRate:
   rtoDailyRate(vehicle.rentToOwnDailyRate),

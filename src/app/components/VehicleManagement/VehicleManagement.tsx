@@ -11,6 +11,7 @@ import KPICard from "../DashboardUI/KPICard";
 import SectionHeader from "../DashboardUI/SectionHeader";
 import ActionButton from "../DashboardUI/ActionButton";
 import { CATALOG_RATES, COMPANY_SECURITY_DEPOSIT, MINIMUM_SECURITY_DEPOSIT, RENTAL_PLAN_TIERS, RTO_PLAN } from "@/lib/rentalPlans";
+import { useHomeCatalog } from "../HomeCatalog/useHomeCatalog";
 
 function parseCsvRows(source: string) {
   const rows: string[][] = [];
@@ -47,6 +48,7 @@ function parseCsvRows(source: string) {
 }
 
 export default function VehicleManagement() {
+  const { catalog } = useHomeCatalog();
 
         const [saving, setSaving] = useState(false);
 const [importFile, setImportFile] = useState<File | null>(null);
@@ -798,9 +800,9 @@ focus:border-[#FF165E]
       <h3 className="font-bold text-slate-900">Hourly</h3>
       <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-800">GST included</span>
     </div>
-    <p className="mt-3 text-2xl font-black text-slate-900">₹{CATALOG_RATES.Hourly}<span className="text-sm font-semibold text-slate-500"> / hour</span></p>
+    <p className="mt-3 text-2xl font-black text-slate-900">₹{catalog.rates.hourly}<span className="text-sm font-semibold text-slate-500"> / hour</span></p>
   </div>
-  {RENTAL_PLAN_TIERS.map((plan, index) => (
+  {catalog.rentalPlans.map((plan, index) => (
     <div key={plan.id} className={`rounded-2xl border p-4 ${[
       "border-emerald-100 bg-gradient-to-br from-emerald-50 to-white",
       "border-cyan-100 bg-gradient-to-br from-cyan-50 to-white",

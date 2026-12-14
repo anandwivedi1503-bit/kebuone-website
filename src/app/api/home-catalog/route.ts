@@ -6,13 +6,13 @@ import {
   CATALOG_RATES,
   COMPANY_SECURITY_DEPOSIT,
   MINIMUM_SECURITY_DEPOSIT,
-  RENTAL_PLAN_TIERS,
   rtoDailyRate,
   rtoTenureMonths,
 } from "@/lib/rentalPlans";
 import { HOME_CATALOG_FALLBACK, type HomeCatalog } from "@/lib/homeCatalog";
 import Review from "@/models/Review";
 import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
+import { getManagedRentalCatalog, resolveRentalPlans } from "@/lib/managedRentalCatalog";
 
 function clean(value: unknown) {
   return String(value ?? "").trim();
@@ -39,6 +39,7 @@ function mostCommon(values: string[], fallback: string) {
 export async function GET() {
   try {
     await connectDB();
+    const managedCatalog = await getManagedRentalCatalog();
 
     const lucknowHubQuery = {
       city: /^Lucknow$/i,
@@ -117,10 +118,10 @@ export async function GET() {
       cities,
       hubCount,
       rates: {
-        hourly: CATALOG_RATES.Hourly,
-        daily: CATALOG_RATES.Daily,
-        weekly: CATALOG_RATES.Weekly,
-        monthly: CATALOG_RATES.Monthly,
+        hourly: managedCatalog.hourlyRate,
+        daily: resolveRentalPlans(managedCatalog)[0]?.rates.Daily ?? CATALOG_RATES.Daily,
+        weekly: resolveRentalPlans(managedCatalog)[0]?.rates.Weekly ?? CATALOG_RATES.Weekly,
+        monthly: resolveRentalPlans(managedCatalog)[0]?.rates.Monthly ?? CATALOG_RATES.Monthly,
         rtoDaily: rtoDailyRate(),
         rtoMonths: rtoTenureMonths(
           vehicles.find((row) => Number(row.rentToOwnMonths) > 0)?.rentToOwnMonths
@@ -128,7 +129,10 @@ export async function GET() {
         securityDeposit: COMPANY_SECURITY_DEPOSIT,
         minimumSecurityDeposit: MINIMUM_SECURITY_DEPOSIT,
       },
-      rentalPlans: RENTAL_PLAN_TIERS,
+      rentalPlans: resolveRentalPlans(managedCatalog),
+      features: managedCatalog.features,
+      contractVersion: 1,
+      configRevision: managedCatalog.revision,
       product: {
         vehicleType: mostCommon(
           vehicles.map((row) => String(row.vehicleType || "")),

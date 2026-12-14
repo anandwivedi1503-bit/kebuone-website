@@ -29,6 +29,7 @@ import {
   LogOut,
   Globe,
   Megaphone,
+  SlidersHorizontal,
 } from "lucide-react";
 
 type Props = {
@@ -37,6 +38,7 @@ type Props = {
   allowedDashboards?: string[] | null;
   canManageTeam?: boolean;
   canManageBrandCalendar?: boolean;
+  canManageClientCatalog?: boolean;
   sessionUsername?: string;
   sessionRole?: "super" | "staff";
 };
@@ -67,6 +69,7 @@ const menus = [
   { id: "team", name: "Team Access", icon: Shield },
   { id: "staffops", name: "Staff & Sales Ops", icon: Users },
   { id: "brandcalendar", name: "Brand Calendar", icon: Megaphone },
+  { id: "clientcatalog", name: "Rental Catalogue", icon: SlidersHorizontal },
 ];
 
 export default function DashboardSidebar({
@@ -75,6 +78,7 @@ export default function DashboardSidebar({
   allowedDashboards = null,
   canManageTeam = false,
   canManageBrandCalendar = false,
+  canManageClientCatalog = false,
   sessionUsername = "superadmin",
   sessionRole = "super",
 }: Props) {
@@ -86,6 +90,8 @@ export default function DashboardSidebar({
             ? canManageTeam
             : menu.id === "brandcalendar"
               ? canManageBrandCalendar
+              : menu.id === "clientcatalog"
+                ? canManageClientCatalog
               : allowedDashboards.includes(menu.id)
         )
       : menus.filter((menu) =>
@@ -93,6 +99,8 @@ export default function DashboardSidebar({
             ? canManageTeam
             : menu.id === "brandcalendar"
               ? canManageBrandCalendar
+              : menu.id === "clientcatalog"
+                ? canManageClientCatalog
               : true
         )
   );

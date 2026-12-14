@@ -10,6 +10,16 @@ export async function GET() {
       success: true,
       registration: registrationContract(),
       payment: paymentContract(),
+      client: {
+        apiVersion: 1,
+        catalogue: {
+          endpoint: "/api/home-catalog",
+          schemaVersion: 1,
+          appMayCache: true,
+          featureFlags: ["showRentToOwnPromo"],
+        },
+        minimumAppVersion: null,
+      },
     },
     { headers: { "Cache-Control": "no-store" } }
   );

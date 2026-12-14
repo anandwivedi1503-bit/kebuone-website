@@ -113,6 +113,10 @@ const BrandCalendarDashboard = dynamic(
   () => import("../BrandCalendarDashboard/BrandCalendarDashboard"),
   { ssr: false, loading: () => deskFallback }
 );
+const ManagedCatalogDashboard = dynamic(
+  () => import("../ManagedCatalogDashboard/ManagedCatalogDashboard"),
+  { ssr: false, loading: () => deskFallback }
+);
 const OpsAssistant = dynamic(() => import("../OpsAssistant/OpsAssistant"), {
   ssr: false,
 });
@@ -174,6 +178,7 @@ export default function DashboardContainer() {
         allowedDashboards={isSuper ? null : allowed}
         canManageTeam={isSuper}
         canManageBrandCalendar={isSuper}
+        canManageClientCatalog={isSuper}
         sessionUsername={session?.username}
         sessionRole={session?.role}
       />
@@ -237,6 +242,7 @@ export default function DashboardContainer() {
             <StaffOperationsDashboard session={session} />
           )}
           {activeDashboard === "brandcalendar" && isSuper && <BrandCalendarDashboard />}
+          {activeDashboard === "clientcatalog" && isSuper && <ManagedCatalogDashboard />}
           {!isSuper && allowed.length === 0 ? (
             <p className="rounded-3xl bg-white p-8 text-slate-600">
               This login has no dashboards assigned. Ask super admin to grant access.

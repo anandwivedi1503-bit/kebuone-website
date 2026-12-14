@@ -14,7 +14,8 @@ import { auth } from "@/lib/firebase";
 import Navbar from "@/app/Navbar/Navbar";
 import Footer from "@/app/components/Footer/Footer";
 import OperatingCitiesNotice from "@/app/components/Brand/OperatingCitiesNotice";
-import { CATALOG_RATES, RENTAL_PLAN_TIERS, RTO_PLAN } from "@/lib/rentalPlans";
+import { RTO_PLAN, type RentalTierDuration } from "@/lib/rentalPlans";
+import { useHomeCatalog } from "@/app/components/HomeCatalog/useHomeCatalog";
 import SessionExit from "@/app/components/SessionExit/SessionExit";
 import RiderIdleGuard from "@/app/components/RiderIdleGuard/RiderIdleGuard";
 import { readSmsOtpCode } from "@/lib/webOtpAutofill";
@@ -36,8 +37,11 @@ const formatINR = (amount: number) =>
     maximumFractionDigits: 0,
   }).format(amount);
 
-const rentalPriceRange = (duration: "Daily" | "Weekly" | "Monthly") => {
-  const prices = RENTAL_PLAN_TIERS.map((plan) => plan.rates[duration]);
+const rentalPriceRange = (
+  duration: RentalTierDuration,
+  plans: ReturnType<typeof useHomeCatalog>["catalog"]["rentalPlans"]
+) => {
+  const prices = plans.map((plan) => plan.rates[duration]);
   return `${formatINR(Math.min(...prices))}–${formatINR(Math.max(...prices))}`;
 };
 
@@ -98,6 +102,7 @@ function isRiderApproved(rider?: RiderApprovalFields | null) {
 }
 
 export default function RideOptionsPage() {
+  const { catalog } = useHomeCatalog();
   const [view, setView] = useState<View>("boot");
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
@@ -568,7 +573,7 @@ export default function RideOptionsPage() {
             </div>
           </div>
 
-          <div className="mx-auto mt-10 grid max-w-5xl gap-5 lg:grid-cols-2">
+          <div className={`mx-auto mt-10 grid max-w-5xl gap-5 ${catalog.features?.showRentToOwnPromo === false ? "lg:grid-cols-1" : "lg:grid-cols-2"}`}>
             <Link
               href="/book-bike?flow=rental"
               onClick={() => {
@@ -590,16 +595,16 @@ export default function RideOptionsPage() {
               </p>
               <div className="mt-5 grid grid-cols-2 gap-2 text-sm">
                 <span className="rounded-xl bg-[#F7FBF8] px-3 py-2 font-semibold">
-                  Hourly {formatINR(CATALOG_RATES.Hourly)}
+                  Hourly {formatINR(catalog.rates.hourly)}
                 </span>
                 <span className="rounded-xl bg-[#F7FBF8] px-3 py-2 font-semibold">
-                  Daily {rentalPriceRange("Daily")}
+                  Daily {rentalPriceRange("Daily", catalog.rentalPlans)}
                 </span>
                 <span className="rounded-xl bg-[#F7FBF8] px-3 py-2 font-semibold">
-                  Weekly {rentalPriceRange("Weekly")}
+                  Weekly {rentalPriceRange("Weekly", catalog.rentalPlans)}
                 </span>
                 <span className="rounded-xl bg-[#F7FBF8] px-3 py-2 font-semibold">
-                  Monthly {rentalPriceRange("Monthly")}
+                  Monthly {rentalPriceRange("Monthly", catalog.rentalPlans)}
                 </span>
               </div>
               <span className="mt-6 inline-flex items-center gap-2 font-bold text-[#18B368]">
@@ -607,7 +612,7 @@ export default function RideOptionsPage() {
               </span>
             </Link>
 
-            <Link
+            {catalog.features?.showRentToOwnPromo === false ? null : <Link
               href="/rent-to-own"
               onClick={() => setChosenPlan("rto")}
               className="group rounded-[28px] border border-[#18B368]/20 bg-[#0B1B16] p-6 text-white shadow-[0_20px_50px_rgba(15,23,42,0.12)] transition hover:-translate-y-1 sm:p-8"
@@ -632,7 +637,7 @@ export default function RideOptionsPage() {
               <span className="mt-6 inline-flex items-center gap-2 font-bold text-[#6EE7A8]">
                 Start Rent to Own <ArrowRight size={16} />
               </span>
-            </Link>
+            </Link>}
           </div>
         </section>
       )}
