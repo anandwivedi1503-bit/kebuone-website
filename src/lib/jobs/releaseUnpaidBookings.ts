@@ -198,8 +198,15 @@ export async function releaseUnpaidBookings(limit = 50) {
     $or: [
       {
         paymentStatus: "Pending",
-        receivedAmount: { $lte: 0 },
         createdAt: { $lte: unpaidCutoff },
+        $and: [
+          {
+            $or: [
+              { receivedAmount: { $lte: 0 } },
+              { receivedAmount: { $exists: false } },
+            ],
+          },
+        ],
       },
       {
         receivedAmount: { $gt: 0 },
@@ -377,7 +384,7 @@ export async function runUnpaidBookingSweep(source = "cron") {
 
 export async function maybeSweepUnpaidBookings() {
   const now = Date.now();
-  if (now - lastSweepAttempt < 30 * 1000) return null;
+  if (now - lastSweepAttempt < 15 * 1000) return null;
   lastSweepAttempt = now;
   try {
     return await runUnpaidBookingSweep("request");

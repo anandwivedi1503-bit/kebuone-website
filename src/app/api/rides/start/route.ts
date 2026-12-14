@@ -44,9 +44,10 @@ export async function POST(req: Request) {
 
     await connectDB();
 
-    const { bookingId, pickupOTP, identityConfirmed } = await req.json();
+    const { bookingId, pickupOTP, identityConfirmed, handoverBatteryPercentage } = await req.json();
     const normalizedBookingId = clean(bookingId).toUpperCase();
     const normalizedPickupOTP = clean(pickupOTP);
+    const observedBatteryPercentage = Number(handoverBatteryPercentage);
 
     if (identityConfirmed !== true) {
       return NextResponse.json(
@@ -74,6 +75,20 @@ export async function POST(req: Request) {
           success: false,
           message: "Pickup OTP is required.",
         },
+        { status: 400 }
+      );
+    }
+
+    if (
+      handoverBatteryPercentage === undefined ||
+      handoverBatteryPercentage === null ||
+      String(handoverBatteryPercentage).trim() === "" ||
+      !Number.isFinite(observedBatteryPercentage) ||
+      observedBatteryPercentage < 0 ||
+      observedBatteryPercentage > 100
+    ) {
+      return NextResponse.json(
+        { success: false, message: "Record the scooter's displayed battery percentage at handover (0–100)." },
         { status: 400 }
       );
     }
@@ -258,14 +273,25 @@ export async function POST(req: Request) {
     }
 
     const pending = Number(booking.pendingAmount || 0);
+    const handoverAt = new Date();
+    const handoverBatterySnapshot = {
+      percentage: Math.round(observedBatteryPercentage * 10) / 10,
+      batteryId: String(vehicle.currentBatteryId || "").trim().toUpperCase(),
+      source: "STAFF_INSPECTION" as const,
+      recordedBy: String(gate.session?.displayName || gate.session?.username || "Authorized yard staff").slice(0, 100),
+      observedAt: handoverAt,
+      capturedAt: handoverAt,
+      fresh: true,
+    };
 
     booking.pickupOTPVerified = true;
-    booking.pickupOTPVerifiedAt = new Date();
-    booking.handoverIdentityVerifiedAt = new Date();
+    booking.pickupOTPVerifiedAt = handoverAt;
+    booking.handoverIdentityVerifiedAt = handoverAt;
     booking.handoverIdentityVerifiedBy =
       gate.session?.displayName ||
       gate.session?.username ||
       "Authorized yard staff";
+    booking.batteryStartSnapshot = handoverBatterySnapshot;
     booking.pickupOTP = "";
     booking.pickupOTPExpiry = null;
     booking.rideStatus = "Ready For Pickup";
@@ -275,6 +301,9 @@ export async function POST(req: Request) {
       assignedRider: riderId,
       currentBookingId: booking.bookingId,
       currentRiderId: riderId,
+      batteryPercentage: observedBatteryPercentage,
+      batteryReadingAt: handoverAt,
+      batteryReadingSource: "STAFF_INSPECTION",
     };
     // Do not mark a Nexular-controlled scooter unlocked until the device confirms it.
     if (!vehicle.nexularDeviceId) vehicleHandoverUpdate.lockStatus = "Unlocked";
@@ -321,6 +350,7 @@ export async function POST(req: Request) {
           ? "Pickup OTP confirmed. Remotely unlock the Nexular scooter and wait for a live UNLOCKED confirmation before the rider starts the ride."
           : "Pickup OTP confirmed. Handover marked ready. The yard must physically unlock the scooter before the rider starts the ride.",
       pendingAmount: pending,
+      batteryStartSnapshot: handoverBatterySnapshot,
       nexularDeviceLinked: Boolean(vehicle.nexularDeviceId),
       data: booking,
     });

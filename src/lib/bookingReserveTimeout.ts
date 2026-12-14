@@ -5,7 +5,8 @@ import { MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 import { isUnpaidPrePaymentReserve, type UnpaidReserveBooking } from "@/lib/unpaidPrePaymentReserve";
 
 // Keep a short, consistent hold on fleet inventory when checkout is unpaid.
-export const UNPAID_RESERVE_TTL_MS = 10 * 60 * 1000;
+// Keep an unpaid scooter hold for four minutes from reservation creation.
+export const UNPAID_RESERVE_TTL_MS = 4 * 60 * 1000;
 
 export type BookingPayTiming = {
   createdAt?: Date | string;
@@ -41,7 +42,9 @@ export function isUnpaidReserveTimedOut(
   if (!booking || !isUnpaidPrePaymentReserve(booking as UnpaidReserveBooking)) {
     return false;
   }
-  const created = new Date(String(booking.createdAt || "")).getTime();
+  const created = booking.createdAt instanceof Date
+    ? booking.createdAt.getTime()
+    : new Date(String(booking.createdAt || "")).getTime();
   if (!Number.isFinite(created) || created <= 0) return false;
   return now - created >= UNPAID_RESERVE_TTL_MS;
 }

@@ -16,6 +16,7 @@ import OpsMoneyStrip from "../DashboardUI/OpsMoneyStrip";
 import YardQueueStrip from "../DashboardUI/YardQueueStrip";
 
 import { startOpsPoll } from "@/lib/opsPoll";
+import { formatVehicleStickerCode } from "@/lib/vehicleStickerCode";
 
 function hasFreshBattery(vehicle: any) {
   return Boolean(vehicle.telemetryFresh) &&
@@ -189,7 +190,7 @@ subtitle="Same vehicles and booking money as Hub and Booking Management. Yard ca
 <DashboardActions
   filename="fleet-vehicles"
   rows={filteredVehicles.map((vehicle) => ({
-    stickerCode: vehicle.stickerCode ? `#${vehicle.stickerCode}` : "",
+    stickerCode: vehicle.stickerCode ? formatVehicleStickerCode(vehicle.stickerCode) : "",
     vehicleId: vehicle.vehicleId,
     chassisNumber: vehicle.chassisNumber,
     hubName: vehicle.hubName,
@@ -404,7 +405,7 @@ filteredVehicles.map((vehicle) => (
         >
 
           <td className="px-6 py-5 font-semibold">
-            <span className="block text-emerald-800">Sticker #{vehicle.stickerCode || "—"}</span>
+            <span className="block text-emerald-800">Sticker {vehicle.stickerCode ? formatVehicleStickerCode(vehicle.stickerCode) : "—"}</span>
             <span className="text-xs text-slate-600">{vehicle.vehicleId}</span>
           </td>
 

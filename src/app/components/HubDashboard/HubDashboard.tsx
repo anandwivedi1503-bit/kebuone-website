@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { startOpsPoll } from "@/lib/opsPoll";
+import { formatVehicleStickerCode } from "@/lib/vehicleStickerCode";
 
 import PageContainer from "../DashboardUI/PageContainer";
 import DashboardHeader from "../DashboardUI/DashboardHeader";
@@ -207,7 +208,7 @@ color="yellow"
             .map((vehicle) => (
               <tr key={vehicle._id} className="border-b border-slate-100">
                 <td className="px-3 py-3 font-semibold">
-                  <span className="block text-emerald-800">Sticker #{vehicle.stickerCode || "—"}</span>
+                  <span className="block text-emerald-800">Sticker {vehicle.stickerCode ? formatVehicleStickerCode(vehicle.stickerCode) : "—"}</span>
                   <span className="text-xs text-slate-700">{vehicle.vehicleId}</span>
                   <div className="text-xs text-slate-500">{vehicle.registrationNumber || ""}</div>
                 </td>

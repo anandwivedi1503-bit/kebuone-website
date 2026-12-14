@@ -101,6 +101,17 @@ function bookingClientPayload(booking: {
   pickupOTPVerified?: boolean;
   handoverIdentityVerifiedAt?: Date | string;
   handoverIdentityVerifiedBy?: string;
+  riderCustodyConfirmedAt?: Date | string;
+  riderCustodyConfirmedBy?: string;
+  actualRideStart?: Date | string;
+  actualRideEnd?: Date | string;
+  batteryStartSnapshot?: Record<string, unknown>;
+  batteryEndSnapshot?: Record<string, unknown>;
+  batteryDropPercentagePoints?: number | null;
+  batteryRapidDropAlerts?: Record<string, unknown>[];
+  batterySwapsUsed?: number;
+  batterySwapsIncluded?: number;
+  batterySwapsUnlimited?: boolean;
   userPhone?: string;
 }) {
   return {
@@ -135,6 +146,17 @@ function bookingClientPayload(booking: {
     pickupOTPVerified: booking.pickupOTPVerified,
     handoverIdentityVerifiedAt: booking.handoverIdentityVerifiedAt,
     handoverIdentityVerifiedBy: booking.handoverIdentityVerifiedBy,
+    riderCustodyConfirmedAt: booking.riderCustodyConfirmedAt,
+    riderCustodyConfirmedBy: booking.riderCustodyConfirmedBy,
+    actualRideStart: booking.actualRideStart,
+    actualRideEnd: booking.actualRideEnd,
+    batteryStartSnapshot: booking.batteryStartSnapshot,
+    batteryEndSnapshot: booking.batteryEndSnapshot,
+    batteryDropPercentagePoints: booking.batteryDropPercentagePoints,
+    batteryRapidDropAlerts: booking.batteryRapidDropAlerts,
+    batterySwapsUsed: booking.batterySwapsUsed,
+    batterySwapsIncluded: booking.batterySwapsIncluded,
+    batterySwapsUnlimited: booking.batterySwapsUnlimited,
     pickupOtpTestMode: isPickupOtpTestRider({ userPhone: booking.userPhone }),
   };
 }
@@ -172,6 +194,7 @@ export async function GET(req: Request) {
     const gate = await requireAdminDashboards(...API_DASHBOARDS.bookingsRead);
     if (gate.error) return gate.error;
     await connectDB();
+    await maybeSweepUnpaidBookings();
 
     const parsed = parseListQuery(req);
     const { page, limit, skip, cursor, q, rideStatus, paymentStatus, rentalMode } = parsed;
@@ -354,7 +377,7 @@ export async function POST(req: Request) {
 
    try {
     await connectDB();
-    void maybeSweepUnpaidBookings();
+    await maybeSweepUnpaidBookings();
 
     session = await mongoose.startSession();
     session.startTransaction();

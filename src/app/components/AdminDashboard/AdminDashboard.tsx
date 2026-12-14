@@ -14,6 +14,7 @@ import SectionHeader from "../DashboardUI/SectionHeader";
 import OpsMoneyStrip from "../DashboardUI/OpsMoneyStrip";
 import RiderSafetyBoard from "./RiderSafetyBoard";
 import PhoneBookingLeadsPanel from "./PhoneBookingLeadsPanel";
+import DataSharingPanel from "./DataSharingPanel";
 
 type CommandCenterCounts = {
   riders: number;
@@ -179,6 +180,8 @@ export default function AdminDashboard({ setActiveDashboard }: AdminDashboardPro
       />
 
       <OpsMoneyStrip />
+
+      {adminSession?.role === "super" ? <DataSharingPanel /> : null}
 
       <DashboardActions
         filename="admin-live-bookings"

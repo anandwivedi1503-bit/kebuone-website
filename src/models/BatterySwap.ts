@@ -48,16 +48,23 @@ batteryInId: {
 
 batteryOutPercentage: {
   type: Number,
-  default: 0,
+  default: undefined,
   min: 0,
   max: 100,
 },
 
 batteryInPercentage: {
   type: Number,
-  default: 100,
+  default: undefined,
   min: 0,
   max: 100,
+},
+
+batteryReadingsObservedAt: Date,
+batteryReadingsSource: {
+  type: String,
+  enum: ["BATTERYSMART_API", "STAFF_SWAP"],
+  default: undefined,
 },
 
     staffId: {
@@ -186,15 +193,13 @@ BatterySwapSchema.pre("save", function (next) {
     this.remarks = this.remarks.trim();
   }
 
-  this.batteryOutPercentage = Math.max(
-    0,
-    Math.min(100, this.batteryOutPercentage)
-  );
+  if (this.batteryOutPercentage !== null && this.batteryOutPercentage !== undefined) {
+    this.batteryOutPercentage = Math.max(0, Math.min(100, this.batteryOutPercentage));
+  }
 
-  this.batteryInPercentage = Math.max(
-    0,
-    Math.min(100, this.batteryInPercentage)
-  );
+  if (this.batteryInPercentage !== null && this.batteryInPercentage !== undefined) {
+    this.batteryInPercentage = Math.max(0, Math.min(100, this.batteryInPercentage));
+  }
 
   next();
 

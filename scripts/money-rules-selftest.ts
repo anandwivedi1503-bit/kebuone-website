@@ -560,7 +560,7 @@ assert.ok(validateRiderPaymentAmount(sampleBooking, 2800).ok);
 assert.ok(
   !validateRiderPaymentAmount({ ...sampleBooking, receivedAmount: 1150, pendingAmount: 1650 }, 250).ok
 );
-assert.equal(UNPAID_RESERVE_TTL_MS, 10 * 60 * 1000);
+assert.equal(UNPAID_RESERVE_TTL_MS, 4 * 60 * 1000);
 const reserveNow = Date.now();
 const unpaidReserve = {
   _id: "abc",

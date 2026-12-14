@@ -1,5 +1,37 @@
 import mongoose from "mongoose";
 
+const BatteryRideSnapshotSchema = new mongoose.Schema(
+  {
+    percentage: { type: Number, min: 0, max: 100, default: null },
+    batteryId: { type: String, trim: true, uppercase: true, default: "" },
+    source: {
+      type: String,
+      enum: ["IOT_DEVICE", "BATTERYSMART_API", "STAFF_SWAP", "STAFF_INSPECTION", "UNAVAILABLE"],
+      default: "UNAVAILABLE",
+    },
+    recordedBy: { type: String, trim: true, maxlength: 100, default: "" },
+    observedAt: Date,
+    capturedAt: { type: Date, default: Date.now },
+    fresh: { type: Boolean, default: false },
+  },
+  { _id: false }
+);
+
+const BatteryRapidDropAlertSchema = new mongoose.Schema(
+  {
+    batteryId: { type: String, trim: true, uppercase: true, default: "" },
+    fromPercentage: { type: Number, min: 0, max: 100 },
+    toPercentage: { type: Number, min: 0, max: 100 },
+    dropPercentagePoints: { type: Number, min: 0, max: 100 },
+    windowMinutes: { type: Number, min: 0 },
+    observedAt: { type: Date, required: true },
+    source: { type: String, trim: true, default: "IOT_DEVICE" },
+    packLinked: { type: Boolean, default: false },
+    reviewStatus: { type: String, enum: ["OPEN", "REVIEWED"], default: "OPEN" },
+  },
+  { _id: false }
+);
+
 const BookingSchema = new mongoose.Schema(
   {
     // Booking Details
@@ -114,6 +146,11 @@ chassisNumber: {
     max: 100,
 },
 
+    batteryStartSnapshot: { type: BatteryRideSnapshotSchema, default: undefined },
+    batteryEndSnapshot: { type: BatteryRideSnapshotSchema, default: undefined },
+    batteryDropPercentagePoints: { type: Number, min: 0, max: 100, default: null },
+    batteryRapidDropAlerts: { type: [BatteryRapidDropAlertSchema], default: [] },
+
     registrationType: {
       type: String,
       enum: ["RTO", "Non-RTO"],
@@ -152,6 +189,7 @@ chassisNumber: {
       default: 0,
       min: 0,
     },
+    batterySwapsUsed: { type: Number, default: 0, min: 0 },
     batterySwapsUnlimited: {
       type: Boolean,
       default: false,
@@ -721,6 +759,14 @@ handoverIdentityVerifiedBy: {
   type: String,
   trim: true,
   maxlength: 100,
+  default: "",
+},
+
+riderCustodyConfirmedAt: Date,
+riderCustodyConfirmedBy: {
+  type: String,
+  trim: true,
+  maxlength: 80,
   default: "",
 },
 

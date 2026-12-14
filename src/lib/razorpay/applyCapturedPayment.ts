@@ -15,6 +15,7 @@ import {
   nextPaymentProgress,
 } from "@/lib/bookingPaymentProgress";
 import { queueDepositRefundIfEligible } from "@/lib/queueDepositRefund";
+import { queueCancellationRefundIfPaid } from "@/lib/queueCancellationRefund";
 import { settleSecurityDepositAfterPayment } from "@/lib/securityDepositPolicy";
 import { pickupPaymentTopUp } from "@/lib/pickupPaymentRule";
 import {
@@ -160,7 +161,77 @@ export async function applyCapturedRazorpayPayment(
     }
 
     if (booking.rideStatus === "Cancelled") {
-      return { ok: false, status: 400, message: "This booking is no longer payable." };
+      const expiredUnpaidReserve =
+        booking.cancelledBy === "System" &&
+        String(booking.cancellationReason || "").toLowerCase() === "unpaid reservation expired";
+      if (!expiredUnpaidReserve) {
+        return { ok: false, status: 400, message: "This booking is no longer payable." };
+      }
+
+      const amountDueAtExpiry = getBookingRemainingAmount(booking);
+      if (paidAmount < 1 || paidAmount > amountDueAtExpiry + 0.001) {
+        return { ok: false, status: 400, message: "Captured payment does not match the expired booking balance." };
+      }
+
+      try {
+        await runMongoTransaction(async (session) => {
+          const expiredBooking = await Booking.findOne({
+            _id: bookingMongoId,
+            rideStatus: "Cancelled",
+            cancelledBy: "System",
+            cancellationReason: "Unpaid reservation expired",
+            razorpayOrderId,
+          }).session(session);
+          if (!expiredBooking || Number(expiredBooking.receivedAmount || 0) > 0.009) {
+            throw new Error("EXPIRED_BOOKING_PAYMENT_CONFLICT");
+          }
+
+          const refundOnlyTransaction = {
+            transactionId: razorpayPaymentId,
+            bookingId: expiredBooking.bookingId,
+            userId: String(expiredBooking.userId || expiredBooking.userPhone || "Rider"),
+            userName: expiredBooking.userName || "Rider",
+            amount: paidAmount,
+            gstAmount: 0,
+            cgstAmount: 0,
+            sgstAmount: 0,
+            cgstRate: CGST_RATE,
+            sgstRate: SGST_RATE,
+            paymentMethod: "Razorpay",
+            razorpayOrderId,
+            razorpayPaymentId,
+            transactionType: "Booking Payment",
+            invoiceGenerated: false,
+            refundStatus: "Pending",
+            refundAmount: paidAmount,
+            refundReason: "Late capture after expired unpaid scooter reservation",
+            status: "Success",
+            remarks: "Captured after the scooter hold expired; queued for full admin-approved refund.",
+          };
+          await Transaction.create([refundOnlyTransaction], { session });
+
+          expiredBooking.receivedAmount = paidAmount;
+          expiredBooking.pendingAmount = Math.max(0, amountDueAtExpiry - paidAmount);
+          expiredBooking.paymentStatus = expiredBooking.pendingAmount > 0.009 ? "Partial" : "Paid";
+          expiredBooking.paymentMode = "Razorpay";
+          expiredBooking.paymentDate = new Date();
+          expiredBooking.paymentVerifiedAt = new Date();
+          await expiredBooking.save({ session });
+          await queueCancellationRefundIfPaid(expiredBooking, session);
+        });
+      } catch (error) {
+        if (isDuplicateKeyError(error)) {
+          return { ok: false, status: 409, message: "Payment is already being recorded. Refresh the booking status." };
+        }
+        console.error("LATE CAPTURE REFUND QUEUE:", error);
+        return { ok: false, status: 503, message: "Payment was captured after the hold expired. Contact EVUDDY support; the scooter remains released." };
+      }
+
+      return {
+        ok: false,
+        status: 410,
+        message: "Payment completed after the scooter hold expired. The scooter remains released and the captured amount is queued for refund approval.",
+      };
     }
 
     await openDueRtoInstallment(booking);

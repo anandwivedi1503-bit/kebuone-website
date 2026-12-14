@@ -67,7 +67,7 @@ export async function GET(req: Request) {
         .limit(limit + 1)
         .lean(),
       Vehicle.find(vehiclePackFilter)
-        .select("vehicleId batteryPercentage vehicleStatus currentHub currentBatteryId createdAt _id")
+        .select("vehicleId batteryPercentage batteryReadingAt batteryReadingSource vehicleStatus currentHub currentBatteryId createdAt _id")
         .sort({ createdAt: -1, _id: -1 })
         .skip(vehiclePackCursor ? 0 : skip)
         .limit(limit + 1)
@@ -82,12 +82,12 @@ export async function GET(req: Request) {
             charging: { $sum: { $cond: [{ $eq: ["$status", "CHARGING"] }, 1, 0] } },
             inVehicle: { $sum: { $cond: [{ $eq: ["$status", "IN-VEHICLE"] }, 1, 0] } },
             maintenance: { $sum: { $cond: [{ $eq: ["$status", "MAINTENANCE"] }, 1, 0] } },
-            averageCharge: { $avg: { $ifNull: ["$chargePercentage", 0] } },
-            averageHealth: { $avg: "$batteryHealth" },
+            averageCharge: { $avg: { $cond: [{ $eq: [{ $type: "$chargeReadingAt" }, "date"] }, "$chargePercentage", null] } },
+            averageHealth: { $avg: { $cond: [{ $eq: [{ $type: "$healthReadingAt" }, "date"] }, "$batteryHealth", null] } },
             replacementNeeded: {
               $sum: {
                 $cond: [
-                  { $and: [{ $isNumber: "$batteryHealth" }, { $lt: ["$batteryHealth", 50] }] },
+                  { $and: [{ $isNumber: "$batteryHealth" }, { $eq: [{ $type: "$healthReadingAt" }, "date"] }, { $lt: ["$batteryHealth", 50] }] },
                   1,
                   0,
                 ],
@@ -119,7 +119,7 @@ export async function GET(req: Request) {
             ["currentHub"]
           )
         )
-          .select("vehicleId batteryPercentage vehicleStatus currentHub currentBatteryId")
+          .select("vehicleId batteryPercentage batteryReadingAt batteryReadingSource vehicleStatus currentHub currentBatteryId")
           .lean()
       : [];
     const vehiclePacks = vehiclePackRows.length > limit
@@ -146,13 +146,19 @@ export async function GET(req: Request) {
         batteryId: String(vehicle.currentBatteryId || "").trim().toUpperCase(),
         hubName: vehicle.currentHub || "",
         vehicleId: vehicle.vehicleId,
-        chargePercentage: Number(vehicle.batteryPercentage || 0),
+        chargePercentage: !vehicle.batteryReadingAt || vehicle.batteryPercentage == null ? null : Number(vehicle.batteryPercentage),
         batteryHealth: undefined,
+        chargeReadingAt: vehicle.batteryReadingAt || null,
+        chargeReadingSource: vehicle.batteryReadingSource || "",
+        healthReadingAt: null,
+        healthReadingSource: "",
         cycleCount: 0,
         status: "IN-VEHICLE",
         fromVehicle: true,
         createdAt: vehicle.createdAt,
-        vehicleBatteryPercentage: Number(vehicle.batteryPercentage || 0),
+        vehicleBatteryPercentage: !vehicle.batteryReadingAt || vehicle.batteryPercentage == null ? null : Number(vehicle.batteryPercentage),
+        vehicleBatteryReadingAt: vehicle.batteryReadingAt || null,
+        vehicleBatteryReadingSource: vehicle.batteryReadingSource || "",
         vehicleStatus: vehicle.vehicleStatus || "",
         vehicleHub: vehicle.currentHub || "",
         vehiclePackId: vehicle.currentBatteryId || "",
@@ -171,13 +177,18 @@ export async function GET(req: Request) {
       const onScooter =
         String(battery.status || "") === "IN-VEHICLE" || Boolean(battery.vehicleId);
       const charge = onScooter && vehicle
-        ? Number(vehicle.batteryPercentage || 0)
-        : Number(battery.chargePercentage || 0);
+        ? !vehicle.batteryReadingAt || vehicle.batteryPercentage == null ? null : Number(vehicle.batteryPercentage)
+        : !battery.chargeReadingAt || battery.chargePercentage == null ? null : Number(battery.chargePercentage);
       return {
         ...battery,
         chargePercentage: charge,
+        batteryHealth: battery.healthReadingAt ? battery.batteryHealth : null,
+        chargeReadingAt: onScooter && vehicle ? vehicle.batteryReadingAt || null : battery.chargeReadingAt || null,
+        chargeReadingSource: onScooter && vehicle ? vehicle.batteryReadingSource || "" : battery.chargeReadingSource || "",
         vehicleId: battery.vehicleId || vehicle?.vehicleId || "",
-        vehicleBatteryPercentage: vehicle ? Number(vehicle.batteryPercentage || 0) : null,
+        vehicleBatteryPercentage: !vehicle?.batteryReadingAt || vehicle.batteryPercentage == null ? null : Number(vehicle.batteryPercentage),
+        vehicleBatteryReadingAt: vehicle?.batteryReadingAt || null,
+        vehicleBatteryReadingSource: vehicle?.batteryReadingSource || "",
         vehicleStatus: vehicle?.vehicleStatus || "",
         vehicleHub: vehicle?.currentHub || "",
         vehiclePackId: vehicle?.currentBatteryId || "",
@@ -215,8 +226,8 @@ export async function GET(req: Request) {
         charging: 0,
         inVehicle: 0,
         maintenance: 0,
-        averageCharge: 0,
-        averageHealth: 0,
+        averageCharge: null,
+        averageHealth: null,
         replacementNeeded: 0,
       } }),
     });
@@ -234,9 +245,65 @@ export async function POST(req: Request) {
     await connectDB();
 
     const body = await req.json();
+    const observedCharge = Number(body.chargePercentage);
+    const observedHealth = body.batteryHealth === undefined || body.batteryHealth === null || body.batteryHealth === ""
+      ? undefined
+      : Number(body.batteryHealth);
+    if (
+      body.chargePercentage === undefined ||
+      body.chargePercentage === null ||
+      String(body.chargePercentage).trim() === "" ||
+      !Number.isFinite(observedCharge) ||
+      observedCharge < 0 ||
+      observedCharge > 100
+    ) {
+      return NextResponse.json(
+        { success: false, message: "Enter a measured charge between 0 and 100 before adding a battery pack." },
+        { status: 400 }
+      );
+    }
+    if (observedHealth !== undefined && (!Number.isFinite(observedHealth) || observedHealth < 0 || observedHealth > 100)) {
+      return NextResponse.json(
+        { success: false, message: "Battery health must be between 0 and 100." },
+        { status: 400 }
+      );
+    }
+
+    const batteryId = String(body.batteryId || "").trim().toUpperCase();
+    const linkedVehicleId = String(body.vehicleId || "").trim().toUpperCase();
+    if (!batteryId) {
+      return NextResponse.json({ success: false, message: "Battery ID is required." }, { status: 400 });
+    }
+    type LinkedVehicleRecord = { vehicleId: string; currentBatteryId?: string };
+    let linkedVehicle: LinkedVehicleRecord | null = null;
+    if (linkedVehicleId) {
+      if (String(body.status || "") !== "IN-VEHICLE") {
+        return NextResponse.json(
+          { success: false, message: "A pack assigned to a scooter must use IN-VEHICLE status." },
+          { status: 400 }
+        );
+      }
+      const foundVehicle = await Vehicle.findOne({
+        vehicleId: linkedVehicleId,
+        isDeleted: { $ne: true },
+      }).select("vehicleId currentBatteryId").lean() as LinkedVehicleRecord | null;
+      if (!foundVehicle) {
+        return NextResponse.json({ success: false, message: "Scooter not found." }, { status: 404 });
+      }
+      linkedVehicle = foundVehicle;
+      if (
+        linkedVehicle.currentBatteryId &&
+        String(linkedVehicle.currentBatteryId).trim().toUpperCase() !== batteryId
+      ) {
+        return NextResponse.json(
+          { success: false, message: "This scooter already has another battery ID linked. Record a swap to replace it." },
+          { status: 409 }
+        );
+      }
+    }
 
     const existing = await Battery.findOne({
-  batteryId: body.batteryId,
+  batteryId,
 });
 
 if (existing) {
@@ -249,7 +316,34 @@ if (existing) {
   );
 }
 
-    const battery = await Battery.create(body);
+    const now = new Date();
+    delete body.chargeReadingAt;
+    delete body.chargeReadingSource;
+    delete body.healthReadingAt;
+    delete body.healthReadingSource;
+    const payload = {
+      ...body,
+      batteryHealth: observedHealth,
+      chargeReadingAt: now,
+      chargeReadingSource: "STAFF_INSPECTION",
+      ...(observedHealth !== undefined
+        ? { healthReadingAt: now, healthReadingSource: "STAFF_INSPECTION" }
+        : {}),
+    };
+    const battery = await Battery.create({ ...payload, batteryId, ...(linkedVehicleId ? { vehicleId: linkedVehicleId } : {}) });
+    if (linkedVehicle) {
+      await Vehicle.updateOne(
+        { vehicleId: linkedVehicleId },
+        {
+          $set: {
+            currentBatteryId: batteryId,
+            batteryPercentage: observedCharge,
+            batteryReadingAt: now,
+            batteryReadingSource: "STAFF_INSPECTION",
+          },
+        }
+      );
+    }
 
     return NextResponse.json({
       success: true,

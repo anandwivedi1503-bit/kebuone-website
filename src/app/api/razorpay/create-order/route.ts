@@ -15,12 +15,13 @@ import {
   getBookingPayableAmount,
   getBookingRemainingAmount,
 } from "@/lib/gst";
-import { maybeSweepUnpaidBookings } from "@/lib/jobs/releaseUnpaidBookings";
+import { maybeSweepUnpaidBookings, runUnpaidBookingSweep } from "@/lib/jobs/releaseUnpaidBookings";
 import { openDueRtoInstallment } from "@/lib/rtoInstallmentCycle";
 import { clientIp, rateLimitAllowed } from "@/lib/rateLimit";
 import { applyWalletBookingPayment } from "@/lib/applyWalletBookingPayment";
 import { applyCapturedRazorpayPayment } from "@/lib/razorpay/applyCapturedPayment";
 import {
+  isUnpaidReserveTimedOut as isTimedOutUnpaidReserve,
   minRiderPaymentInr,
   validateRiderPaymentAmount,
 } from "@/lib/bookingReserveTimeout";
@@ -90,7 +91,7 @@ export async function POST(req: Request) {
     }
 
     await connectDB();
-    void maybeSweepUnpaidBookings();
+    await maybeSweepUnpaidBookings();
 
     const booking = await Booking.findById(bookingMongoId);
 
@@ -101,6 +102,23 @@ export async function POST(req: Request) {
           message: "Booking not found.",
         },
         { status: 404 }
+      );
+    }
+
+    if (
+      (booking.rideStatus === "Cancelled" &&
+        String(booking.cancellationReason || "").toLowerCase() === "unpaid reservation expired") ||
+      isTimedOutUnpaidReserve(booking.toObject())
+    ) {
+      await runUnpaidBookingSweep("expired-checkout").catch((error) => {
+        console.error("EXPIRED CHECKOUT RELEASE ERROR:", error);
+      });
+      return NextResponse.json(
+        {
+          success: false,
+          message: "This scooter hold expired after four minutes. Choose an available scooter to continue.",
+        },
+        { status: 410 }
       );
     }
 

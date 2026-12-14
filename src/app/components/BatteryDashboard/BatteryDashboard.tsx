@@ -21,8 +21,14 @@ type Battery = {
   vehicleBatteryPercentage?: number | null;
   vehicleStatus?: string;
   vehicleHub?: string;
-  chargePercentage?: number;
-  batteryHealth?: number;
+  vehicleBatteryReadingAt?: string | null;
+  vehicleBatteryReadingSource?: string;
+  chargePercentage?: number | null;
+  chargeReadingAt?: string | null;
+  chargeReadingSource?: string;
+  batteryHealth?: number | null;
+  healthReadingAt?: string | null;
+  healthReadingSource?: string;
   cycleCount?: number;
   status?: string;
   lastChargedAt?: string;
@@ -36,7 +42,7 @@ type BatterySummary = {
   charging?: number;
   inVehicle?: number;
   maintenance?: number;
-  averageCharge?: number;
+  averageCharge?: number | null;
   averageHealth?: number | null;
   replacementNeeded?: number;
 };
@@ -46,8 +52,8 @@ const emptyForm = {
   hubId: "",
   hubName: "",
   vehicleId: "",
-  chargePercentage: 100,
-  batteryHealth: 100,
+  chargePercentage: "",
+  batteryHealth: "",
   cycleCount: 0,
   status: "READY",
 };
@@ -60,6 +66,16 @@ function hoursSince(value?: string) {
   const hours = Math.floor((Date.now() - new Date(value).getTime()) / (1000 * 60 * 60));
   if (!Number.isFinite(hours) || hours < 0) return "—";
   return `${hours}h`;
+}
+
+function readingSourceLabel(source?: string) {
+  switch (String(source || "").toUpperCase()) {
+    case "BATTERYSMART_API": return "BatterySmart feed";
+    case "IOT_DEVICE": return "Authenticated device feed";
+    case "STAFF_SWAP": return "Staff-entered at swap";
+    case "STAFF_INSPECTION": return "Staff inspection";
+    default: return "Source not recorded";
+  }
 }
 
 function meterTone(value: number, good = 80, ok = 40) {
@@ -195,20 +211,21 @@ export default function BatteryDashboard() {
       charging: Number(batterySummary.charging ?? batteries.filter((b) => b.status === "CHARGING").length),
       inVehicle: Number(batterySummary.inVehicle ?? batteries.filter((b) => b.status === "IN-VEHICLE").length),
       maintenance: Number(batterySummary.maintenance ?? batteries.filter((b) => b.status === "MAINTENANCE").length),
-      averageCharge: Number(batterySummary.averageCharge ?? (
-        batteries.length === 0
-          ? 0
-          : Math.round(
-              batteries.reduce((sum, b) => sum + (b.chargePercentage || 0), 0) / batteries.length
-            )
-      )),
-      averageHealth: Number(batterySummary.averageHealth ?? (() => {
-        const withHealth = batteries.filter((b) => Number.isFinite(Number(b.batteryHealth)));
-        if (withHealth.length === 0) return 0;
+      averageCharge: batterySummary.averageCharge != null
+        ? Number(batterySummary.averageCharge)
+        : (() => {
+            const readings = batteries.filter((b) => b.chargePercentage != null && Number.isFinite(Number(b.chargePercentage)));
+            return readings.length
+              ? Math.round(readings.reduce((sum, b) => sum + Number(b.chargePercentage), 0) / readings.length)
+              : null;
+          })(),
+      averageHealth: batterySummary.averageHealth != null ? Number(batterySummary.averageHealth) : (() => {
+        const withHealth = batteries.filter((b) => b.batteryHealth != null && Number.isFinite(Number(b.batteryHealth)));
+        if (withHealth.length === 0) return null;
         return Math.round(
           withHealth.reduce((sum, b) => sum + Number(b.batteryHealth || 0), 0) / withHealth.length
         );
-      })()),
+      })(),
       replacementNeeded: Number(batterySummary.replacementNeeded ?? batteries.filter((b) => (b.batteryHealth || 0) < 50).length),
     };
   }, [batteries, batterySummary]);
@@ -238,9 +255,10 @@ export default function BatteryDashboard() {
       body: JSON.stringify({
         ...formData,
         chargePercentage: Number(formData.chargePercentage),
-        batteryHealth: Number(formData.batteryHealth),
+        batteryHealth: String(formData.batteryHealth).trim() === ""
+          ? undefined
+          : Number(formData.batteryHealth),
         cycleCount: Number(formData.cycleCount),
-        lastChargedAt: new Date(),
       }),
     });
     const data = await res.json();
@@ -288,19 +306,19 @@ export default function BatteryDashboard() {
     <PageContainer>
       <DashboardHeader
         title="Battery inventory"
-        subtitle="READY packs go on Battery Swap. IN-VEHICLE charge matches Vehicle / IoT. Registered inventory and untracked fitted packs load in separate pages."
+        subtitle="Charge and health readings show their source. READY packs need a recorded charge; BatterySmart data is not connected until its feed is configured."
       />
 
       <KPIGrid>
         <KPICard title="Packs" value={String(stats.total)} subtitle="In inventory" icon={<BatteryCharging size={22} />} color="blue" />
         <KPICard title="Ready" value={String(stats.ready)} subtitle="Can be swapped in" icon={<BatteryCharging size={22} />} color="green" />
         <KPICard title="On scooter" value={String(stats.inVehicle)} subtitle="IN-VEHICLE" icon={<BatteryCharging size={22} />} color="purple" />
-        <KPICard title="Charging" value={String(stats.charging)} subtitle={`Avg charge ${stats.averageCharge}%`} icon={<BatteryCharging size={22} />} color="yellow" />
-        <KPICard title="Health" value={`${stats.averageHealth}%`} subtitle="Fleet average" icon={<HeartPulse size={22} />} color="green" />
+        <KPICard title="Charging" value={String(stats.charging)} subtitle={`Avg charge ${stats.averageCharge == null ? "—" : `${stats.averageCharge}%`}`} icon={<BatteryCharging size={22} />} color="yellow" />
+        <KPICard title="Health" value={stats.averageHealth == null ? "—" : `${stats.averageHealth}%`} subtitle="Fleet average" icon={<HeartPulse size={22} />} color="green" />
         <KPICard title="Replace soon" value={String(stats.replacementNeeded)} subtitle="Health under 50%" icon={<Wrench size={22} />} color="red" />
       </KPIGrid>
 
-      <DashboardCard title="Add pack" subtitle="New hub inventory. Vehicle ID is optional until a swap fits it.">
+      <DashboardCard title="Add pack" subtitle="Enter the physical charge shown at inspection. These are staff observations until BatterySmart’s data feed is connected.">
         <form onSubmit={handleSubmit} className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
           <Field label="Battery ID">
             <input className={fieldClass} value={formData.batteryId} required placeholder="BAT-001" onChange={(e) => handleChange("batteryId", e.target.value)} />
@@ -315,10 +333,10 @@ export default function BatteryDashboard() {
             <input className={fieldClass} value={formData.vehicleId} placeholder="Only if already fitted" onChange={(e) => handleChange("vehicleId", e.target.value)} />
           </Field>
           <Field label="Charge %">
-            <input className={fieldClass} type="number" min={0} max={100} value={formData.chargePercentage} onChange={(e) => handleChange("chargePercentage", Number(e.target.value))} />
+            <input className={fieldClass} type="number" min={0} max={100} required value={formData.chargePercentage} placeholder="Enter observed charge" onChange={(e) => handleChange("chargePercentage", e.target.value)} />
           </Field>
           <Field label="Health %">
-            <input className={fieldClass} type="number" min={0} max={100} value={formData.batteryHealth} onChange={(e) => handleChange("batteryHealth", Number(e.target.value))} />
+            <input className={fieldClass} type="number" min={0} max={100} value={formData.batteryHealth} placeholder="Optional until verified" onChange={(e) => handleChange("batteryHealth", e.target.value)} />
           </Field>
           <Field label="Cycles">
             <input className={fieldClass} type="number" min={0} value={formData.cycleCount} onChange={(e) => handleChange("cycleCount", Number(e.target.value))} />
@@ -408,25 +426,39 @@ export default function BatteryDashboard() {
                       {battery.vehicleId || "—"}
                       {battery.vehicleId ? (
                         <span className="mt-1 block text-[11px] font-semibold text-slate-500">
-                          Scooter pack {Number(battery.vehicleBatteryPercentage ?? battery.chargePercentage ?? 0)}%
+                          Scooter pack {battery.vehicleBatteryPercentage == null ? "has no reading" : `${Number(battery.vehicleBatteryPercentage).toFixed(1)}%`}
                           {battery.vehicleStatus ? ` · ${battery.vehicleStatus}` : ""}
                         </span>
                       ) : null}
                     </td>
                     <td className="px-4 py-3.5 align-middle">
-                      <Meter value={battery.chargePercentage || 0} label={Number(battery.chargePercentage || 0) <= 20 ? "Low" : undefined} />
+                      {battery.chargePercentage == null ? (
+                        <span className="text-xs font-semibold text-slate-500">No reading</span>
+                      ) : (
+                        <>
+                          <Meter value={battery.chargePercentage} label={Number(battery.chargePercentage) <= 20 ? "Low" : undefined} />
+                          <span className="mt-1 block max-w-36 text-[10px] text-slate-500">
+                            {readingSourceLabel(battery.chargeReadingSource)}
+                            {battery.chargeReadingAt ? ` · ${new Date(battery.chargeReadingAt).toLocaleString("en-IN")}` : ""}
+                          </span>
+                        </>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 align-middle">
-                      <Meter
-                        value={battery.batteryHealth || 0}
-                        label={
-                          Number(battery.batteryHealth || 0) < 50
-                            ? "Replace"
-                            : Number(battery.batteryHealth || 0) >= 80
-                              ? "Good"
-                              : undefined
-                        }
-                      />
+                      {battery.batteryHealth == null ? (
+                        <span className="text-xs font-semibold text-slate-500">Not recorded</span>
+                      ) : (
+                        <>
+                          <Meter
+                            value={battery.batteryHealth}
+                            label={Number(battery.batteryHealth) < 50 ? "Replace" : Number(battery.batteryHealth) >= 80 ? "Good" : undefined}
+                          />
+                          <span className="mt-1 block max-w-36 text-[10px] text-slate-500">
+                            {readingSourceLabel(battery.healthReadingSource)}
+                            {battery.healthReadingAt ? ` · ${new Date(battery.healthReadingAt).toLocaleString("en-IN")}` : ""}
+                          </span>
+                        </>
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 align-middle text-slate-600">
                       {battery.cycleCount ?? 0}
@@ -565,8 +597,8 @@ export default function BatteryDashboard() {
                 <p><span className="font-semibold text-slate-900">Status</span> {selectedBattery.status || "—"}</p>
               </div>
               <div className="rounded-2xl border border-slate-100 bg-slate-50 p-5 text-sm leading-7 text-slate-700">
-                <p><span className="font-semibold text-slate-900">Charge</span> {selectedBattery.chargePercentage ?? 0}%</p>
-                <p><span className="font-semibold text-slate-900">Health</span> {selectedBattery.batteryHealth ?? 0}%</p>
+                <p><span className="font-semibold text-slate-900">Charge</span> {selectedBattery.chargePercentage == null ? "No reading" : `${selectedBattery.chargePercentage}% · ${readingSourceLabel(selectedBattery.chargeReadingSource)}`}</p>
+                <p><span className="font-semibold text-slate-900">Health</span> {selectedBattery.batteryHealth == null ? "Not recorded" : `${selectedBattery.batteryHealth}% · ${readingSourceLabel(selectedBattery.healthReadingSource)}`}</p>
                 <p><span className="font-semibold text-slate-900">Cycles</span> {selectedBattery.cycleCount ?? 0}</p>
               </div>
             </div>

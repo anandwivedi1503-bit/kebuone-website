@@ -36,6 +36,7 @@ import {
   parseListQuery,
   withNextCursor,
 } from "@/lib/listQuery";
+import { maybeSweepUnpaidBookings } from "@/lib/jobs/releaseUnpaidBookings";
 
 const registrationTypes = [
   "RTO",
@@ -568,6 +569,7 @@ export async function POST(req: Request) {
 export async function GET(req: Request) {
   try {
     await connectDB();
+      await maybeSweepUnpaidBookings();
 
     const session = await getAdminSession();
     const isAdmin = sessionHasAnyDashboard(
@@ -607,7 +609,7 @@ export async function GET(req: Request) {
               available: { $sum: { $cond: [{ $eq: ["$vehicleStatus", "Available"] }, 1, 0] } },
               inRide: { $sum: { $cond: [{ $eq: ["$vehicleStatus", "In Ride"] }, 1, 0] } },
               maintenance: { $sum: { $cond: [{ $eq: ["$vehicleStatus", "Maintenance"] }, 1, 0] } },
-              lowBattery: { $sum: { $cond: [{ $and: [{ $gte: ["$lastPingTime", freshSince] }, { $lt: ["$batteryPercentage", 20] }] }, 1, 0] } },
+              lowBattery: { $sum: { $cond: [{ $and: [{ $gte: ["$batteryReadingAt", freshSince] }, { $lt: ["$batteryPercentage", 20] }] }, 1, 0] } },
               rto: { $sum: { $cond: [{ $eq: ["$registrationType", "RTO"] }, 1, 0] } },
               online: { $sum: { $cond: [{ $and: [{ $gte: ["$lastPingTime", freshSince] }, { $eq: [{ $toUpper: { $ifNull: ["$gpsStatus", ""] } }, "ONLINE"] }] }, 1, 0] } },
               locked: { $sum: { $cond: [{ $and: [{ $gte: ["$lastPingTime", freshSince] }, { $eq: [{ $toUpper: { $ifNull: ["$lockStatus", ""] } }, "LOCKED"] }] }, 1, 0] } },
@@ -619,11 +621,12 @@ export async function GET(req: Request) {
       const payload = listResponseFromPage(
         rowsWithStickerCodes.map((vehicle) => {
           const telemetryFresh = hasRecentVehiclePing(vehicle.lastPingTime);
+          const batteryReadingFresh = hasRecentVehiclePing(vehicle.batteryReadingAt);
           return {
             ...vehicle,
             gpsStatus: effectiveGpsStatus(vehicle.gpsStatus, vehicle.lastPingTime),
             telemetryFresh,
-            batteryPercentage: telemetryFresh ? vehicle.batteryPercentage : null,
+            batteryPercentage: batteryReadingFresh ? vehicle.batteryPercentage : null,
             currentLatitude: telemetryFresh ? vehicle.currentLatitude : null,
             currentLongitude: telemetryFresh ? vehicle.currentLongitude : null,
             hourlyRate: catalogRate("Hourly", vehicle.hourlyRate),
@@ -745,6 +748,8 @@ export async function GET(req: Request) {
             "rentToOwnMonths",
             "securityDeposit",
             "batteryPercentage",
+            "batteryReadingAt",
+            "batteryReadingSource",
             "lastPingTime",
             "currentHub",
             "vehicleStatus",
@@ -760,12 +765,13 @@ export async function GET(req: Request) {
       success: true,
       data: withVehicleStickerCodes(vehicles).map((vehicle) => {
         const telemetryFresh = hasRecentVehiclePing(vehicle.lastPingTime);
+        const batteryReadingFresh = hasRecentVehiclePing(vehicle.batteryReadingAt);
         const { lastPingTime: _lastPingTime, ...publicVehicle } = vehicle;
         return {
           ...publicVehicle,
           telemetryFresh,
           gpsStatus: effectiveGpsStatus(vehicle.gpsStatus, vehicle.lastPingTime),
-          batteryPercentage: telemetryFresh ? vehicle.batteryPercentage : null,
+          batteryPercentage: batteryReadingFresh ? vehicle.batteryPercentage : null,
           currentLatitude: telemetryFresh ? vehicle.currentLatitude : null,
           currentLongitude: telemetryFresh ? vehicle.currentLongitude : null,
           hourlyRate: catalogRate("Hourly", vehicle.hourlyRate),

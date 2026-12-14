@@ -5,6 +5,14 @@ type StickerSource = {
   vehicleId?: unknown;
 };
 
+/** Human-readable sticker printed on the scooter and shown to riders/staff. */
+export function formatVehicleStickerCode(value: unknown) {
+  const code = String(value ?? "").trim().replace(/^#/, "").toUpperCase();
+  if (/^EVS-\d{3}$/.test(code)) return code;
+  if (/^\d{1,3}$/.test(code)) return `EVS-${code.padStart(3, "0")}`;
+  return code;
+}
+
 const CURRENT_FLEET_STICKER_CODES: Record<string, string> = {
   R6VA003COTL180327: "327",
   R6VA003COTL181378: "378",

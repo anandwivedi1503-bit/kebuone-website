@@ -35,6 +35,7 @@ import RiderComplaintTicket from "./RiderComplaintTicket";
 import RideReviewCard from "../RideReview/RideReviewCard";
 import { isRecentCompletedRide } from "@/lib/riderCompletion";
 import { isUnpaidPrePaymentReserve } from "@/lib/unpaidPrePaymentReserve";
+import { formatVehicleStickerCode } from "@/lib/vehicleStickerCode";
 import {
   minRiderPaymentInr,
   reserveExpiredMessage,
@@ -1379,6 +1380,37 @@ referenceBy,
     }
   };
 
+  const handleExpiredReservation = (message = "") => {
+    clearRiderBookingLock();
+    setBookingDone(false);
+    setBookingMongoId("");
+    setBookingId("");
+    bookingMongoIdRef.current = "";
+    bookingIdRef.current = "";
+    setPaymentAmount("");
+    paymentAmountEditedRef.current = false;
+    setPaidAmount(0);
+    setPendingAmount(0);
+    setPaymentSuccess(false);
+    setPickupOtp("");
+    setRideEndOtp("");
+    setRideStatus("");
+    setPickupOtpVerified(false);
+    setRiderReturnedAt("");
+    setPaymentMessage("");
+    setPaymentLoading(false);
+    setBookingPaymentStatus("");
+    setReservedBike(null);
+    setReservedHub(null);
+    setSelectedBike("");
+    setStep(2);
+    setError(
+      message ||
+        "Your 4-minute scooter hold expired and the scooter was released. Choose an available scooter to start again."
+    );
+    void loadData(city, true);
+  };
+
   const payWithRazorpay = async () => {
     setError("");
     setPaymentMessage("");
@@ -1463,6 +1495,10 @@ referenceBy,
 
     if (!orderData.success) {
       setPaymentMessage("");
+      if (orderRes.status === 410) {
+        handleExpiredReservation(orderData.message);
+        return;
+      }
       setError(orderData.message || "Unable to create Razorpay order.");
       return;
     }
@@ -1807,6 +1843,12 @@ referenceBy,
         return;
       }
       setFirebaseIdToken(token);
+      if (path === "/api/rides/rider-start") {
+        const confirmed = window.confirm(
+          "Confirm you are the KYC-approved rider for this booking. Do not hand the scooter or your ride account to another person. EVUDDY records this confirmation with the ride."
+        );
+        if (!confirmed) return;
+      }
       if (path === "/api/rides/rider-start" && !isRentToOwn) {
         if (!navigator.geolocation) {
           setError("This browser cannot share phone GPS. Use the EVUDDY app for a tracked rental ride.");
@@ -1831,6 +1873,9 @@ referenceBy,
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
+        body: JSON.stringify({
+          ...(path === "/api/rides/rider-start" ? { riderCustodyConfirmed: true } : {}),
+        }),
       });
       const data = await res.json();
       if (!data.success) {
@@ -2002,6 +2047,10 @@ referenceBy,
     const orderData = await orderRes.json();
     if (!orderData.success) {
       setPaymentMessage("");
+      if (orderRes.status === 410) {
+        handleExpiredReservation(orderData.message);
+        return;
+      }
       setError(orderData.message || "Wallet payment failed.");
       setPaymentLoading(false);
       return;
@@ -2701,7 +2750,7 @@ text-[#0F172A]
                             >Scooter</h4>
                             {scooterStickerCode ? (
                               <span className="mt-1 inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-emerald-800">
-                                Sticker #{scooterStickerCode}
+                                {formatVehicleStickerCode(scooterStickerCode)}
                               </span>
                             ) : null}
                             {isSelected && (
@@ -2990,7 +3039,7 @@ text-[#0F172A]
 
     <Summary label="Rider ID" value={riderId || "-"} />
 
-    <Summary label="Scooter sticker code" value={currentBike?.stickerCode ? `#${currentBike.stickerCode}` : "Assigned on confirmation"} />
+    <Summary label="Scooter sticker code" value={currentBike?.stickerCode ? formatVehicleStickerCode(currentBike.stickerCode) : "Assigned on confirmation"} />
 
     <Summary
       label="Vehicle Model"
@@ -3608,7 +3657,7 @@ lg:p-8
                       ["Phone", riderPhone || "-"],
                       ["City", city || "-"],
                       ["Hub", hubLabel || "-"],
-                      ["Scooter sticker code", currentBike?.stickerCode ? `#${currentBike.stickerCode}` : "-"],
+                      ["Scooter sticker code", currentBike?.stickerCode ? formatVehicleStickerCode(currentBike.stickerCode) : "-"],
                       ["Model", currentBike?.vehicleModel || "-"],
                       ["Registration", currentBike?.registrationNumber || "-"],
                       ["Rental", formatINR(rentalAmount)],
@@ -3649,7 +3698,7 @@ lg:p-8
                 displayHub.hubLocation !== displayHub.hubName ? (
                   <Summary label="Yard address" value={String(displayHub.hubLocation)} />
                 ) : null}
-                <Summary label="Scooter sticker code" value={currentBike?.stickerCode ? `#${currentBike.stickerCode}` : "-"} />
+                <Summary label="Scooter sticker code" value={currentBike?.stickerCode ? formatVehicleStickerCode(currentBike.stickerCode) : "-"} />
                 <Summary
   label="Model"
   value={currentBike?.vehicleModel || "-"}
