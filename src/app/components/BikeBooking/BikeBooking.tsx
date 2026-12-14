@@ -16,10 +16,8 @@ import { gstBreakdownInclusive } from "@/lib/gst";
 import { downloadHtmlFile } from "@/lib/dashboardExport";
 import { notifyBrowser } from "@/lib/notifyBrowser";
 import {
-  CATALOG_RATES,
   COMPANY_SECURITY_DEPOSIT,
   RENTAL_PLAN_TIERS,
-  catalogRate,
   rentalPlanById,
   type RentalTierDuration,
 } from "@/lib/rentalPlans";
@@ -36,6 +34,7 @@ import RideReviewCard from "../RideReview/RideReviewCard";
 import { isRecentCompletedRide } from "@/lib/riderCompletion";
 import { isUnpaidPrePaymentReserve } from "@/lib/unpaidPrePaymentReserve";
 import { formatVehicleStickerCode } from "@/lib/vehicleStickerCode";
+import { useHomeCatalog } from "../HomeCatalog/useHomeCatalog";
 import {
   minRiderPaymentInr,
   reserveExpiredMessage,
@@ -195,6 +194,7 @@ const normalizeBookingId = (value: unknown) =>
     .toUpperCase();
 
 export default function BikeBooking() {
+  const { catalog: homeCatalog } = useHomeCatalog();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(() => loadRentalDraft()?.step || 1);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [hubs, setHubs] = useState<Hub[]>([]);
@@ -995,9 +995,9 @@ useEffect(() => {
   }
 }, [filteredBikes, selectedBike, bookingDone]);
 
-const getPlanRate = (bike: Vehicle | undefined, mode: string) => {
+const getPlanRate = (_bike: Vehicle | undefined, mode: string) => {
   if (mode === "Hourly") {
-    const perHour = catalogRate("Hourly", bike?.hourlyRate);
+    const perHour = homeCatalog.rates.hourly;
     return Number((perHour * rentalHours).toFixed(2));
   }
   const tierMode = mode as RentalTierDuration;
@@ -1005,7 +1005,9 @@ const getPlanRate = (bike: Vehicle | undefined, mode: string) => {
 };
 
 const selectedRentalTier =
-  rentalPlanById(rentalPlanId) ?? RENTAL_PLAN_TIERS[0];
+  homeCatalog.rentalPlans.find((plan) => plan.id === rentalPlanId) ??
+  rentalPlanById(rentalPlanId) ??
+  RENTAL_PLAN_TIERS[0];
 
 const catalogRentalAmount = getPlanRate(currentBike, rentalMode);
 const firstDayRentalRate = selectedRentalTier.rates.Daily;
@@ -2363,7 +2365,7 @@ step > index + 1
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#6B736E]">{selectedRentalTier.name} · GST included</p>
               <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {[
-                  ["Hourly", CATALOG_RATES.Hourly, "/hr"],
+                  ["Hourly", homeCatalog.rates.hourly, "/hr"],
                   ["Daily", selectedRentalTier.rates.Daily, "/day"],
                   ["Weekly", selectedRentalTier.rates.Weekly, "/wk"],
                   ["Monthly", selectedRentalTier.rates.Monthly, "/mo"],
@@ -2583,7 +2585,7 @@ cursor-pointer
                       <span className={`block text-xs font-semibold ${rentalMode === item ? "text-[#BFEBCB]" : "text-slate-500"}`}>
                         {formatINR(
                           item === "Hourly"
-                            ? catalogRate("Hourly")
+                            ? homeCatalog.rates.hourly
                             : selectedRentalTier.rates[item as RentalTierDuration]
                         )}
                         {item === "Hourly" ? "/hr" : item === "Daily" ? "/day" : item === "Weekly" ? "/wk" : "/mo"}
@@ -2602,7 +2604,7 @@ cursor-pointer
                       <p className="text-xs text-[#718078]">{rentalMode} fare · GST included</p>
                     </div>
                     <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
-                      {RENTAL_PLAN_TIERS.map((plan) => {
+                      {homeCatalog.rentalPlans.map((plan) => {
                         const active = rentalPlanId === plan.id;
                         const accent = {
                           lite: "from-emerald-400 to-lime-300",
@@ -2644,12 +2646,12 @@ cursor-pointer
                       })}
                     </div>
                     <p className="mt-3 text-[10px] leading-4 text-[#718078] sm:text-[11px] sm:leading-5">
-                      Hourly rental stays at {formatINR(catalogRate("Hourly"))} per hour. Choose a refundable deposit at checkout; it is shown separately from rent.
+                      Hourly rental stays at {formatINR(homeCatalog.rates.hourly)} per hour. Choose a refundable deposit at checkout; it is shown separately from rent.
                     </p>
                   </section>
                 ) : (
                   <div className="mb-5 rounded-2xl border border-[#DDE8DF] bg-[#F7FAF7] px-4 py-3 text-sm text-[#53635A]">
-                    Hourly rental is {formatINR(catalogRate("Hourly"))} per hour across plans. Choose the number of hours below.
+                    Hourly rental is {formatINR(homeCatalog.rates.hourly)} per hour across plans. Choose the number of hours below.
                   </div>
                 )}
 
@@ -2657,7 +2659,7 @@ cursor-pointer
                   <div className="mb-5 rounded-2xl border border-[#18B368]/15 bg-[#F4FFF8] px-4 py-4">
                     <p className="text-sm font-semibold text-[#0F172A]">How many hours?</p>
                     <p className="mt-1 text-xs text-slate-500">
-                      {formatINR(catalogRate("Hourly", currentBike?.hourlyRate))} per hour (GST included) × hours you choose.
+                      {formatINR(homeCatalog.rates.hourly)} per hour (GST included) × hours you choose.
                     </p>
                     <div className="mt-3 flex flex-wrap items-center gap-3">
                       <input

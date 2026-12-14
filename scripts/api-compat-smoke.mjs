@@ -4,6 +4,7 @@
  * and the website. No auth secrets — only public + unauthenticated checks.
  */
 const ORIGIN = process.env.EVUDDY_ORIGIN || "https://www.evuddy.com";
+const READ_ONLY = process.argv.includes("--read-only");
 
 const results = [];
 
@@ -81,10 +82,14 @@ await probe("festive-today + brand-today", async () => {
 await probe("client-contract (app + web)", async () => {
   const { status, json } = await get("/api/client-contract");
   const pay = json?.payment?.firstRentalPayment;
+  const client = json?.client;
   return {
     ok:
       status === 200 &&
       json?.success &&
+      client?.apiVersion === 1 &&
+      client?.catalogue?.endpoint === "/api/home-catalog" &&
+      client?.catalogue?.schemaVersion === 1 &&
       pay?.legacyApp === "raised-to-server-minimum" &&
       pay?.website === "server-enforced-pickup-minimum",
     detail: JSON.stringify(pay),
@@ -117,9 +122,32 @@ await probe("vehicles", async () => {
 
 await probe("home-catalog", async () => {
   const { status, json } = await get("/api/home-catalog");
-  return { ok: status === 200 && json?.success === true, detail: `status=${status}` };
+  const catalog = json?.data;
+  const ids = Array.isArray(catalog?.rentalPlans)
+    ? catalog.rentalPlans.map((plan) => String(plan?.id || "")).sort().join(",")
+    : "";
+  const ratesValid = [
+    catalog?.rates?.hourly,
+    ...(catalog?.rentalPlans || []).flatMap((plan) => [
+      plan?.rates?.Daily,
+      plan?.rates?.Weekly,
+      plan?.rates?.Monthly,
+    ]),
+  ].every((rate) => Number.isSafeInteger(Number(rate)) && Number(rate) > 0);
+  const featureValid = typeof catalog?.features?.showRentToOwnPromo === "boolean";
+  return {
+    ok:
+      status === 200 &&
+      json?.success === true &&
+      catalog?.contractVersion === 1 &&
+      ids === "lite,plus,prime,pro" &&
+      ratesValid &&
+      featureValid,
+    detail: `status=${status} contract=${catalog?.contractVersion} revision=${catalog?.configRevision} plans=${ids || "missing"} rates=${ratesValid} feature=${featureValid}`,
+  };
 });
 
+if (!READ_ONLY) {
 await probe("bookings/mine no auth → not 500", async () => {
   const { status, json } = await get("/api/bookings/mine");
   return {
@@ -163,6 +191,7 @@ await probe("legacy payment rule (no header)", async () => {
     detail: `status=${status} (invalid token — shape must not break app)`,
   };
 });
+}
 
 const failed = results.filter((r) => !r.ok);
 const warned = results.filter((r) => r.severity === "warn");

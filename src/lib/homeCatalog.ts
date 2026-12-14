@@ -11,6 +11,17 @@ export type HomeCatalogCity = {
   hubCount: number;
 };
 
+export type HomeCatalogRentalPlan = {
+  id: "lite" | "plus" | "pro" | "prime";
+  name: string;
+  rates: { Daily: number; Weekly: number; Monthly: number };
+  includedBatterySwaps: number;
+  unlimitedBatterySwaps: boolean;
+  batterySwapLabel: string;
+  serviceLabel: string;
+  description: string;
+};
+
 export type HomeCatalog = {
   cities: HomeCatalogCity[];
   hubCount: number;
@@ -24,7 +35,10 @@ export type HomeCatalog = {
     securityDeposit: number;
     minimumSecurityDeposit: number;
   };
-  rentalPlans: typeof RENTAL_PLAN_TIERS;
+  rentalPlans: readonly HomeCatalogRentalPlan[];
+  features?: { showRentToOwnPromo: boolean };
+  contractVersion?: number;
+  configRevision?: number;
   product: {
     vehicleType: string;
     vehicleModel: string;
@@ -52,6 +66,7 @@ export const HOME_CATALOG_FALLBACK: HomeCatalog = {
     minimumSecurityDeposit: MINIMUM_SECURITY_DEPOSIT,
   },
   rentalPlans: RENTAL_PLAN_TIERS,
+  features: { showRentToOwnPromo: true },
   product: {
     vehicleType: "Electric Scooter",
     vehicleModel: "EVUDDY Electric Scooter",

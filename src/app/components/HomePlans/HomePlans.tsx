@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, BatteryCharging, Check, Clock3, Wrench, Zap } from "lucide-react";
 import { useHomeCatalog } from "../HomeCatalog/useHomeCatalog";
-import { RENTAL_PLAN_TIERS, type RentalTierDuration } from "@/lib/rentalPlans";
+import type { RentalTierDuration } from "@/lib/rentalPlans";
 
 const inr = (amount: number) =>
   new Intl.NumberFormat("en-IN", {
@@ -60,7 +60,7 @@ export default function HomePlans() {
         </div>
 
         <div className="mt-9 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {RENTAL_PLAN_TIERS.map((plan, index) => (
+          {catalog.rentalPlans.map((plan, index) => (
             <article
               key={plan.id}
               className={"home-plan-card " + toneByPlan[plan.id]}
@@ -122,7 +122,7 @@ export default function HomePlans() {
           Hourly and Rent to Own plans are not included in this offer.
         </p>
 
-        <div className="mt-5 grid gap-4 lg:grid-cols-[0.8fr_1.2fr]">
+        <div className={`mt-5 grid gap-4 ${catalog.features?.showRentToOwnPromo === false ? "lg:grid-cols-1" : "lg:grid-cols-[0.8fr_1.2fr]"}`}>
           <Link href="/ride-options" className="home-hourly-card">
             <span className="home-inline-icon"><Clock3 size={19} aria-hidden="true" /></span>
             <span className="min-w-0">
@@ -134,7 +134,7 @@ export default function HomePlans() {
             </span>
           </Link>
 
-          <Link href="/rent-to-own" className="home-rto-card">
+          {catalog.features?.showRentToOwnPromo === false ? null : <Link href="/rent-to-own" className="home-rto-card">
             <span className="home-inline-icon home-inline-icon-dark"><Zap size={19} aria-hidden="true" /></span>
             <span className="min-w-0">
               <small>RENT TO OWN · {rates.rtoMonths} MONTHS</small>
@@ -142,7 +142,7 @@ export default function HomePlans() {
               <em>₹2,500 refundable security deposit</em>
             </span>
             <span className="home-rto-arrow" aria-hidden="true"><ArrowRight size={19} /></span>
-          </Link>
+          </Link>}
         </div>
       </div>
     </section>
