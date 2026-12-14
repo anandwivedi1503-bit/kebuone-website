@@ -729,6 +729,9 @@ export default function RentToOwnBooking() {
   };
 
   const swipeRideStart = async () => {
+    if (!window.confirm("Confirm you are the KYC-approved rider for this scooter and will not hand it to another person. The confirmation will be recorded with this ride.")) {
+      return;
+    }
     setRideSwipeBusy(true);
     setError("");
     try {
@@ -744,6 +747,7 @@ export default function RentToOwnBooking() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
+        body: JSON.stringify({ riderCustodyConfirmed: true }),
       });
       const data = await res.json();
       if (!data.success) {

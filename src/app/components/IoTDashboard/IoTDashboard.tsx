@@ -53,6 +53,8 @@ type IoTRow = {
   _id: string;
   vehicleId: string;
   batteryPercentage?: number | null;
+  batteryReadingAt?: string | Date | null;
+  batteryReadingSource?: string;
   currentLat?: number | string | null;
   currentLng?: number | string | null;
   lockStatus?: string | null;
@@ -193,13 +195,22 @@ function vehicleMapInfo(iot: IoTRow, position: GoogleLatLngLiteral, fresh: boole
   const soc = iot.batteryPercentage == null
     ? (iot.nexularDeviceLinked ? "SOC not provided by Nexular" : "No live reading")
     : `${iot.batteryPercentage}%`;
+  const socSource = iot.batteryReadingSource === "BATTERYSMART_API"
+    ? "BatterySmart"
+    : iot.batteryReadingSource === "IOT_DEVICE"
+      ? "authenticated battery telemetry"
+      : iot.batteryReadingSource === "STAFF_SWAP"
+        ? "staff-entered at swap"
+        : iot.batteryReadingSource === "STAFF_INSPECTION"
+          ? "staff inspection"
+          : "source not recorded";
   return `<div style="font-family:Arial,sans-serif;min-width:230px;max-width:310px">
     <strong>${value(iot.vehicleId || "Vehicle")}</strong>
     <div style="color:${fresh ? "#047857" : "#64748b"};font-weight:700">${fresh ? "Fresh GPS" : "Last known GPS · stale"} · ${formatIoTTime(iot.locationAt || iot.updatedAt)}</div>
     <div>GPS: ${position.lat.toFixed(6)}, ${position.lng.toFixed(6)}</div>
     <div>Hub: ${value(iot.currentHub)} · Vehicle: ${value(iot.vehicleStatus)}</div>
     <div>Battery pack: ${value(iot.currentBatteryId)} · Booking: ${value(iot.currentBookingId)}</div>
-    <div>Traction battery: ${value(soc)}</div>
+    <div>Traction battery: ${value(soc)}${iot.batteryPercentage == null ? "" : ` · ${value(socSource)} · ${formatIoTTime(iot.batteryReadingAt)}`}</div>
     <div>External supply: ${iot.nexularExternalBatteryVoltage == null ? "—" : `${Number(iot.nexularExternalBatteryVoltage).toFixed(2)} V`}</div>
     <div>Tracker battery: ${iot.nexularInternalBatteryVoltage == null ? "—" : `${Number(iot.nexularInternalBatteryVoltage).toFixed(2)} V`}</div>
     <div>Speed: ${iot.speedKmh == null ? "—" : `${Number(iot.speedKmh).toFixed(1)} km/h`} · Direction: ${iot.directionDegrees == null ? "—" : `${Number(iot.directionDegrees).toFixed(0)}°`}</div>
@@ -1143,6 +1154,8 @@ style={{
 {iot.batteryPercentage == null ? (iot.nexularDeviceLinked ? "SOC not provided by Nexular" : "No live reading") : `${iot.batteryPercentage}%`}
 
 </span>
+
+{iot.batteryPercentage != null && <div className="text-xs text-gray-500">{iot.batteryReadingSource === "BATTERYSMART_API" ? "BatterySmart" : iot.batteryReadingSource === "STAFF_SWAP" ? "Staff entered at swap" : iot.batteryReadingSource === "STAFF_INSPECTION" ? "Staff inspection" : "Authenticated battery telemetry"}{iot.batteryReadingAt ? ` · ${formatIoTTime(iot.batteryReadingAt)}` : ""}</div>}
 
 {iot.nexularExternalBatteryVoltage != null && <div className="mt-1 text-xs text-gray-600">External supply {Number(iot.nexularExternalBatteryVoltage).toFixed(2)} V</div>}
 

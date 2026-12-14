@@ -17,9 +17,30 @@ export async function PATCH(
 
     const { id } = await params;
     const body = await req.json();
+    const currentBattery = await Battery.findById(id).select("chargePercentage chargeReadingAt").lean() as {
+      chargePercentage?: number | null;
+      chargeReadingAt?: Date | string;
+    } | null;
+    if (!currentBattery) {
+      return NextResponse.json({ success: false, message: "Battery not found." }, { status: 404 });
+    }
+    if (
+      body.status === "READY" &&
+      body.chargePercentage === undefined &&
+      (!currentBattery.chargeReadingAt || currentBattery.chargePercentage == null)
+    ) {
+      return NextResponse.json(
+        { success: false, message: "Record a measured charge before marking this pack READY." },
+        { status: 400 }
+      );
+    }
+    delete body.chargeReadingAt;
+    delete body.chargeReadingSource;
+    delete body.healthReadingAt;
+    delete body.healthReadingSource;
     if (
   body.chargePercentage !== undefined &&
-  (Number(body.chargePercentage) < 0 ||
+  (String(body.chargePercentage).trim() === "" || !Number.isFinite(Number(body.chargePercentage)) || Number(body.chargePercentage) < 0 ||
     Number(body.chargePercentage) > 100)
 ) {
   return NextResponse.json(
@@ -33,7 +54,7 @@ export async function PATCH(
 
 if (
   body.batteryHealth !== undefined &&
-  (Number(body.batteryHealth) < 0 ||
+  (String(body.batteryHealth).trim() === "" || !Number.isFinite(Number(body.batteryHealth)) || Number(body.batteryHealth) < 0 ||
     Number(body.batteryHealth) > 100)
 ) {
   return NextResponse.json(
@@ -58,12 +79,18 @@ if (
   );
 }
 
-    if (body.status === "READY") {
-  body.chargePercentage = 100;
-}
-
 if (body.status === "CHARGING") {
   body.lastChargedAt = new Date();
+}
+
+const readingAt = new Date();
+if (body.chargePercentage !== undefined) {
+  body.chargeReadingAt = readingAt;
+  body.chargeReadingSource = "STAFF_INSPECTION";
+}
+if (body.batteryHealth !== undefined) {
+  body.healthReadingAt = readingAt;
+  body.healthReadingSource = "STAFF_INSPECTION";
 }
 
     const battery = await Battery.findByIdAndUpdate(
@@ -81,7 +108,13 @@ if (body.status === "CHARGING") {
         { vehicleId: battery.vehicleId },
         {
           $set: {
-            batteryPercentage: Number(battery.chargePercentage || 0),
+            ...(battery.chargePercentage != null && battery.chargeReadingAt
+              ? {
+                  batteryPercentage: Number(battery.chargePercentage),
+                  batteryReadingAt: battery.chargeReadingAt,
+                  batteryReadingSource: battery.chargeReadingSource || "STAFF_INSPECTION",
+                }
+              : {}),
             currentBatteryId: battery.batteryId,
           },
         }

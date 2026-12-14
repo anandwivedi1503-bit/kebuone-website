@@ -62,7 +62,16 @@ export async function GET(req: Request) {
         },
       ]),
     ]);
-    const payload = listResponseFromPage(swaps, cursor ? 1 : page, limit);
+    const verifiedSwapRows = swaps.map((swap) => ({
+      ...swap,
+      batteryOutPercentage: swap.batteryReadingsObservedAt && swap.batteryReadingsSource
+        ? swap.batteryOutPercentage
+        : null,
+      batteryInPercentage: swap.batteryReadingsObservedAt && swap.batteryReadingsSource
+        ? swap.batteryInPercentage
+        : null,
+    }));
+    const payload = listResponseFromPage(verifiedSwapRows, cursor ? 1 : page, limit);
 
     return NextResponse.json({
       ...withNextCursor(
@@ -94,6 +103,19 @@ export async function POST(req: Request) {
     await connectDB();
 
     const body = await req.json();
+    const observedOut = Number(body.batteryOutPercentage);
+    const observedIn = Number(body.batteryInPercentage);
+    if (
+      body.batteryOutPercentage === undefined || body.batteryOutPercentage === null || String(body.batteryOutPercentage).trim() === "" ||
+      body.batteryInPercentage === undefined || body.batteryInPercentage === null || String(body.batteryInPercentage).trim() === "" ||
+      !Number.isFinite(observedOut) || observedOut < 0 || observedOut > 100 ||
+      !Number.isFinite(observedIn) || observedIn < 0 || observedIn > 100
+    ) {
+      return NextResponse.json(
+        { success: false, message: "Enter the charge shown for both packs at the swap before saving." },
+        { status: 400 }
+      );
+    }
     const existingSwap = await BatterySwap.findOne({
       swapId: body.swapId,
     });
@@ -236,14 +258,8 @@ export async function POST(req: Request) {
       body.riderId || booking?.riderId || vehicle.currentRiderId || vehicle.assignedRider || ""
     ).trim();
     const now = new Date();
-    const chargeIn = Math.max(
-      0,
-      Math.min(100, Number(body.batteryInPercentage ?? batteryIn.chargePercentage ?? 100))
-    );
-    const chargeOut = Math.max(
-      0,
-      Math.min(100, Number(body.batteryOutPercentage ?? batteryOut?.chargePercentage ?? 0))
-    );
+    const chargeIn = observedIn;
+    const chargeOut = observedOut;
 
     const swapDocs = await BatterySwap.create(
       [
@@ -256,8 +272,10 @@ export async function POST(req: Request) {
           batteryInId,
           batteryOutPercentage: chargeOut,
           batteryInPercentage: chargeIn,
+          batteryReadingsObservedAt: now,
+          batteryReadingsSource: "STAFF_SWAP",
           riderId,
-          staffId: String(body.staffId || "").trim(),
+          staffId: String(gate.session?.displayName || gate.session?.username || "Authorized staff").trim().slice(0, 80),
           remarks: String(body.remarks || "").trim().slice(0, 500),
           status: "COMPLETED",
         },
@@ -274,6 +292,8 @@ export async function POST(req: Request) {
             status: "CHARGING",
             vehicleId: "",
             chargePercentage: chargeOut,
+            chargeReadingAt: now,
+            chargeReadingSource: "STAFF_SWAP",
             lastSwappedAt: now,
           },
         },
@@ -288,6 +308,8 @@ export async function POST(req: Request) {
           status: "IN-VEHICLE",
           vehicleId,
           chargePercentage: chargeIn,
+            chargeReadingAt: now,
+            chargeReadingSource: "STAFF_SWAP",
           lastSwappedAt: now,
         },
         $inc: { cycleCount: 1 },
@@ -309,6 +331,8 @@ export async function POST(req: Request) {
       {
         $set: {
           batteryPercentage: chargeIn,
+          batteryReadingAt: now,
+          batteryReadingSource: "STAFF_SWAP",
           lastBatterySwapAt: now,
           currentBatteryId: batteryInId,
           vehicleStatus: nextVehicleStatus,
@@ -319,6 +343,7 @@ export async function POST(req: Request) {
 
     if (booking) {
       booking.batteryPercentage = chargeIn;
+      booking.batterySwapsUsed = Math.max(0, Number(booking.batterySwapsUsed || 0)) + 1;
       await booking.save(sessionOpts(session));
     }
 
@@ -326,7 +351,7 @@ export async function POST(req: Request) {
     session = null;
 
     void writeAudit({
-      actor: "Admin",
+      actor: String(gate.session?.displayName || gate.session?.username || "Admin").slice(0, 80),
       action: "BATTERY_SWAP",
       entity: "BatterySwap",
       entityId: String(swap.swapId || ""),

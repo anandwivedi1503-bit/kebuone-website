@@ -31,6 +31,7 @@ type VehicleLite = {
   currentBookingId?: string;
   vehicleStatus?: string;
   currentHub?: string;
+  currentBatteryId?: string;
 };
 
 export default function VehicleRideOtpCell({
@@ -43,8 +44,10 @@ export default function VehicleRideOtpCell({
   onDone?: () => void;
 }) {
   const [pickupOtp, setPickupOtp] = useState("");
+  const [handoverBatteryPercentage, setHandoverBatteryPercentage] = useState("");
   const [identityConfirmed, setIdentityConfirmed] = useState(false);
   const [rideEndOtp, setRideEndOtp] = useState("");
+  const [returnBatteryPercentage, setReturnBatteryPercentage] = useState("");
   const [showPickupOtpForm, setShowPickupOtpForm] = useState(false);
   const [endHub, setEndHub] = useState(
     String(booking?.startHub || booking?.pickupHubName || vehicle.currentHub || "")
@@ -79,6 +82,9 @@ export default function VehicleRideOtpCell({
   useEffect(() => {
     setIdentityConfirmed(false);
     setPickupOtp("");
+    setHandoverBatteryPercentage("");
+    setRideEndOtp("");
+    setReturnBatteryPercentage("");
     setShowPickupOtpForm(false);
   }, [bookingId]);
 
@@ -117,6 +123,16 @@ export default function VehicleRideOtpCell({
       setNote("Check the rider's approved KYC photo and name before handing over the scooter.");
       return;
     }
+    const batteryPercentage = Number(handoverBatteryPercentage);
+    if (
+      handoverBatteryPercentage.trim() === "" ||
+      !Number.isFinite(batteryPercentage) ||
+      batteryPercentage < 0 ||
+      batteryPercentage > 100
+    ) {
+      setNote("Read and enter the scooter display's battery percentage (0–100) before handover.");
+      return;
+    }
     const confirmed = window.confirm(
       "Confirm the present rider matches the approved KYC and the pickup OTP is valid? The identity check will be recorded."
     );
@@ -125,12 +141,18 @@ export default function VehicleRideOtpCell({
       const res = await fetch("/api/rides/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookingId, pickupOTP: pickupOtp.trim(), identityConfirmed: true }),
+        body: JSON.stringify({
+          bookingId,
+          pickupOTP: pickupOtp.trim(),
+          identityConfirmed: true,
+          handoverBatteryPercentage: batteryPercentage,
+        }),
       });
       const data = await res.json();
       setNote(data.message || (data.success ? "Unlocked." : "Failed."));
       if (data.success) {
         setPickupOtp("");
+        setHandoverBatteryPercentage("");
         onDone?.();
       }
     });
@@ -146,6 +168,16 @@ export default function VehicleRideOtpCell({
         setNote("Enter ride end OTP and return hub.");
         return;
       }
+      const batteryPercentage = Number(returnBatteryPercentage);
+      if (
+        returnBatteryPercentage.trim() === "" ||
+        !Number.isFinite(batteryPercentage) ||
+        batteryPercentage < 0 ||
+        batteryPercentage > 100
+      ) {
+        setNote("Read and enter the returned scooter display's battery percentage (0–100).");
+        return;
+      }
       const res = await fetch("/api/rides/end", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -153,12 +185,14 @@ export default function VehicleRideOtpCell({
           bookingId,
           rideEndOTP: rideEndOtp.trim(),
           endHub: endHub.trim(),
+          batteryPercentageAtReturn: batteryPercentage,
         }),
       });
       const data = await res.json();
       setNote(data.message || (data.success ? "Returned. Thank you." : "Failed."));
       if (data.success) {
         setRideEndOtp("");
+        setReturnBatteryPercentage("");
         onDone?.();
       }
     });
@@ -224,6 +258,20 @@ export default function VehicleRideOtpCell({
                 />
                 <span>I checked the rider present against the approved KYC photo and registered name. I will hand the scooter only to this rider.</span>
               </label>
+              <p className="text-xs leading-4 text-slate-500">
+                Read the scooter display at handover. {vehicle.currentBatteryId ? `Linked pack: ${vehicle.currentBatteryId}.` : "No pack ID is linked yet."} This is a staff inspection reading, not a live BatterySmart feed.
+              </p>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step="0.1"
+                inputMode="decimal"
+                value={handoverBatteryPercentage}
+                onChange={(e) => setHandoverBatteryPercentage(e.target.value)}
+                placeholder="Battery display % at handover"
+                className="h-10 w-full rounded-xl border px-3 text-sm"
+              />
               <button
                 type="button"
                 disabled={busy || !identityConfirmed}
@@ -266,6 +314,18 @@ export default function VehicleRideOtpCell({
             value={endHub}
             onChange={(e) => setEndHub(e.target.value)}
             placeholder="Return hub"
+            className="h-10 w-full rounded-xl border px-3 text-sm"
+          />
+          <p className="text-xs leading-4 text-slate-500">Read the scooter display and confirm the fitted pack ID before recording this staff inspection. {vehicle.currentBatteryId ? `Linked pack: ${vehicle.currentBatteryId}.` : "No pack ID is linked yet."}</p>
+          <input
+            type="number"
+            min={0}
+            max={100}
+            step="0.1"
+            inputMode="decimal"
+            value={returnBatteryPercentage}
+            onChange={(e) => setReturnBatteryPercentage(e.target.value)}
+            placeholder="Battery display % at return"
             className="h-10 w-full rounded-xl border px-3 text-sm"
           />
           <button

@@ -11,6 +11,7 @@ import { isOtpExpired, otpMatches } from "@/lib/otp";
 import Booking from "@/models/Booking";
 import Rider from "@/models/Rider";
 import Vehicle from "@/models/Vehicle";
+import BatteryTelemetry from "@/models/BatteryTelemetry";
 import { queueDepositRefundIfEligible } from "@/lib/queueDepositRefund";
 import { releaseSecurityDepositHoldOnce } from "@/lib/securityDepositHold";
 import { isRentToOwnBooking } from "@/lib/rtoInstallmentCycle";
@@ -35,7 +36,8 @@ export async function POST(req: Request) {
     const gate = await requireAdminDashboards(...API_DASHBOARDS.yardRide);
     if (gate.error) return gate.error;
 
-    const { bookingId, endHub, rideEndOTP } = await req.json();
+    const { bookingId, endHub, rideEndOTP, batteryPercentageAtReturn } = await req.json();
+    const observedReturnBattery = Number(batteryPercentageAtReturn);
     if (!endHub?.trim()) {
       return NextResponse.json(
         { success: false, message: "End Hub is required." },
@@ -53,6 +55,20 @@ export async function POST(req: Request) {
     if (!rideEndOTP) {
       return NextResponse.json(
         { success: false, message: "Ride End OTP is required." },
+        { status: 400 }
+      );
+    }
+
+    if (
+      batteryPercentageAtReturn === undefined ||
+      batteryPercentageAtReturn === null ||
+      String(batteryPercentageAtReturn).trim() === "" ||
+      !Number.isFinite(observedReturnBattery) ||
+      observedReturnBattery < 0 ||
+      observedReturnBattery > 100
+    ) {
+      return NextResponse.json(
+        { success: false, message: "Record the returned scooter's displayed battery percentage (0–100)." },
         { status: 400 }
       );
     }
@@ -235,11 +251,63 @@ export async function POST(req: Request) {
       }
     }
 
-    booking.actualRideEnd = new Date();
-    booking.completedAt = new Date();
+    const actualRideEnd = new Date();
+    const batteryEndSnapshot = {
+      percentage: Math.round(observedReturnBattery * 10) / 10,
+      batteryId: String(vehicle.currentBatteryId || "").trim().toUpperCase(),
+      source: "STAFF_INSPECTION" as const,
+      recordedBy: String(gate.session?.displayName || gate.session?.username || "Authorized yard staff").slice(0, 100),
+      observedAt: actualRideEnd,
+      capturedAt: actualRideEnd,
+      fresh: true,
+    };
+    booking.batteryEndSnapshot = batteryEndSnapshot;
+    const batteryStartSnapshot = booking.batteryStartSnapshot;
+    if (
+      batteryStartSnapshot?.fresh &&
+      batteryEndSnapshot.fresh &&
+      batteryStartSnapshot.batteryId &&
+      batteryStartSnapshot.batteryId === batteryEndSnapshot.batteryId &&
+      batteryStartSnapshot.percentage !== null &&
+      batteryEndSnapshot.percentage !== null
+    ) {
+      booking.batteryDropPercentagePoints = Math.max(
+        0,
+        Math.round((batteryStartSnapshot.percentage - batteryEndSnapshot.percentage) * 10) / 10
+      );
+      const rideMinutes = booking.actualRideStart
+        ? (actualRideEnd.getTime() - new Date(booking.actualRideStart).getTime()) / 60_000
+        : Infinity;
+      if (
+        booking.batteryDropPercentagePoints >= 30 &&
+        rideMinutes <= 15 &&
+        !booking.batteryRapidDropAlerts?.some((alert: { batteryId?: string; observedAt?: Date | string }) =>
+          String(alert.batteryId || "").toUpperCase() === batteryEndSnapshot.batteryId &&
+          alert.observedAt &&
+          Math.abs(new Date(alert.observedAt).getTime() - actualRideEnd.getTime()) <= 60_000
+        )
+      ) {
+        booking.batteryRapidDropAlerts.push({
+          batteryId: batteryEndSnapshot.batteryId,
+          fromPercentage: batteryStartSnapshot.percentage,
+          toPercentage: batteryEndSnapshot.percentage,
+          dropPercentagePoints: booking.batteryDropPercentagePoints,
+          windowMinutes: Math.round(rideMinutes * 10) / 10,
+          observedAt: actualRideEnd,
+          source: batteryEndSnapshot.source,
+          packLinked: true,
+          reviewStatus: "OPEN",
+        } as never);
+      }
+    } else {
+      booking.batteryDropPercentagePoints = null;
+    }
+
+    booking.actualRideEnd = actualRideEnd;
+    booking.completedAt = actualRideEnd;
     if (booking.actualRideStart) {
       booking.totalRideMinutes = Math.round(
-        (booking.actualRideEnd.getTime() - new Date(booking.actualRideStart).getTime()) /
+        (actualRideEnd.getTime() - new Date(booking.actualRideStart).getTime()) /
           60000
       );
     }
@@ -251,16 +319,38 @@ export async function POST(req: Request) {
     booking.rideEndOTP = "";
     booking.rideEndOTPExpiry = null;
 
-    const batteryPercentage = Number(vehicle.batteryPercentage);
-    const lastBatteryPing = vehicle.lastPingTime
-      ? new Date(vehicle.lastPingTime).getTime()
-      : 0;
-    const hasFreshBatteryReading =
-      Number.isFinite(batteryPercentage) &&
-      batteryPercentage >= 0 &&
-      batteryPercentage <= 100 &&
-      Number.isFinite(lastBatteryPing) &&
-      lastBatteryPing >= Date.now() - 5 * 60 * 1000;
+    if (
+      batteryEndSnapshot.fresh &&
+      batteryEndSnapshot.batteryId &&
+      ["IOT_DEVICE", "BATTERYSMART_API"].includes(batteryEndSnapshot.source)
+    ) {
+      try {
+        const ingestKey = `${String(booking.vehicleId).toUpperCase()}:${String(booking.bookingId).toUpperCase()}:${batteryEndSnapshot.batteryId}:${new Date(batteryEndSnapshot.observedAt!).getTime()}`;
+        await BatteryTelemetry.updateOne(
+          { ingestKey },
+          {
+            $setOnInsert: {
+              ingestKey,
+              vehicleId: String(booking.vehicleId).toUpperCase(),
+              batteryId: batteryEndSnapshot.batteryId,
+              bookingId: String(booking.bookingId).toUpperCase(),
+              riderId: String(booking.riderId || "").toUpperCase(),
+              percentage: batteryEndSnapshot.percentage,
+              source: batteryEndSnapshot.source,
+              observedAt: batteryEndSnapshot.observedAt,
+              receivedAt: actualRideEnd,
+              expiresAt: new Date(actualRideEnd.getTime() + 30 * 24 * 60 * 60 * 1000),
+            },
+          },
+          { upsert: true, session }
+        );
+      } catch (telemetryError) {
+        console.error("BATTERY RETURN SNAPSHOT HISTORY SKIPPED:", telemetryError);
+      }
+    }
+
+    const batteryPercentage = observedReturnBattery;
+    const hasFreshBatteryReading = true;
 
     await Vehicle.findOneAndUpdate(
       { vehicleId: booking.vehicleId },
@@ -277,6 +367,9 @@ export async function POST(req: Request) {
         currentRiderId: "",
         assignedRider: "",
         lockStatus: "Locked",
+        batteryPercentage: observedReturnBattery,
+        batteryReadingAt: actualRideEnd,
+        batteryReadingSource: "STAFF_INSPECTION",
         rideEndedAt: new Date(),
       },
       { session }

@@ -40,6 +40,10 @@ type Swap = {
   vehicleId?: string;
   batteryOutId?: string;
   batteryInId?: string;
+  batteryOutPercentage?: number;
+  batteryInPercentage?: number;
+  batteryReadingsObservedAt?: string;
+  batteryReadingsSource?: string;
   staffId?: string;
   remarks?: string;
   status?: string;
@@ -55,7 +59,8 @@ const emptyForm = {
   vehicleId: "",
   batteryOutId: "",
   batteryInId: "",
-  staffId: "",
+  batteryOutPercentage: "",
+  batteryInPercentage: "",
 };
 
 const fieldClass =
@@ -216,6 +221,8 @@ export default function BatterySwapDashboard() {
       vehicleId,
       hubName: vehicle?.currentHub || prev.hubName,
       batteryOutId: vehicle?.currentBatteryId || prev.batteryOutId,
+      batteryOutPercentage: "",
+      batteryInPercentage: "",
     }));
   };
 
@@ -224,6 +231,7 @@ export default function BatterySwapDashboard() {
     setFormData((prev) => ({
       ...prev,
       batteryInId: batteryId,
+      batteryInPercentage: "",
       hubId: battery?.hubId || prev.hubId,
       hubName: battery?.hubName || prev.hubName,
     }));
@@ -238,16 +246,26 @@ export default function BatterySwapDashboard() {
       setLoading(false);
       return;
     }
-    const selectedBatteryIn = batteries.find((battery) => battery.batteryId === formData.batteryInId);
-    const selectedBatteryOut = batteries.find((battery) => battery.batteryId === formData.batteryOutId);
+    const batteryOutPercentage = Number(formData.batteryOutPercentage);
+    const batteryInPercentage = Number(formData.batteryInPercentage);
+    if (
+      formData.batteryOutPercentage === "" ||
+      formData.batteryInPercentage === "" ||
+      !Number.isFinite(batteryOutPercentage) || batteryOutPercentage < 0 || batteryOutPercentage > 100 ||
+      !Number.isFinite(batteryInPercentage) || batteryInPercentage < 0 || batteryInPercentage > 100
+    ) {
+      setMessage("Enter the charge readings shown for both packs during this swap.");
+      setLoading(false);
+      return;
+    }
     const res = await fetch("/api/battery-swaps", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...formData,
         status: "COMPLETED",
-        batteryInPercentage: selectedBatteryIn?.chargePercentage ?? 100,
-        batteryOutPercentage: selectedBatteryOut?.chargePercentage ?? 0,
+        batteryInPercentage,
+        batteryOutPercentage,
       }),
     });
     const data = await res.json();
@@ -294,7 +312,7 @@ export default function BatterySwapDashboard() {
     <PageContainer>
       <DashboardHeader
         title="Battery swap"
-        subtitle="Fit a READY pack onto a scooter. Outgoing pack goes to charging. Vehicle charge and the live booking stay in sync."
+        subtitle="Record the pack IDs and charge readings displayed at the station. EVUDDY labels these staff-entered until BatterySmart provides a connected API feed."
       />
 
       <KPIGrid>
@@ -334,7 +352,7 @@ export default function BatterySwapDashboard() {
                 })
                 .map((battery) => (
                   <option key={battery._id} value={battery.batteryId}>
-                    {battery.batteryId} · {battery.chargePercentage ?? 0}%
+                    {battery.batteryId} · {battery.chargePercentage == null ? "no last reading" : `${battery.chargePercentage}% last recorded`}
                   </option>
                 ))}
             </select>
@@ -346,13 +364,16 @@ export default function BatterySwapDashboard() {
                 .filter((battery) => battery.status === "READY" && battery.batteryId !== formData.batteryOutId)
                 .map((battery) => (
                   <option key={battery._id} value={battery.batteryId}>
-                    {battery.batteryId} · {battery.chargePercentage || 100}%
+                    {battery.batteryId} · {battery.chargePercentage == null ? "no last reading" : `${battery.chargePercentage}% last recorded`}
                   </option>
                 ))}
             </select>
           </Field>
-          <Field label="Staff">
-            <input className={fieldClass} value={formData.staffId} placeholder="Yard staff name or ID" onChange={(e) => handleChange("staffId", e.target.value)} />
+          <Field label="Outgoing pack charge % (at swap)">
+            <input className={fieldClass} type="number" min={0} max={100} required value={formData.batteryOutPercentage} placeholder="Read from BatterySmart" onChange={(e) => handleChange("batteryOutPercentage", e.target.value)} />
+          </Field>
+          <Field label="Incoming pack charge % (at swap)">
+            <input className={fieldClass} type="number" min={0} max={100} required value={formData.batteryInPercentage} placeholder="Read from BatterySmart" onChange={(e) => handleChange("batteryInPercentage", e.target.value)} />
           </Field>
           <div className="flex items-end gap-3 md:col-span-2 xl:col-span-3">
             <button type="submit" disabled={loading} className="h-12 rounded-2xl bg-[#0F172A] px-6 text-sm font-bold text-white disabled:opacity-60">
@@ -386,6 +407,10 @@ export default function BatterySwapDashboard() {
             Hub: s.hubName || s.hubId,
             BatteryOut: s.batteryOutId,
             BatteryIn: s.batteryInId,
+            BatteryOutChargeAtSwap: s.batteryOutPercentage,
+            BatteryInChargeAtSwap: s.batteryInPercentage,
+            ChargeReadingSource: s.batteryReadingsSource,
+            ChargeReadingTime: s.batteryReadingsObservedAt,
             Staff: s.staffId,
             Status: s.status,
             When: s.createdAt,
@@ -404,6 +429,7 @@ export default function BatterySwapDashboard() {
                 <th className="sticky top-0 bg-white px-4 py-3">Hub</th>
                 <th className="sticky top-0 bg-white px-4 py-3">Out</th>
                 <th className="sticky top-0 bg-white px-4 py-3">In</th>
+                <th className="sticky top-0 bg-white px-4 py-3">Charge at swap</th>
                 <th className="sticky top-0 bg-white px-4 py-3">Staff</th>
                 <th className="sticky top-0 bg-white px-4 py-3">Status</th>
                 <th className="sticky top-0 bg-white px-4 py-3">When</th>
@@ -413,7 +439,7 @@ export default function BatterySwapDashboard() {
             <tbody>
               {filteredSwaps.length === 0 ? (
                 <tr>
-                  <td className="px-4 py-10 text-slate-500" colSpan={9}>
+                  <td className="px-4 py-10 text-slate-500" colSpan={10}>
                     No swaps recorded yet.
                   </td>
                 </tr>
@@ -434,6 +460,13 @@ export default function BatterySwapDashboard() {
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 align-middle text-slate-600">
                       {swap.batteryInId || "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 align-middle text-slate-600">
+                      Out {swap.batteryOutPercentage ?? "—"}% → In {swap.batteryInPercentage ?? "—"}%
+                      <span className="mt-1 block text-[10px] text-slate-500">
+                        {swap.batteryReadingsSource === "BATTERYSMART_API" ? "BatterySmart feed" : swap.batteryReadingsSource === "STAFF_SWAP" ? "Staff entered at swap" : "Reading source unknown"}
+                        {swap.batteryReadingsObservedAt ? ` · ${new Date(swap.batteryReadingsObservedAt).toLocaleString("en-IN")}` : ""}
+                      </span>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 align-middle text-slate-600">
                       {swap.staffId || "—"}

@@ -1843,6 +1843,12 @@ referenceBy,
         return;
       }
       setFirebaseIdToken(token);
+      if (path === "/api/rides/rider-start") {
+        const confirmed = window.confirm(
+          "Confirm you are the KYC-approved rider for this booking. Do not hand the scooter or your ride account to another person. EVUDDY records this confirmation with the ride."
+        );
+        if (!confirmed) return;
+      }
       if (path === "/api/rides/rider-start" && !isRentToOwn) {
         if (!navigator.geolocation) {
           setError("This browser cannot share phone GPS. Use the EVUDDY app for a tracked rental ride.");
@@ -1867,6 +1873,9 @@ referenceBy,
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
+        body: JSON.stringify({
+          ...(path === "/api/rides/rider-start" ? { riderCustodyConfirmed: true } : {}),
+        }),
       });
       const data = await res.json();
       if (!data.success) {

@@ -36,12 +36,26 @@ hubName: {
 
     chargePercentage: {
       type: Number,
-      default: 100,
+      default: undefined,
+    },
+
+    chargeReadingAt: Date,
+    chargeReadingSource: {
+      type: String,
+      enum: ["BATTERYSMART_API", "STAFF_SWAP", "STAFF_INSPECTION"],
+      default: undefined,
     },
 
     batteryHealth: {
       type: Number,
-      default: 100,
+      default: undefined,
+    },
+
+    healthReadingAt: Date,
+    healthReadingSource: {
+      type: String,
+      enum: ["BATTERYSMART_API", "STAFF_INSPECTION"],
+      default: undefined,
     },
 
     manufacturer: {
@@ -160,15 +174,13 @@ BatterySchema.pre("save", function(next){
         this.hubName=this.hubName.trim();
     }
 
-    this.chargePercentage=Math.max(
-        0,
-        Math.min(100,this.chargePercentage)
-    );
+    if (this.chargePercentage !== null && this.chargePercentage !== undefined) {
+      this.chargePercentage=Math.max(0, Math.min(100, this.chargePercentage));
+    }
 
-    this.batteryHealth=Math.max(
-        0,
-        Math.min(100,this.batteryHealth)
-    );
+    if (this.batteryHealth !== null && this.batteryHealth !== undefined) {
+      this.batteryHealth=Math.max(0, Math.min(100, this.batteryHealth));
+    }
 
     this.cycleCount=Math.max(
         0,

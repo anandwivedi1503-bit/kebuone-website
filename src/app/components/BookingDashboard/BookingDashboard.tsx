@@ -28,6 +28,40 @@ import OpsContactRail from "../DashboardUI/OpsContactRail";
 import { maskOtpDigits } from "@/lib/maskOtp";
 import { formatVehicleStickerCode } from "@/lib/vehicleStickerCode";
 
+type BatteryRideSnapshotView = {
+  fresh?: boolean;
+  percentage?: number | null;
+  source?: string;
+  batteryId?: string;
+  observedAt?: string | Date;
+  recordedBy?: string;
+};
+
+type BatteryRapidDropAlertView = {
+  observedAt?: string | Date;
+  fromPercentage?: number;
+  toPercentage?: number;
+  windowMinutes?: number;
+  batteryId?: string;
+};
+
+function batteryReadingLabel(snapshot: BatteryRideSnapshotView | null | undefined) {
+  if (!snapshot?.fresh || snapshot?.percentage == null) return "No fresh handover reading recorded";
+  const source = snapshot.source === "IOT_DEVICE"
+    ? "authenticated device feed"
+    : snapshot.source === "BATTERYSMART_API"
+      ? "BatterySmart feed"
+      : snapshot.source === "STAFF_SWAP"
+        ? "staff-entered at swap"
+        : "staff inspection";
+  const pack = snapshot.batteryId ? ` · pack ${snapshot.batteryId}` : " · pack not linked";
+  const at = snapshot.observedAt
+    ? ` · ${new Date(snapshot.observedAt).toLocaleString("en-IN")}`
+    : "";
+  const recordedBy = snapshot.recordedBy ? ` · recorded by ${snapshot.recordedBy}` : "";
+  return `${Number(snapshot.percentage).toFixed(1)}% · ${source}${pack}${at}${recordedBy}`;
+}
+
 export default function BookingDashboard() {
 
 const [bookings,setBookings]=useState<any[]>([]);
@@ -53,6 +87,7 @@ useState<any>(null);
 
 const [enteredPickupOTP, setEnteredPickupOTP] =
 useState("");
+const [enteredHandoverBatteryPct, setEnteredHandoverBatteryPct] = useState("");
 const [rideEndModalOpen, setRideEndModalOpen] =
 useState(false);
 
@@ -64,6 +99,7 @@ useState("");
 
 const [enteredEndHub, setEnteredEndHub] =
 useState("");
+const [enteredReturnBatteryPct, setEnteredReturnBatteryPct] = useState("");
 
 const fetchBookings=async(mode:"replace"|"append"|"poll"="replace")=>{
 
@@ -227,7 +263,8 @@ setProcessingId("");
 
 const startRide = async (
   booking: any,
-  pickupOTP: string
+  pickupOTP: string,
+  handoverBatteryPercentage: string
 ) => {
 
   if (!pickupOTP) {
@@ -236,6 +273,17 @@ const startRide = async (
 
     return;
 
+  }
+
+  const observedBattery = Number(handoverBatteryPercentage);
+  if (
+    handoverBatteryPercentage.trim() === "" ||
+    !Number.isFinite(observedBattery) ||
+    observedBattery < 0 ||
+    observedBattery > 100
+  ) {
+    alert("Record the scooter's displayed battery percentage at handover (0–100). Check the scooter before handoff if the display cannot be read.");
+    return;
   }
 
   const confirmStart = confirm(
@@ -258,6 +306,7 @@ const startRide = async (
           bookingId: booking.bookingId,
           pickupOTP,
           identityConfirmed: true,
+          handoverBatteryPercentage: observedBattery,
         }),
       }
     );
@@ -284,6 +333,7 @@ setOtpModalOpen(false);
 setSelectedRideBooking(null);
 
 setEnteredPickupOTP("");
+setEnteredHandoverBatteryPct("");
 
 await fetchBookings("poll");
 
@@ -305,7 +355,8 @@ setProcessingId("");
 const endRide = async (
   booking: any,
   rideEndOTP: string,
-  endHub: string
+  endHub: string,
+  returnBatteryPercentage: string
 ) => {
 
   if (!rideEndOTP) {
@@ -322,6 +373,17 @@ const endRide = async (
 
     return;
 
+  }
+
+  const observedReturnBattery = Number(returnBatteryPercentage);
+  if (
+    returnBatteryPercentage.trim() === "" ||
+    !Number.isFinite(observedReturnBattery) ||
+    observedReturnBattery < 0 ||
+    observedReturnBattery > 100
+  ) {
+    alert("Record the returned scooter's displayed battery percentage (0–100) before closing the ride.");
+    return;
   }
 
   const pendingDue = Number(booking.pendingAmount || 0);
@@ -347,6 +409,7 @@ const endRide = async (
           bookingId: booking.bookingId,
           rideEndOTP,
           endHub,
+          batteryPercentageAtReturn: observedReturnBattery,
         }),
       }
     );
@@ -1980,6 +2043,42 @@ OTP Details
     : "-"}
 </p>
 
+<hr className="my-3" />
+<p><b>Battery at ride start:</b> {batteryReadingLabel(selectedBooking.batteryStartSnapshot)}</p>
+<p><b>Battery at return:</b> {batteryReadingLabel(selectedBooking.batteryEndSnapshot)}</p>
+<p>
+  <b>Same-pack charge drop:</b>{" "}
+  {selectedBooking.batteryDropPercentagePoints == null
+    ? "Not comparable (missing/stale reading or pack changed)"
+    : `${Number(selectedBooking.batteryDropPercentagePoints).toFixed(1)} percentage points`}
+</p>
+<p>
+  <b>Registered rider confirmed:</b>{" "}
+  {selectedBooking.riderCustodyConfirmedAt
+    ? `Yes · ${selectedBooking.riderCustodyConfirmedBy || "rider account"} · ${new Date(selectedBooking.riderCustodyConfirmedAt).toLocaleString("en-IN")}`
+    : "Not recorded"}
+</p>
+<p>
+  <b>Battery swaps on this booking:</b>{" "}
+  {Number(selectedBooking.batterySwapsUsed || 0)} used
+  {selectedBooking.batterySwapsUnlimited
+    ? " · unlimited plan"
+    : selectedBooking.batterySwapsIncluded != null
+      ? ` of ${Number(selectedBooking.batterySwapsIncluded)} included`
+      : " · plan allowance not recorded"}
+</p>
+{Array.isArray(selectedBooking.batteryRapidDropAlerts) && selectedBooking.batteryRapidDropAlerts.length > 0 ? (
+  <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+    <b>Battery review alert</b>
+    {selectedBooking.batteryRapidDropAlerts.map((alert: BatteryRapidDropAlertView, index: number) => (
+      <p key={`${alert.observedAt || "alert"}-${index}`} className="mt-1">
+        {Number(alert.fromPercentage).toFixed(1)}% → {Number(alert.toPercentage).toFixed(1)}% in {Number(alert.windowMinutes).toFixed(1)} min
+        {alert.batteryId ? ` · pack ${alert.batteryId}` : " · pack not linked"}. Verify the provider reading and physical pack before taking action.
+      </p>
+    ))}
+  </div>
+) : null}
+
 </div>
 
 <div className="rounded-2xl border p-5">
@@ -2138,6 +2237,7 @@ Booking :
 <p className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-900">
   Hand over scooter sticker {selectedRideBooking.vehicleStickerCode ? formatVehicleStickerCode(selectedRideBooking.vehicleStickerCode) : "—"} only after the rider’s KYC identity and pickup OTP are verified.
 </p>
+<p className="mt-2 text-sm leading-6 text-slate-600">Read the scooter’s battery display now. Its percentage and fitted pack ID will be saved with this booking.</p>
 
 <div className="mt-6">
 
@@ -2165,12 +2265,29 @@ focus:ring-emerald-400
 
 </div>
 
+<div className="mt-4">
+  <label className="mb-2 block font-semibold">Battery at handover (%)</label>
+  <input
+    type="number"
+    min={0}
+    max={100}
+    step="0.1"
+    inputMode="decimal"
+    required
+    value={enteredHandoverBatteryPct}
+    onChange={(e) => setEnteredHandoverBatteryPct(e.target.value)}
+    placeholder="Read scooter display"
+    className="w-full rounded-xl border p-4 outline-none focus:ring-2 focus:ring-emerald-400"
+  />
+</div>
+
 <div className="mt-8 flex justify-end gap-3">
 
 <button
 onClick={()=>{
 setOtpModalOpen(false);
 setSelectedRideBooking(null);
+setEnteredHandoverBatteryPct("");
 }}
 className="
 rounded-xl
@@ -2192,7 +2309,8 @@ setOtpModalOpen(false);
 
 await startRide(
 selectedRideBooking,
-enteredPickupOTP
+enteredPickupOTP,
+enteredHandoverBatteryPct
 );
 
 }}
@@ -2238,6 +2356,7 @@ Booking :
 <p className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-900">
   Confirm the returned scooter is sticker {selectedEndRideBooking.vehicleStickerCode ? formatVehicleStickerCode(selectedEndRideBooking.vehicleStickerCode) : "—"} before closing this ride.
 </p>
+<p className="mt-2 text-sm leading-6 text-slate-600">Read the scooter’s display at return. EVUDDY will compare it with the handover reading only when the fitted battery ID matches.</p>
 {Number(selectedEndRideBooking.pendingAmount || 0) > 0 ? (
   <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
     Remaining due {rupees(selectedEndRideBooking.pendingAmount)}. Ride end OTP is issued only after this is paid on Book EV.
@@ -2268,6 +2387,22 @@ focus:ring-emerald-400
 "
 />
 
+</div>
+
+<div className="mt-4">
+  <label className="mb-2 block font-semibold">Battery at return (%)</label>
+  <input
+    type="number"
+    min={0}
+    max={100}
+    step="0.1"
+    inputMode="decimal"
+    required
+    value={enteredReturnBatteryPct}
+    onChange={(e) => setEnteredReturnBatteryPct(e.target.value)}
+    placeholder="Read scooter display"
+    className="w-full rounded-xl border p-4 outline-none focus:ring-2 focus:ring-emerald-400"
+  />
 </div>
 
 <div className="mt-6">
@@ -2322,7 +2457,8 @@ setRideEndModalOpen(false);
 await endRide(
 selectedEndRideBooking,
 enteredRideEndOTP,
-enteredEndHub
+enteredEndHub,
+enteredReturnBatteryPct
 );
 
 }}

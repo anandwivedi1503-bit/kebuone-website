@@ -5,10 +5,12 @@ import { connectDB } from "@/lib/mongodb";
 import iot from "@/models/IoT";
 import Vehicle from "@/models/Vehicle";
 import Booking from "@/models/Booking";
+import BatteryTelemetry from "@/models/BatteryTelemetry";
 import { applyHubScope, resolveHubScope } from "@/lib/staffHubScope";
 import { providedSecretMatches } from "@/lib/timingSafe";
 import { effectiveGpsStatus, hasRecentVehiclePing } from "@/lib/vehicleTelemetry";
 import { readJobHeartbeat } from "@/lib/jobHeartbeat";
+import { writeAudit } from "@/lib/writeAudit";
 import mongoose from "mongoose";
 import { applyCreatedCursor, decodeCreatedCursor, encodeCreatedCursor, parseListQuery } from "@/lib/listQuery";
 
@@ -97,7 +99,7 @@ export async function GET(req: Request) {
     }
     const vehicleRows = await Vehicle.find(vehicleFilter)
       .select(
-        "vehicleId batteryPercentage currentLatitude currentLongitude lockStatus gpsStatus vehicleStatus lastPingTime createdAt updatedAt currentHub currentBatteryId currentBookingId nexularDeviceId nexularLockCommandRequestId nexularDeviceStatus nexularDeviceStatusAt nexularVehicleStatus nexularVehicleStatusAt nexularInternalBatteryVoltage nexularExternalBatteryVoltage nexularSpeedKmh nexularDirectionDegrees nexularAltitudeMeters nexularHdop nexularSatellitesUsed nexularPositionHeld nexularFixAgeSeconds nexularGeolocationAt nexularPowerUpdatedAt nexularLastSyncAt nexularLockUpdatedAt nexularLockCommandDesired nexularLockCommandStatus nexularLockCommandUpdatedAt"
+        "vehicleId batteryPercentage batteryReadingAt batteryReadingSource currentLatitude currentLongitude lockStatus gpsStatus vehicleStatus lastPingTime createdAt updatedAt currentHub currentBatteryId currentBookingId nexularDeviceId nexularLockCommandRequestId nexularDeviceStatus nexularDeviceStatusAt nexularVehicleStatus nexularVehicleStatusAt nexularInternalBatteryVoltage nexularExternalBatteryVoltage nexularSpeedKmh nexularDirectionDegrees nexularAltitudeMeters nexularHdop nexularSatellitesUsed nexularPositionHeld nexularFixAgeSeconds nexularGeolocationAt nexularPowerUpdatedAt nexularLastSyncAt nexularLockUpdatedAt nexularLockCommandDesired nexularLockCommandStatus nexularLockCommandUpdatedAt"
       )
       .sort(incremental ? { updatedAt: -1, _id: -1 } : { createdAt: -1, _id: -1 })
       .skip(list.cursor ? 0 : list.skip)
@@ -133,6 +135,7 @@ export async function GET(req: Request) {
       const telemetryFresh = hasRecentVehiclePing(
         nexularDeviceLinked ? vehicle.nexularDeviceStatusAt : vehicle.lastPingTime
       );
+      const batteryReadingFresh = hasRecentVehiclePing(vehicle.batteryReadingAt);
       const locationReadingFresh = hasRecentVehiclePing(vehicle.nexularGeolocationAt);
       // Nexular reports power hourly, so a 15-minute heartbeat would hide a healthy value.
       const powerReadingFresh = isFreshReading(vehicle.nexularPowerUpdatedAt, 3 * 60 * 60 * 1000);
@@ -160,8 +163,9 @@ export async function GET(req: Request) {
       return {
         _id: vehicle._id,
         vehicleId: vehicle.vehicleId,
-        batteryPercentage:
-          !nexularDeviceLinked && telemetryFresh ? vehicle.batteryPercentage : null,
+        batteryPercentage: batteryReadingFresh ? vehicle.batteryPercentage : null,
+        batteryReadingAt: vehicle.batteryReadingAt || null,
+        batteryReadingSource: vehicle.batteryReadingSource || "",
         // Keep a valid last-known fix for the admin fleet map. The client marks
         // older fixes as stale instead of silently discarding their location.
         currentLat: hasStoredCoordinates && locationAt ? storedLatitude : null,
@@ -348,6 +352,136 @@ export async function POST(req: Request) {
         { status: 202 }
       );
     }
+    const receivedAt = new Date();
+    const batteryObservedAt = deviceTimestamp || receivedAt;
+    const batteryPercentage = Number(body.batteryPercentage);
+    const activeBookingId = String(vehicle.currentBookingId || "").trim().toUpperCase();
+    const activeRide = activeBookingId && String(vehicle.vehicleStatus || "") === "In Ride";
+    const batteryId = String(vehicle.currentBatteryId || "").trim().toUpperCase();
+    let batteryRapidDropAlert: Record<string, unknown> | null = null;
+
+    if (activeRide) {
+      const rollingWindowStart = new Date(batteryObservedAt.getTime() - 15 * 60 * 1000);
+      const firstRecentReading = await BatteryTelemetry.findOne({
+        vehicleId,
+        bookingId: activeBookingId,
+        batteryId,
+        observedAt: { $gte: rollingWindowStart, $lte: batteryObservedAt },
+      })
+        .sort({ observedAt: 1 })
+        .select("percentage observedAt")
+        .lean() as { percentage?: number; observedAt?: Date | string } | null;
+      const bookingBatteryBaseline = await Booking.findOne({ bookingId: activeBookingId })
+        .select("batteryStartSnapshot batteryRapidDropAlerts")
+        .lean() as {
+          batteryStartSnapshot?: {
+            percentage?: number | null;
+            batteryId?: string;
+            capturedAt?: Date | string;
+            fresh?: boolean;
+          };
+          batteryRapidDropAlerts?: Array<{
+            batteryId?: string;
+            observedAt?: Date | string;
+            reviewStatus?: string;
+          }>;
+        } | null;
+      const handoverBaseline = bookingBatteryBaseline?.batteryStartSnapshot;
+      const telemetryObservedAt = firstRecentReading?.observedAt
+        ? new Date(firstRecentReading.observedAt).getTime()
+        : NaN;
+      const handoverObservedAt = handoverBaseline?.capturedAt
+        ? new Date(handoverBaseline.capturedAt).getTime()
+        : NaN;
+      const useHandoverBaseline = Boolean(
+        !firstRecentReading &&
+        handoverBaseline?.fresh &&
+        handoverBaseline.batteryId &&
+        String(handoverBaseline.batteryId).toUpperCase() === batteryId &&
+        Number.isFinite(Number(handoverBaseline.percentage)) &&
+        Number.isFinite(handoverObservedAt) &&
+        handoverObservedAt >= rollingWindowStart.getTime() &&
+        handoverObservedAt <= batteryObservedAt.getTime()
+      );
+      const fromPercentage = Number(
+        firstRecentReading?.percentage ??
+          (useHandoverBaseline ? handoverBaseline?.percentage : NaN)
+      );
+      const firstObservedAt = Number.isFinite(telemetryObservedAt)
+        ? telemetryObservedAt
+        : useHandoverBaseline
+          ? handoverObservedAt
+          : NaN;
+      const windowMinutes = Number.isFinite(firstObservedAt)
+        ? Math.max(0, (batteryObservedAt.getTime() - firstObservedAt) / 60_000)
+        : Infinity;
+      const dropPercentagePoints = fromPercentage - batteryPercentage;
+      if (
+        Number.isFinite(fromPercentage) &&
+        dropPercentagePoints >= 30 &&
+        windowMinutes <= 15
+      ) {
+        batteryRapidDropAlert = {
+          batteryId,
+          fromPercentage,
+          toPercentage: batteryPercentage,
+          dropPercentagePoints,
+          windowMinutes: Math.round(windowMinutes * 10) / 10,
+          observedAt: batteryObservedAt,
+          source: "IOT_DEVICE",
+          packLinked: Boolean(batteryId),
+          reviewStatus: "OPEN",
+        };
+      }
+      const duplicateOpenAlert = bookingBatteryBaseline?.batteryRapidDropAlerts?.some((alert) => {
+        const alertAt = alert.observedAt ? new Date(alert.observedAt).getTime() : 0;
+        return (
+          String(alert.reviewStatus || "OPEN") === "OPEN" &&
+          String(alert.batteryId || "").trim().toUpperCase() === batteryId &&
+          alertAt >= batteryObservedAt.getTime() - 15 * 60 * 1000
+        );
+      });
+      if (duplicateOpenAlert) batteryRapidDropAlert = null;
+
+      const latestSavedReading = await BatteryTelemetry.findOne({
+        vehicleId,
+        bookingId: activeBookingId,
+        batteryId,
+      })
+        .sort({ observedAt: -1 })
+        .select("percentage observedAt")
+        .lean() as { percentage?: number; observedAt?: Date | string } | null;
+      const previousSavedAt = latestSavedReading?.observedAt
+        ? new Date(latestSavedReading.observedAt).getTime()
+        : 0;
+      const shouldKeepRideSample =
+        !latestSavedReading ||
+        Math.abs(Number(latestSavedReading.percentage) - batteryPercentage) >= 3 ||
+        batteryObservedAt.getTime() - previousSavedAt >= 5 * 60 * 1000;
+
+      if (shouldKeepRideSample) {
+        const ingestKey = `${vehicleId}:${activeBookingId}:${batteryId || "UNLINKED"}:${batteryObservedAt.getTime()}`;
+        await BatteryTelemetry.updateOne(
+          { ingestKey },
+          {
+            $setOnInsert: {
+              ingestKey,
+              vehicleId,
+              batteryId,
+              bookingId: activeBookingId,
+              riderId: String(vehicle.currentRiderId || vehicle.assignedRider || ""),
+              percentage: batteryPercentage,
+              source: "IOT_DEVICE",
+              observedAt: batteryObservedAt,
+              receivedAt,
+              expiresAt: new Date(receivedAt.getTime() + 30 * 24 * 60 * 60 * 1000),
+            },
+          },
+          { upsert: true }
+        );
+      }
+    }
+
     const nextStatus =
       vehicle?.currentBookingId &&
       (vehicleStatus === "Available" || vehicleStatus === "Low Battery")
@@ -357,7 +491,9 @@ export async function POST(req: Request) {
     await Vehicle.findOneAndUpdate(
   { vehicleId },
   {
-    batteryPercentage: Number(body.batteryPercentage),
+    batteryPercentage,
+    batteryReadingAt: batteryObservedAt,
+    batteryReadingSource: "IOT_DEVICE",
 
     gpsStatus,
 
@@ -372,29 +508,49 @@ export async function POST(req: Request) {
 
     currentLongitude: Number(body.currentLng),
 
-    lastPingTime: new Date(),
+    lastPingTime: receivedAt,
   }
 );
 
     if (vehicle?.currentBookingId) {
+      const bookingUpdate: Record<string, unknown> = {
+        $set: {
+          lastLatitude: Number(body.currentLat),
+          lastLongitude: Number(body.currentLng),
+          lastGpsAt: receivedAt,
+          batteryPercentage,
+        },
+      };
+      if (batteryRapidDropAlert) {
+        bookingUpdate.$push = {
+          batteryRapidDropAlerts: {
+            $each: [batteryRapidDropAlert],
+            $slice: -20,
+          },
+        };
+      }
       await Booking.updateOne(
         { bookingId: vehicle.currentBookingId },
-        {
-          $set: {
-            lastLatitude: Number(body.currentLat),
-            lastLongitude: Number(body.currentLng),
-            lastGpsAt: new Date(),
-            batteryPercentage: Number(body.batteryPercentage),
-          },
-        }
+        bookingUpdate
       );
+      if (batteryRapidDropAlert) {
+        void writeAudit({
+          actor: "System",
+          action: "BATTERY_RAPID_DROP_REVIEW",
+          entity: "Booking",
+          entityId: String(vehicle.currentBookingId),
+          bookingId: String(vehicle.currentBookingId),
+          riderId: String(vehicle.currentRiderId || vehicle.assignedRider || ""),
+          detail: `${vehicleId} battery fell ${Number(batteryRapidDropAlert.dropPercentagePoints).toFixed(1)} points within ${Number(batteryRapidDropAlert.windowMinutes).toFixed(1)} minutes; verify BMS data and physical pack before action.`,
+        });
+      }
     }
 
 const newIot = await iot.findOneAndUpdate(
   { vehicleId },
   {
     $set: {
-      batteryPercentage: Number(body.batteryPercentage),
+      batteryPercentage,
       currentLat: Number(body.currentLat),
       currentLng: Number(body.currentLng),
       lockStatus,

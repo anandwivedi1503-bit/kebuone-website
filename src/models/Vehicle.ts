@@ -193,6 +193,15 @@ const VehicleSchema = new mongoose.Schema(
       max: 100,
     },
 
+    // SOC timestamp/source are separate from GPS/lock telemetry. Nexular
+    // voltage must never be treated as traction battery percentage.
+    batteryReadingAt: Date,
+    batteryReadingSource: {
+      type: String,
+      enum: ["IOT_DEVICE", "BATTERYSMART_API", "STAFF_SWAP", "STAFF_INSPECTION"],
+      default: undefined,
+    },
+
     // Nexular tracker association and latest provider telemetry.
     // Nexular currently exposes voltage, not traction-battery state of charge.
     nexularDeviceId: { type: String, trim: true, maxlength: 160, default: undefined },
