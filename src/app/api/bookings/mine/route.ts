@@ -263,7 +263,8 @@ export async function GET(req: Request) {
         new Date(booking.actualRideStart),
         String(booking.rentalMode || ""),
         Number(booking.rentalHours || 1),
-        Number(booking.rentToOwnMonths || 20)
+        Number(booking.rentToOwnMonths || 20),
+        Number(booking.rentalUnits || booking.rentalHours || 1)
       );
       booking.rentalEndDate = actualEnd;
       booking.expectedReturnDate = actualEnd;

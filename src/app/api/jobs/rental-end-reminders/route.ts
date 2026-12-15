@@ -47,7 +47,7 @@ export async function POST(req: Request) {
     })
       .sort({ actualRideStart: 1 })
       .limit(500)
-      .select("bookingId userName userPhone userEmail rentalMode rentalHours rentToOwnMonths actualRideStart")
+      .select("bookingId userName userPhone userEmail rentalMode rentalHours rentalUnits rentToOwnMonths actualRideStart")
       .lean();
     const candidates = activeRides
       .map((booking) => ({
@@ -57,7 +57,8 @@ export async function POST(req: Request) {
               new Date(booking.actualRideStart),
               String(booking.rentalMode || ""),
               Number(booking.rentalHours || 1),
-              Number(booking.rentToOwnMonths || 20)
+              Number(booking.rentToOwnMonths || 20),
+              Number(booking.rentalUnits || booking.rentalHours || 1)
             )
           : null,
       }))
@@ -107,10 +108,7 @@ export async function POST(req: Request) {
               ? new Date(claim.rentalEndDate).toISOString()
               : "",
             duration: String(claim.rentalMode || ""),
-            units:
-              claim.rentalMode === "Hourly"
-                ? Number(claim.rentalHours) || 1
-                : undefined,
+            units: Number(claim.rentalUnits || claim.rentalHours) || 1,
             leadMinutes: 60,
           });
           const delivered = result.emailSent || result.smsSent;

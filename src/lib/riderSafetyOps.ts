@@ -69,7 +69,7 @@ export async function listRiderSafetyForAdmin(
 
   const rows = await Booking.find(filter)
     .select(
-      "bookingId userName userPhone vehicleId rentalMode rentalHours rentToOwnMonths rideStatus rentalEndDate actualRideStart riderPhoneLat riderPhoneLng riderPhoneUpdatedAt createdAt"
+      "bookingId userName userPhone vehicleId rentalMode rentalHours rentalUnits rentToOwnMonths rideStatus rentalEndDate actualRideStart riderPhoneLat riderPhoneLng riderPhoneUpdatedAt createdAt"
     )
     .sort({ createdAt: -1, _id: -1 })
     .skip(cursor ? 0 : skip)
@@ -98,7 +98,8 @@ export async function listRiderSafetyForAdmin(
           new Date(row.actualRideStart),
           String(row.rentalMode || ""),
           Number(row.rentalHours || 1),
-          Number(row.rentToOwnMonths || 20)
+          Number(row.rentToOwnMonths || 20),
+          Number(row.rentalUnits || row.rentalHours || 1)
         )
       : null;
     const end = actualEnd;
