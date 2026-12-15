@@ -94,7 +94,8 @@ export async function POST(req: Request) {
           new Date(booking.actualRideStart),
           String(booking.rentalMode || ""),
           Number(booking.rentalHours || 1),
-          Number(booking.rentToOwnMonths || 20)
+          Number(booking.rentToOwnMonths || 20),
+          Number(booking.rentalUnits || booking.rentalHours || 1)
         )
       : null;
     const now = new Date();
@@ -148,10 +149,7 @@ export async function POST(req: Request) {
         riderEmail: String(claim.userEmail || rider.email || ""),
         endsAtIso,
         duration: String(claim.rentalMode || ""),
-        units:
-          claim.rentalMode === "Hourly"
-            ? Number(claim.rentalHours) || 1
-            : undefined,
+        units: Number(claim.rentalUnits || claim.rentalHours) || 1,
         leadMinutes: 60,
       });
     } catch (error) {

@@ -36,6 +36,7 @@ import { clientIp, rateLimitAllowed } from "@/lib/rateLimit";
 import { maybeSweepUnpaidBookings } from "@/lib/jobs/releaseUnpaidBookings";
 import { getVehicleStickerCode } from "@/lib/vehicleStickerCode";
 import { riderQualifiesForFirstRideFree } from "@/lib/firstRide";
+import { rentalUnitLimit } from "@/lib/rentalSchedule";
 import { cancelUnpaidPrePaymentReserveInSession } from "@/lib/cancelUnpaidPrePaymentReserve";
 import { isUnpaidPrePaymentReserve } from "@/lib/unpaidPrePaymentReserve";
 import {
@@ -412,7 +413,8 @@ const hubAliases = Array.from(
       rentalMode === "Hourly"
         ? Math.min(72, Math.max(1, Math.round(rentalHoursRaw) || 1))
         : 1;
-    const maxRentalUnits = rentalMode === "Daily" ? 14 : rentalMode === "Weekly" ? 4 : rentalMode === "Monthly" ? 6 : 1;
+    const requestedRentalUnits = Number(body.rentalUnits ?? 1);
+    const maxRentalUnits = rentalUnitLimit(rentalMode);
     const rentalUnits = rentalMode === "Hourly" || rentalMode === "Rent To Own"
       ? 1
       : Math.min(maxRentalUnits, Math.max(1, Math.round(Number(body.rentalUnits)) || 1));
@@ -436,6 +438,15 @@ const hubAliases = Array.from(
     const isAdminRequest = actor.actor === "admin";
 
     const errors: string[] = [];
+    if (
+      ["Daily", "Weekly", "Monthly"].includes(rentalMode) &&
+      (!Number.isFinite(requestedRentalUnits) ||
+        !Number.isInteger(requestedRentalUnits) ||
+        requestedRentalUnits < 1 ||
+        requestedRentalUnits > maxRentalUnits)
+    ) {
+      errors.push(`Choose between 1 and ${maxRentalUnits} ${rentalMode.toLowerCase()} rental units.`);
+    }
     if (
       actor.actor === null
     ) {

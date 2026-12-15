@@ -162,7 +162,8 @@ export async function POST(req: Request) {
       actualRideStart,
       String(booking.rentalMode || ""),
       Number(booking.rentalHours || 1),
-      Number(booking.rentToOwnMonths || 20)
+      Number(booking.rentToOwnMonths || 20),
+      Number(booking.rentalUnits || booking.rentalHours || 1)
     );
     if (!rentalEndDate) {
       return NextResponse.json(
