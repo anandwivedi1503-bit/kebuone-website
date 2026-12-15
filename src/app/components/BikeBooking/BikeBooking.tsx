@@ -35,6 +35,7 @@ import { isRecentCompletedRide } from "@/lib/riderCompletion";
 import { isUnpaidPrePaymentReserve } from "@/lib/unpaidPrePaymentReserve";
 import { formatVehicleStickerCode } from "@/lib/vehicleStickerCode";
 import { useHomeCatalog } from "../HomeCatalog/useHomeCatalog";
+import { rentalUnitLabel, rentalUnitLimit } from "@/lib/rentalSchedule";
 import {
   minRiderPaymentInr,
   reserveExpiredMessage,
@@ -67,6 +68,8 @@ type MineBooking = {
   pickupHubName?: string;
   pickupCity?: string;
   rentalMode?: string;
+  rentalHours?: number;
+  rentalUnits?: number;
   rentalPlanId?: string;
   rentalPlanName?: string;
   paymentDue?: number;
@@ -217,10 +220,10 @@ const [loading, setLoading] = useState(true);
   const [rentalPlanId, setRentalPlanId] = useState(
     () => rentalPlanById(loadRentalDraft()?.rentalPlanId)?.id || "lite",
   );
-  const [rentalHours, setRentalHours] = useState(() => {
-    const draft = loadRentalDraft()?.rentalHours;
-    const n = Number(draft);
-    return Number.isFinite(n) && n >= 1 && n <= 72 ? Math.round(n) : 1;
+  const [rentalUnits, setRentalUnits] = useState(() => {
+    const draft = loadRentalDraft();
+    const n = Number(draft?.rentalUnits ?? draft?.rentalHours ?? 1);
+    return Number.isFinite(n) ? Math.min(72, Math.max(1, Math.round(n))) : 1;
   });
   const [referenceBy, setReferenceBy] = useState(() => loadRentalDraft()?.referenceBy || "");
 
@@ -326,6 +329,12 @@ const [pickupOtp, setPickupOtp] = useState("");
       (["Hourly", "Daily", "Weekly", "Monthly"].includes(String(active.rentalMode))
         ? active.rentalMode
         : "Daily") as "Hourly" | "Daily" | "Weekly" | "Monthly"
+    );
+    setRentalUnits(
+      Math.min(
+        rentalUnitLimit(String(active.rentalMode || "Daily")),
+        Math.max(1, Math.round(Number(active.rentalUnits ?? active.rentalHours) || 1))
+      )
     );
     if (active.rentalPlanId) {
       setRentalPlanId(rentalPlanById(active.rentalPlanId)?.id || "lite");
@@ -638,11 +647,12 @@ useEffect(() => {
     selectedBike,
     rentalMode,
     rentalPlanId,
-    rentalHours: rentalMode === "Hourly" ? rentalHours : 1,
+    rentalHours: rentalMode === "Hourly" ? rentalUnits : 1,
+    rentalUnits,
     bikeSearch,
     referenceBy,
   });
-}, [step, city, hub, selectedBike, rentalMode, rentalPlanId, rentalHours, bikeSearch, referenceBy, bookingDone, rideStatus]);
+}, [step, city, hub, selectedBike, rentalMode, rentalPlanId, rentalUnits, bikeSearch, referenceBy, bookingDone, rideStatus]);
 
 useEffect(() => {
   if (!city) return;
@@ -995,14 +1005,15 @@ useEffect(() => {
   }
 }, [filteredBikes, selectedBike, bookingDone]);
 
-const getPlanRate = (_bike: Vehicle | undefined, mode: string) => {
+const getPlanUnitRate = (_bike: Vehicle | undefined, mode: string) => {
   if (mode === "Hourly") {
-    const perHour = homeCatalog.rates.hourly;
-    return Number((perHour * rentalHours).toFixed(2));
+    return homeCatalog.rates.hourly;
   }
   const tierMode = mode as RentalTierDuration;
   return selectedRentalTier.rates[tierMode];
 };
+const getPlanRate = (_bike: Vehicle | undefined, mode: string) =>
+  Number((getPlanUnitRate(_bike, mode) * rentalUnits).toFixed(2));
 
 const selectedRentalTier =
   homeCatalog.rentalPlans.find((plan) => plan.id === rentalPlanId) ??
@@ -1234,8 +1245,8 @@ setStep(2);
         return;
       }
 
-      if (rentalMode === "Hourly" && (rentalHours < 1 || rentalHours > 72)) {
-        setError("Choose between 1 and 72 hours for hourly rental.");
+      if (rentalUnits < 1 || rentalUnits > rentalUnitLimit(rentalMode)) {
+        setError(`Choose between 1 and ${rentalUnitLimit(rentalMode)} ${rentalMode.toLowerCase()} rental units.`);
         return;
       }
 
@@ -1278,7 +1289,8 @@ pickupCity: city,
 rentalMode,
           rentalPlanId: rentalMode === "Hourly" ? undefined : rentalPlanId,
           securityDeposit: selectedSecurityDeposit,
-rentalHours: rentalMode === "Hourly" ? rentalHours : undefined,
+rentalHours: rentalMode === "Hourly" ? rentalUnits : undefined,
+rentalUnits: rentalMode === "Hourly" ? undefined : rentalUnits,
 referenceBy,
           firebaseIdToken: token,
           paymentMode: "Razorpay",
@@ -2574,7 +2586,10 @@ cursor-pointer
                     <button
                       key={item}
                       type="button"
-                      onClick={() => setRentalMode(item)}
+                      onClick={() => {
+                        setRentalMode(item);
+                        setRentalUnits(1);
+                      }}
                       className={`min-h-16 rounded-[20px] border px-2 py-2 text-sm font-semibold shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none ${
                         rentalMode === item
 ? "border-[#176A43] bg-[#14271D] text-white shadow-[0_8px_20px_rgba(20,39,29,.16)]"
@@ -2655,32 +2670,49 @@ cursor-pointer
                   </div>
                 )}
 
-                {rentalMode === "Hourly" ? (
-                  <div className="mb-5 rounded-2xl border border-[#18B368]/15 bg-[#F4FFF8] px-4 py-4">
-                    <p className="text-sm font-semibold text-[#0F172A]">How many hours?</p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {formatINR(homeCatalog.rates.hourly)} per hour (GST included) × hours you choose.
-                    </p>
-                    <div className="mt-3 flex flex-wrap items-center gap-3">
-                      <input
-                        type="number"
-                        min={1}
-                        max={72}
-                        value={rentalHours}
-                        onChange={(e) => {
-                          const n = Math.round(Number(e.target.value));
-                          if (!Number.isFinite(n)) return;
-                          setRentalHours(Math.min(72, Math.max(1, n)));
-                        }}
-                        className="h-12 w-28 rounded-2xl border border-slate-200 px-4 text-lg font-bold text-[#16A34A] outline-none focus:border-[#18B368]"
-                      />
-                      <span className="text-sm font-semibold text-slate-600">hours</span>
-                      <span className="ml-auto text-sm font-black text-[#16A34A]">
-                        Rental total {formatINR(getPlanRate(currentBike, "Hourly"))}
-                      </span>
+                <div className="mb-5 rounded-2xl border border-[#18B368]/15 bg-[#F4FFF8] px-4 py-4">
+                  <p className="text-sm font-semibold text-[#0F172A]">
+                    {rentalMode === "Hourly" ? "How many hours?" : "Plan length"}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {formatINR(getPlanUnitRate(currentBike, rentalMode))} per {rentalUnitLabel(rentalMode).replace(/s$/, "")} (GST included).
+                  </p>
+                  <div className="mt-3 flex items-center gap-3">
+                    <button
+                      type="button"
+                      aria-label={`Decrease rental ${rentalUnitLabel(rentalMode)}`}
+                      disabled={rentalUnits <= 1}
+                      onClick={() => setRentalUnits((units) => Math.max(1, units - 1))}
+                      className="h-11 w-11 rounded-full bg-white text-xl font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 disabled:opacity-40"
+                    >−</button>
+                    <div className="min-w-24 text-center">
+                      <span className="block text-2xl font-black text-[#0F172A]">{rentalUnits}</span>
+                      <span className="text-sm font-semibold text-slate-500">{rentalUnitLabel(rentalMode)}</span>
                     </div>
+                    <button
+                      type="button"
+                      aria-label={`Increase rental ${rentalUnitLabel(rentalMode)}`}
+                      disabled={rentalUnits >= rentalUnitLimit(rentalMode)}
+                      onClick={() => setRentalUnits((units) => Math.min(rentalUnitLimit(rentalMode), units + 1))}
+                      className="h-11 w-11 rounded-full bg-[#FFC900] text-xl font-bold text-[#18212B] shadow-sm disabled:opacity-40"
+                    >+</button>
+                    <span className="ml-auto text-right text-sm font-black text-[#146C3A]">
+                      Estimated fare<br />
+                      {formatINR(getRiderPayableRentalFare({
+                        catalogRate: getPlanRate(currentBike, rentalMode),
+                        firstRideFree: firstRideDiscountApplied,
+                        rentToOwn: isRentToOwn,
+                        rentalMode,
+                        firstDayRate: firstDayRentalRate,
+                      }))}
+                    </span>
                   </div>
-                ) : null}
+                  {firstRideDiscountApplied ? (
+                    <p className="mt-2 text-xs font-medium text-emerald-800">
+                      First rental day is free; the fare includes the remaining plan duration.
+                    </p>
+                  ) : null}
+                </div>
 
                 <div className="mb-5 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500">
                   This path is hourly / daily / weekly / monthly rental. Rent to Own is the other card on Book EV.
@@ -2696,7 +2728,13 @@ cursor-pointer
                   <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 ">
                     {filteredBikes.map((bike) => {
                       const isSelected = selectedBike === bike.vehicleId;
-                      const price = getPlanRate(bike, rentalMode);
+                      const price = getRiderPayableRentalFare({
+                        catalogRate: getPlanRate(bike, rentalMode),
+                        firstRideFree: firstRideDiscountApplied,
+                        rentToOwn: false,
+                        rentalMode,
+                        firstDayRate: firstDayRentalRate,
+                      });
                       const scooterStickerCode = bike.stickerCode || bike.vehicleId.slice(-3);
 
                       return (
@@ -3062,9 +3100,10 @@ text-[#0F172A]
 
     <Summary label="Rental Mode" value={rentalMode} />
 
-    {rentalMode === "Hourly" ? (
-      <Summary label="Hours booked" value={String(rentalHours)} />
-    ) : null}
+    <Summary
+      label={rentalMode === "Hourly" ? "Hours booked" : "Plan length"}
+      value={`${rentalUnits} ${rentalUnitLabel(rentalMode)}`}
+    />
 
     <Summary
       label="Rental (GST included)"

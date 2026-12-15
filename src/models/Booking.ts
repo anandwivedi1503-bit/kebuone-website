@@ -356,7 +356,7 @@ rentalUnits: {
   type: Number,
   default: 1,
   min: 1,
-  max: 14,
+  max: 30,
 },
 
     actualRideStart: Date,

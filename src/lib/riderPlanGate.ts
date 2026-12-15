@@ -30,6 +30,7 @@ export type RentalWizardDraft = {
   rentalMode: RentalModeDraft;
   rentalPlanId?: string;
   rentalHours?: number;
+  rentalUnits?: number;
   bikeSearch: string;
   referenceBy: string;
 };

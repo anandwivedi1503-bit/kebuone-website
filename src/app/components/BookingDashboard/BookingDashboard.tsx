@@ -27,6 +27,7 @@ import CashHandoverPanel from "../TransactionDashboard/CashHandoverPanel";
 import OpsContactRail from "../DashboardUI/OpsContactRail";
 import { maskOtpDigits } from "@/lib/maskOtp";
 import { formatVehicleStickerCode } from "@/lib/vehicleStickerCode";
+import { rentalUnitLabel } from "@/lib/rentalSchedule";
 
 type BatteryRideSnapshotView = {
   fresh?: boolean;
@@ -1103,6 +1104,11 @@ transition
 
 <td className="px-6 py-5">
 <div>{booking.rentalMode || "-"}</div>
+{booking.rentalMode !== "Rent To Own" ? (
+  <div className="mt-1 text-xs text-slate-500">
+    {Number(booking.rentalUnits || booking.rentalHours) || 1} {rentalUnitLabel(String(booking.rentalMode || ""))}
+  </div>
+) : null}
 {booking.rentalPlanName && booking.rentalMode !== "Hourly" && booking.rentalMode !== "Rent To Own" ? (
   <div className="mt-1 text-xs font-semibold text-emerald-700">{booking.rentalPlanName}</div>
 ) : null}
@@ -1806,6 +1812,9 @@ Booking Details
 <p><b>Booking ID :</b> {selectedBooking.bookingId}</p>
 
 <p><b>Rental Mode :</b> {selectedBooking.rentalMode}</p>
+{selectedBooking.rentalMode !== "Rent To Own" ? (
+  <p><b>Rental duration :</b> {Number(selectedBooking.rentalUnits || selectedBooking.rentalHours) || 1} {rentalUnitLabel(String(selectedBooking.rentalMode || ""))}</p>
+) : null}
 {selectedBooking.rentalMode !== "Hourly" &&
  selectedBooking.rentalMode !== "Rent To Own" &&
  selectedBooking.rentalPlanName ? (

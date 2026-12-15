@@ -1,22 +1,49 @@
+export function rentalUnitLimit(rentalMode: string) {
+  switch (String(rentalMode || "")) {
+    case "Hourly": return 72;
+    case "Daily": return 30;
+    case "Weekly": return 4;
+    case "Monthly": return 6;
+    default: return 1;
+  }
+}
+
+export function rentalUnitLabel(rentalMode: string) {
+  switch (String(rentalMode || "")) {
+    case "Hourly": return "hours";
+    case "Daily": return "days";
+    case "Weekly": return "weeks";
+    case "Monthly": return "months";
+    default: return "units";
+  }
+}
+
 export function rentalEndAtStart(
   startedAt: Date,
   rentalMode: string,
   rentalHours?: number,
-  rentToOwnMonths?: number
+  rentToOwnMonths?: number,
+  rentalUnits?: number
 ) {
   const end = new Date(startedAt);
+  const rawUnits = rentalMode === "Hourly" ? rentalHours : rentalUnits;
+  const units = Math.min(
+    rentalUnitLimit(rentalMode),
+    Math.max(1, Math.round(Number(rawUnits) || 1))
+  );
   switch (String(rentalMode || "")) {
     case "Hourly":
-      end.setHours(end.getHours() + Math.min(72, Math.max(1, Math.round(Number(rentalHours) || 1))));
+      end.setHours(end.getHours() + units);
       return end;
     case "Daily":
-      end.setDate(end.getDate() + 1);
+      end.setDate(end.getDate() + units);
       return end;
     case "Weekly":
-      end.setDate(end.getDate() + 7);
+      end.setDate(end.getDate() + 7 * units);
       return end;
     case "Monthly":
-      end.setMonth(end.getMonth() + 1);
+      // Match the app's schedule: one monthly rental is a 30-day period.
+      end.setDate(end.getDate() + 30 * units);
       return end;
     case "Rent To Own":
       end.setMonth(end.getMonth() + Math.max(1, Math.round(Number(rentToOwnMonths) || 20)));
