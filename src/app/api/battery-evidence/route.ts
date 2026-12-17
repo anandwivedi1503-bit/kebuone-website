@@ -47,6 +47,7 @@ export async function GET(req: Request) {
     const gate = await requireAdminDashboards(...API_DASHBOARDS.bookingsRead);
     const url = new URL(req.url);
     let bookingId = String(url.searchParams.get("bookingId") || "").trim().toUpperCase();
+    let completedAt: Date | null = null;
 
     if (!gate.error && gate.session) {
       if (!bookingId) {
@@ -58,8 +59,9 @@ export async function GET(req: Request) {
         bookingId,
         isDeleted: { $ne: true },
         ...REAL_OPS_BOOKING_FILTER,
-      }).select("bookingId");
+      }).select("bookingId completedAt");
       if (!booking) return NextResponse.json({ success: false, message: "Booking not found." }, { status: 404 });
+      completedAt = booking.completedAt ? new Date(booking.completedAt) : null;
     } else {
       if (!bookingId) {
         return NextResponse.json({ success: false, message: "Booking ID is required." }, { status: 400 });
@@ -72,11 +74,13 @@ export async function GET(req: Request) {
         return NextResponse.json({ success: false, message: "Evidence belongs to another booking." }, { status: 403 });
       }
       bookingId = String(owned.booking.bookingId || "").toUpperCase();
+      completedAt = owned.booking.completedAt ? new Date(owned.booking.completedAt) : null;
     }
 
     const stage = String(url.searchParams.get("stage") || "").trim().toUpperCase();
     const filter: Record<string, unknown> = { bookingId, isDeleted: { $ne: true } };
     if (stage && stages.has(stage)) filter.stage = stage;
+    if (stage === "YARD_RETURN" && completedAt) filter.capturedAt = { $gte: completedAt };
     const records = await BatteryEvidence.find(filter)
       .sort({ capturedAt: 1, _id: 1 })
       .limit(100)
@@ -133,11 +137,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, message: "Enter a valid odometer reading in kilometres." }, { status: 400 });
     }
 
-    const existing = await BatteryEvidence.findOne({
+    const existingFilter: Record<string, unknown> = {
       bookingId: booking.bookingId,
       stage,
       isDeleted: { $ne: true },
-    }).sort({ capturedAt: -1 });
+    };
+    // A legacy yard-return photo may have been captured before the OTP handover
+    // flow. It cannot satisfy the new post-handover final check.
+    if (stage === "YARD_RETURN" && booking.completedAt) {
+      existingFilter.capturedAt = { $gte: new Date(booking.completedAt) };
+    }
+    const existing = await BatteryEvidence.findOne(existingFilter).sort({ capturedAt: -1 });
     if (existing) {
       return NextResponse.json({ success: true, duplicate: true, data: existing, message: "This battery check was already saved." });
     }
