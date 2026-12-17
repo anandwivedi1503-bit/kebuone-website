@@ -109,6 +109,10 @@ const StaffOperationsDashboard = dynamic(() => import("../StaffOperations/StaffO
   ssr: false,
   loading: () => deskFallback,
 });
+const RiderReferralsDashboard = dynamic(() => import("../RiderReferralsDashboard/RiderReferralsDashboard"), {
+  ssr: false,
+  loading: () => deskFallback,
+});
 const BrandCalendarDashboard = dynamic(
   () => import("../BrandCalendarDashboard/BrandCalendarDashboard"),
   { ssr: false, loading: () => deskFallback }
@@ -241,6 +245,7 @@ export default function DashboardContainer() {
           {activeDashboard === "staffops" && show("staffops") && (
             <StaffOperationsDashboard session={session} />
           )}
+          {activeDashboard === "referrals" && show("referrals") && <RiderReferralsDashboard />}
           {activeDashboard === "brandcalendar" && isSuper && <BrandCalendarDashboard />}
           {activeDashboard === "clientcatalog" && isSuper && <ManagedCatalogDashboard />}
           {!isSuper && allowed.length === 0 ? (

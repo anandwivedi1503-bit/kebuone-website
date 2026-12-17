@@ -12,6 +12,7 @@ import {
 } from "@/lib/mongoTransaction";
 import { openDueRtoInstallment } from "@/lib/rtoInstallmentCycle";
 import { queueCancellationRefundIfPaid } from "@/lib/queueCancellationRefund";
+import { restoreReferralReservation } from "@/lib/referrals";
 import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
 import Booking from "@/models/Booking";
 import JobLock from "@/models/JobLock";
@@ -82,6 +83,7 @@ async function releaseHeldBooking(
     booking.pickupOTPExpiry = null;
     booking.updatedBy = "System";
     await booking.save(sessionOpts(session));
+    await restoreReferralReservation(booking, session);
     await queueCancellationRefundIfPaid(booking, session);
   } else {
     // Old unpaid reservations can predate required schema fields or contain

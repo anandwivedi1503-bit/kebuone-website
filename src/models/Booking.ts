@@ -496,6 +496,12 @@ dropLongitude: {
       default: false,
     },
 
+    // Referral days are reserved against rental charges and restored if the reservation is cancelled.
+    rentalAmountBeforeReferral: { type: Number, default: 0, min: 0 },
+    referralRewardDaysApplied: { type: Number, default: 0, min: 0 },
+    referralRentalDiscountAmount: { type: Number, default: 0, min: 0 },
+    referralRewardReturned: { type: Boolean, default: false },
+
     advancePaid: {
       type: Number,
       default: 0,

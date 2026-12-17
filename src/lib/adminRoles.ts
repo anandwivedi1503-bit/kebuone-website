@@ -23,6 +23,7 @@ export const ALL_DASHBOARDS = [
   "audit",
   "team",
   "staffops",
+  "referrals",
 ] as const;
 
 export type DashboardId = (typeof ALL_DASHBOARDS)[number];
@@ -52,8 +53,9 @@ export const DASHBOARD_LABELS: Record<string, string> = {
   audit: "Audit logs",
   team: "Team access",
   staffops: "Staff & Sales Operations",
+  referrals: "Rider referrals",
 };
 
 export const STAFF_DASHBOARDS: string[] = ALL_DASHBOARDS.filter(
-  (id) => id !== "team"
+  (id) => id !== "team" && id !== "referrals"
 );

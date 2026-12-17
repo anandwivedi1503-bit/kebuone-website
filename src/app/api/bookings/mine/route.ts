@@ -22,6 +22,7 @@ import {
   getVerifiedFirebaseUser,
 } from "@/lib/requestAuth";
 import Booking from "@/models/Booking";
+import { restoreReferralReservation } from "@/lib/referrals";
 import Rider from "@/models/Rider";
 import Vehicle from "@/models/Vehicle";
 import { getVehicleStickerCode } from "@/lib/vehicleStickerCode";
@@ -138,6 +139,7 @@ export async function GET(req: Request) {
         "Unpaid reserve created after ride-end OTP — cancelled so the completed ride can show thank-you.";
       ghost.cancelledBy = "system";
       await ghost.save();
+      await restoreReferralReservation(ghost);
 
       await Vehicle.updateOne(
         {

@@ -99,6 +99,8 @@ type MineBooking = {
   totalAmount?: number;
   gstAmount?: number;
   firstRideFree?: boolean;
+  referralRewardDaysApplied?: number;
+  referralRentalDiscountAmount?: number;
 };
 
 type RazorpayResponse = {
@@ -269,6 +271,8 @@ const [pickupOtp, setPickupOtp] = useState("");
   const [securityDepositPending, setSecurityDepositPending] = useState(COMPANY_SECURITY_DEPOSIT);
   const [pickupOtpTestMode, setPickupOtpTestMode] = useState(false);
   const [firstRideFree, setFirstRideFree] = useState(false);
+  const [referralRewardDaysApplied, setReferralRewardDaysApplied] = useState(0);
+  const [referralRentalDiscountAmount, setReferralRentalDiscountAmount] = useState(0);
   const [reservedBike, setReservedBike] = useState<Vehicle | null>(null);
   const [reservedHub, setReservedHub] = useState<Hub | null>(null);
 
@@ -356,6 +360,8 @@ const [pickupOtp, setPickupOtp] = useState("");
     }
     setIsRentToOwn(String(active.rentalMode || "") === "Rent To Own");
     setFirstRideFree(active.firstRideFree === true);
+    setReferralRewardDaysApplied(Math.max(0, Number(active.referralRewardDaysApplied || 0)));
+    setReferralRentalDiscountAmount(Math.max(0, Number(active.referralRentalDiscountAmount || 0)));
     const requiredDeposit = Number(active.securityDepositRequired || active.securityDeposit || COMPANY_SECURITY_DEPOSIT);
     const heldDeposit = Number(active.securityDepositHeld || 0);
     const collectedDeposit = Number(active.securityDepositCollected ?? heldDeposit);
@@ -1349,6 +1355,10 @@ referenceBy,
       setPickupOtpTestMode(testMode);
       const bookingFirstRideFree = bookingData.data.firstRideFree === true;
       setFirstRideFree(bookingFirstRideFree);
+      const bookedReferralDays = Math.max(0, Number(bookingData.data.referralRewardDaysApplied || 0));
+      const bookedReferralDiscount = Math.max(0, Number(bookingData.data.referralRentalDiscountAmount || 0));
+      setReferralRewardDaysApplied(bookedReferralDays);
+      setReferralRentalDiscountAmount(bookedReferralDiscount);
       const requiredDeposit = Number(bookingData.data.securityDepositRequired || bookingData.data.securityDeposit || COMPANY_SECURITY_DEPOSIT);
       const heldDeposit = Number(bookingData.data.securityDepositHeld || 0);
       const collectedDeposit = Number(bookingData.data.securityDepositCollected ?? heldDeposit);
@@ -3773,6 +3783,7 @@ lg:p-8
                       ["Model", currentBike?.vehicleModel || "-"],
                       ["Registration", currentBike?.registrationNumber || "-"],
                       ["Rental", formatINR(rentalAmount)],
+                      ...(referralRewardDaysApplied > 0 ? [["Referral reward", `${referralRewardDaysApplied} free rental day(s)`] as [string, string], ["Referral rental discount", `−${formatINR(referralRentalDiscountAmount)}`] as [string, string]] : []),
                       ["CGST 2.5%", formatINR(tax.cgstAmount)],
                       ["SGST 2.5%", formatINR(tax.sgstAmount)],
                       ["Security deposit target", formatINR(COMPANY_SECURITY_DEPOSIT)],
@@ -3824,6 +3835,11 @@ lg:p-8
   value={`${amount(currentBike?.batteryPercentage)}%`}
 />
                 <Summary label="Rental" value={formatINR(rentalAmount)} />
+                {referralRewardDaysApplied > 0 ? (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-xs leading-5 text-emerald-900">
+                    <strong>{referralRewardDaysApplied} free rental day(s) applied</strong> · {formatINR(referralRentalDiscountAmount)} off rental charges. Security deposit, battery swaps and other charges are not covered.
+                  </div>
+                ) : null}
                 <Summary label="CGST 2.5%" value={formatINR(tax.cgstAmount)} />
                 <Summary label="SGST 2.5%" value={formatINR(tax.sgstAmount)} />
                 <Summary label="Security deposit target" value={formatINR(COMPANY_SECURITY_DEPOSIT)} />
