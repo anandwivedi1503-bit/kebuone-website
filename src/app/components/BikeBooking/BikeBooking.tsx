@@ -30,6 +30,7 @@ import { MicSlot, PREMIUM_BTN, PREMIUM_FIELD } from "../FormVoice/FormVoiceDock"
 import { BOOKING_BTN_OUTLINE, BOOKING_BTN_PRIMARY, BOOKING_BTN_SECONDARY } from "@/lib/bookingUi";
 import RideSwipeControl from "./RideSwipeControl";
 import BatteryEvidenceCapture from "./BatteryEvidenceCapture";
+import BatterySwapCapture from "./BatterySwapCapture";
 import RiderComplaintTicket from "./RiderComplaintTicket";
 import RideReviewCard from "../RideReview/RideReviewCard";
 import { isRecentCompletedRide } from "@/lib/riderCompletion";
@@ -85,6 +86,9 @@ type MineBooking = {
   riderReturnedAt?: string;
   completedAt?: string;
   actualRideEnd?: string;
+  batterySwapsUsed?: number;
+  batterySwapsIncluded?: number;
+  batterySwapsUnlimited?: boolean;
   securityDeposit?: number;
   securityDepositRequired?: number;
   securityDepositHeld?: number;
@@ -247,6 +251,10 @@ const [pickupOtp, setPickupOtp] = useState("");
   const [rideSwipeBusy, setRideSwipeBusy] = useState(false);
   const [startBatteryEvidenceSaved, setStartBatteryEvidenceSaved] = useState(false);
   const [returnBatteryEvidenceSaved, setReturnBatteryEvidenceSaved] = useState(false);
+  const [batterySwapsUsed, setBatterySwapsUsed] = useState(0);
+  const [batterySwapsIncluded, setBatterySwapsIncluded] = useState(0);
+  const [batterySwapsUnlimited, setBatterySwapsUnlimited] = useState(false);
+  const [bookingRentalPlanName, setBookingRentalPlanName] = useState("");
   useEffect(() => {
     setStartBatteryEvidenceSaved(false);
     setReturnBatteryEvidenceSaved(false);
@@ -386,6 +394,10 @@ const [pickupOtp, setPickupOtp] = useState("");
     setBookingPaymentStatus(String(active.paymentStatus || "Pending"));
     setPaymentSuccess(mode === "completed" || (pending <= 0.009 && received > 0));
     setRideStatus(ride);
+    setBatterySwapsUsed(Math.max(0, Number(active.batterySwapsUsed || 0)));
+    setBatterySwapsIncluded(Math.max(0, Number(active.batterySwapsIncluded || 0)));
+    setBatterySwapsUnlimited(active.batterySwapsUnlimited === true);
+    setBookingRentalPlanName(String(active.rentalPlanName || ""));
     setPickupOtpVerified(Boolean(active.pickupOTPVerified) || mode === "completed");
     setPickupOtp(mode === "completed" ? "" : String(active.pickupOTP || ""));
     setRideEndOtp(mode === "completed" ? "" : String(active.rideEndOTP || ""));
@@ -1326,6 +1338,11 @@ referenceBy,
       }
       setBookingId(createdId);
       setBookingMongoId(String(bookingData.data?._id || ""));
+      const selectedRentalPlan = rentalPlanById(rentalPlanId);
+      setBatterySwapsUsed(Math.max(0, Number(bookingData.data.batterySwapsUsed || 0)));
+      setBatterySwapsIncluded(Math.max(0, Number(bookingData.data.batterySwapsIncluded ?? selectedRentalPlan?.includedBatterySwaps ?? 0)));
+      setBatterySwapsUnlimited(bookingData.data.batterySwapsUnlimited === true || selectedRentalPlan?.unlimitedBatterySwaps === true);
+      setBookingRentalPlanName(String(bookingData.data.rentalPlanName || selectedRentalPlan?.name || ""));
       bookingIdRef.current = createdId;
       bookingMongoIdRef.current = String(bookingData.data?._id || "");
       const testMode = Boolean(bookingData.data.pickupOtpTestMode);
@@ -1855,14 +1872,6 @@ referenceBy,
   };
 
   const swipeRide = async (path: "/api/rides/rider-start" | "/api/rides/rider-end") => {
-    if (!isRentToOwn && path === "/api/rides/rider-start" && !startBatteryEvidenceSaved) {
-      setError("Save the battery and scooter meter photos before starting this ride.");
-      return;
-    }
-    if (!isRentToOwn && path === "/api/rides/rider-end" && !returnBatteryEvidenceSaved) {
-      setError("Save the battery and scooter meter photos at the yard before ending this ride.");
-      return;
-    }
     setRideSwipeBusy(true);
     setError("");
     try {
@@ -3218,6 +3227,35 @@ text-[#0F172A]
                     <p className="mt-2 text-xs leading-5 text-sky-800">Phone GPS needs your location permission and may pause if the browser is closed or put in the background. The scooter tracker reports separately.</p>
                   </section>
                 ) : null}
+                {bookingDone && rideStatus === "In Ride" && !isRentToOwn && firebaseIdToken ? (
+                  <div className="mb-5">
+                    <BatteryEvidenceCapture
+                      key={`${bookingId}-start`}
+                      bookingId={bookingId}
+                      stage="RIDE_START"
+                      token={firebaseIdToken}
+                      onSaved={() => setStartBatteryEvidenceSaved(true)}
+                    />
+                    {startBatteryEvidenceSaved ? (
+                      rentalMode !== "Hourly" ? (
+                        <div className="mt-4">
+                          <BatterySwapCapture
+                            bookingId={bookingId}
+                            token={firebaseIdToken}
+                            planName={bookingRentalPlanName || rentalPlanById(rentalPlanId)?.name || "Rental plan"}
+                            used={batterySwapsUsed}
+                            included={batterySwapsIncluded || rentalPlanById(rentalPlanId)?.includedBatterySwaps || 0}
+                            unlimited={batterySwapsUnlimited || rentalPlanById(rentalPlanId)?.unlimitedBatterySwaps === true}
+                            payPerUse={rentalPlanId === "prime" || bookingRentalPlanName.toLowerCase() === "prime"}
+                            onSaved={setBatterySwapsUsed}
+                          />
+                        </div>
+                      ) : null
+                    ) : (
+                      <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Complete this starting battery and meter check before recording swaps or ending the ride.</p>
+                    )}
+                  </div>
+                ) : null}
                 {rideStatus !== "Completed" ? (
                 <div className="mb-6 sm:mb-8">
 <div className="inline-flex items-center gap-3 rounded-full bg-[#F4FFF8] px-5 py-2">
@@ -3398,6 +3436,19 @@ focus:ring-[#18B368]/10
                           The yard has taken the scooter back. Your trip is closed on our books.
                           Deposit refunds, if any, go back on the original Razorpay payment.
                         </p>
+                        {firebaseIdToken && bookingId && !isRentToOwn ? (
+                          <div className="mt-6 rounded-2xl bg-white p-4 text-slate-900 sm:p-5">
+                            <p className="mb-3 text-sm font-bold text-slate-950">Final battery check · after yard handover</p>
+                            <p className="mb-4 text-sm leading-6 text-slate-600">{returnBatteryEvidenceSaved ? "Your final battery and meter evidence has been saved to this ride." : "After the yard accepts the scooter with the ride-end OTP, photograph the fitted battery and meter and enter the final percentage and kilometres."}</p>
+                            <BatteryEvidenceCapture
+                              key={`${bookingId}-return`}
+                              bookingId={bookingId}
+                              stage="YARD_RETURN"
+                              token={firebaseIdToken}
+                              onSaved={() => setReturnBatteryEvidenceSaved(true)}
+                            />
+                          </div>
+                        ) : null}
                         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
                           <button
                             type="button"
@@ -3481,19 +3532,9 @@ focus:ring-[#18B368]/10
 
                     {pickupPaymentMet && pickupOtpVerified && rideStatus !== "In Ride" && rideStatus !== "Completed" ? (
                       <div className="space-y-3">
-                        {!isRentToOwn && firebaseIdToken ? (
-                          <BatteryEvidenceCapture
-                            key={`${bookingId}-start`}
-                            bookingId={bookingId}
-                            stage="RIDE_START"
-                            token={firebaseIdToken}
-                            onSaved={() => setStartBatteryEvidenceSaved(true)}
-                          />
-                        ) : null}
                         <RideSwipeControl
                           label="Slide to start ride"
-                          hint={isRentToOwn ? "Yard has saved your pickup OTP. Slide to mark the ride as started." : "After saving the two photos and meter readings, slide to start the ride."}
-                          disabled={!isRentToOwn && !startBatteryEvidenceSaved}
+                          hint={isRentToOwn ? "Yard has saved your pickup OTP. Slide to mark the ride as started." : "After the yard confirms pickup OTP, slide to start. Then capture the starting battery and meter photos."}
                           busy={rideSwipeBusy}
                           onConfirm={() => swipeRide("/api/rides/rider-start")}
                         />
@@ -3527,19 +3568,10 @@ focus:ring-[#18B368]/10
                       </div>
                     ) : rideStatus === "In Ride" && pendingAmount <= 0.009 && !isRentToOwn ? (
                       <div className="space-y-3">
-                        {firebaseIdToken ? (
-                          <BatteryEvidenceCapture
-                            key={`${bookingId}-return`}
-                            bookingId={bookingId}
-                            stage="YARD_RETURN"
-                            token={firebaseIdToken}
-                            onSaved={() => setReturnBatteryEvidenceSaved(true)}
-                          />
-                        ) : null}
                         <RideSwipeControl
                           label="Slide to end ride"
-                          hint="At the yard, save the battery and meter photos first. Then slide to generate the ride-end OTP."
-                          disabled={!returnBatteryEvidenceSaved}
+                          hint={startBatteryEvidenceSaved ? "At the yard, slide to generate your ride-end OTP. After the yard accepts the scooter, record the final battery and meter photos on the ride-complete screen." : "Complete the starting battery and meter check before ending the ride."}
+                          disabled={!startBatteryEvidenceSaved}
                           busy={rideSwipeBusy}
                           onConfirm={() => swipeRide("/api/rides/rider-end")}
                         />

@@ -201,6 +201,8 @@ function vehicleMapInfo(iot: IoTRow, position: GoogleLatLngLiteral, fresh: boole
       ? "authenticated battery telemetry"
       : iot.batteryReadingSource === "STAFF_SWAP"
         ? "staff-entered at swap"
+      : iot.batteryReadingSource === "RIDER_PHOTO"
+        ? "Rider photo evidence"
         : iot.batteryReadingSource === "STAFF_INSPECTION"
           ? "staff inspection"
           : "source not recorded";
@@ -1155,7 +1157,7 @@ style={{
 
 </span>
 
-{iot.batteryPercentage != null && <div className="text-xs text-gray-500">{iot.batteryReadingSource === "BATTERYSMART_API" ? "BatterySmart" : iot.batteryReadingSource === "STAFF_SWAP" ? "Staff entered at swap" : iot.batteryReadingSource === "STAFF_INSPECTION" ? "Staff inspection" : "Authenticated battery telemetry"}{iot.batteryReadingAt ? ` · ${formatIoTTime(iot.batteryReadingAt)}` : ""}</div>}
+{iot.batteryPercentage != null && <div className="text-xs text-gray-500">{iot.batteryReadingSource === "BATTERYSMART_API" ? "BatterySmart" : iot.batteryReadingSource === "STAFF_SWAP" ? "Staff entered at swap" : iot.batteryReadingSource === "RIDER_PHOTO" ? "Rider photo evidence" : iot.batteryReadingSource === "STAFF_INSPECTION" ? "Staff inspection" : "Authenticated battery telemetry"}{iot.batteryReadingAt ? ` · ${formatIoTTime(iot.batteryReadingAt)}` : ""}</div>}
 
 {iot.nexularExternalBatteryVoltage != null && <div className="mt-1 text-xs text-gray-600">External supply {Number(iot.nexularExternalBatteryVoltage).toFixed(2)} V</div>}
 
