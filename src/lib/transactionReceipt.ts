@@ -14,6 +14,9 @@ type ReceiptBooking = {
   rentalEndDate?: string;
   bookingDate?: string;
   securityDeposit?: number;
+  securityDepositCollected?: number;
+  securityDepositHeld?: number;
+  depositAppliedToPayment?: number;
   rateApplied?: number;
   totalAmount?: number;
   gstAmount?: number;
@@ -97,8 +100,11 @@ export function downloadTransactionInvoice(txn: ReceiptTransaction) {
   const gst = Math.max(0, Number(txn.gstAmount || 0));
   const cgst = Math.max(0, transactionCgst(txn));
   const sgst = Math.max(0, transactionSgst(txn));
-  const rentalBeforeTax = Math.max(0, amount - gst);
   const type = String(txn.transactionType || "");
+  const depositApplied = type === "Booking Payment" && txn.bookingDetails
+    ? Math.min(amount, Math.max(0, Number(txn.bookingDetails.depositAppliedToPayment || 0)))
+    : 0;
+  const taxableFare = Math.max(0, amount - gst - depositApplied);
   const paymentBreakdown = [
     type === "Security Deposit" || type === "Security Deposit Refund"
       ? row("Security deposit", money(amount))
@@ -106,10 +112,11 @@ export function downloadTransactionInvoice(txn: ReceiptTransaction) {
         ? row("Refund amount", money(amount))
         : type === "Wallet Recharge"
           ? row("Wallet credit", money(amount))
-          : row("Amount before GST (per transaction record)", money(rentalBeforeTax)),
+          : row("Rental charge before GST", money(taxableFare)),
     gst > 0 ? row("GST", money(gst)) : "",
     cgst > 0 ? row("CGST", money(cgst)) : "",
     sgst > 0 ? row("SGST", money(sgst)) : "",
+    depositApplied > 0 ? row("Refundable security deposit held", money(depositApplied)) : "",
     row("Total transaction amount", money(amount)),
   ].join("");
 
@@ -166,6 +173,7 @@ export function downloadTransactionInvoice(txn: ReceiptTransaction) {
         row("Rental charge", money(booking.rateApplied)),
         row("Booking GST", money(booking.gstAmount)),
         row("Booking security deposit", money(booking.securityDeposit)),
+        row("Security deposit collected / held", money(booking.securityDepositCollected ?? booking.securityDepositHeld)),
         row("Booking total", money(booking.totalAmount)),
         row("Paid to date", money(booking.receivedAmount)),
         row("Balance due", money(booking.pendingAmount)),

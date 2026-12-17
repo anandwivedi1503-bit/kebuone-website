@@ -6,7 +6,7 @@ const BatteryRideSnapshotSchema = new mongoose.Schema(
     batteryId: { type: String, trim: true, uppercase: true, default: "" },
     source: {
       type: String,
-      enum: ["IOT_DEVICE", "BATTERYSMART_API", "STAFF_SWAP", "STAFF_INSPECTION", "UNAVAILABLE"],
+      enum: ["IOT_DEVICE", "BATTERYSMART_API", "STAFF_SWAP", "STAFF_INSPECTION", "RIDER_PHOTO", "UNAVAILABLE"],
       default: "UNAVAILABLE",
     },
     recordedBy: { type: String, trim: true, maxlength: 100, default: "" },

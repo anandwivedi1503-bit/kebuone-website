@@ -10,9 +10,11 @@ import { connectDB } from "@/lib/mongodb";
 
 import Wallet from "@/models/Wallet";
 import Rider from "@/models/Rider";
+import Booking from "@/models/Booking";
 import { attachLiveBookingsByRider } from "@/lib/opsMoneySummary";
-import { denyIfRiderOutOfHub, idInScopeFilter, scopedRiderIds } from "@/lib/staffHubScope";
+import { applyHubScope, denyIfRiderOutOfHub, idInScopeFilter, resolveHubScope } from "@/lib/staffHubScope";
 import { applyCreatedCursor, listResponseFromPage, withNextCursor } from "@/lib/listQuery";
+import { REAL_OPS_BOOKING_FILTER } from "@/lib/realOpsBookings";
 
 import mongoose from "mongoose";
 
@@ -99,6 +101,18 @@ export async function GET(req: Request) {
       searchParams.get("riderId")
     );
 
+    const realRiderIds = await Booking.distinct(
+      "riderId",
+      applyHubScope(
+        {
+          isDeleted: { $ne: true },
+          ...REAL_OPS_BOOKING_FILTER,
+        },
+        await resolveHubScope(gate.session),
+        ["currentHub", "startHub"]
+      )
+    );
+
     const filter: Record<string, unknown> = {
       $or: [
         { isDeleted: false },
@@ -140,13 +154,11 @@ export async function GET(req: Request) {
       }
 
       filter.riderId = riderId;
+      filter.$and = [{ riderId: { $in: realRiderIds.length ? realRiderIds : ["__none__"] } }];
       const riderHubBlock = await denyIfRiderOutOfHub(gate.session, riderId);
       if (riderHubBlock) return riderHubBlock;
     } else {
-      Object.assign(
-        filter,
-        idInScopeFilter("riderId", await scopedRiderIds(gate.session))
-      );
+      Object.assign(filter, idInScopeFilter("riderId", realRiderIds));
     }
 
     /*

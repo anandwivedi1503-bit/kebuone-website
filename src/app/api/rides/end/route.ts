@@ -11,6 +11,7 @@ import { isOtpExpired, otpMatches } from "@/lib/otp";
 import Booking from "@/models/Booking";
 import Rider from "@/models/Rider";
 import Vehicle from "@/models/Vehicle";
+import BatteryEvidence from "@/models/BatteryEvidence";
 import BatteryTelemetry from "@/models/BatteryTelemetry";
 import { queueDepositRefundIfEligible } from "@/lib/queueDepositRefund";
 import { releaseSecurityDepositHoldOnce } from "@/lib/securityDepositHold";
@@ -251,12 +252,24 @@ export async function POST(req: Request) {
       }
     }
 
+    const photoReturnEvidence = await BatteryEvidence.findOne({
+      bookingId: String(booking.bookingId || "").toUpperCase(),
+      stage: "YARD_RETURN",
+      isDeleted: { $ne: true },
+    }).sort({ capturedAt: -1 }).lean<{
+      batteryPercentage?: number;
+      batteryId?: string;
+      recordedBy?: string;
+    } | null>();
     const actualRideEnd = new Date();
+    const returnPercentage = photoReturnEvidence
+      ? Number(photoReturnEvidence.batteryPercentage)
+      : observedReturnBattery;
     const batteryEndSnapshot = {
-      percentage: Math.round(observedReturnBattery * 10) / 10,
-      batteryId: String(vehicle.currentBatteryId || "").trim().toUpperCase(),
-      source: "STAFF_INSPECTION" as const,
-      recordedBy: String(gate.session?.displayName || gate.session?.username || "Authorized yard staff").slice(0, 100),
+      percentage: Math.round(returnPercentage * 10) / 10,
+      batteryId: String(photoReturnEvidence?.batteryId || vehicle.currentBatteryId || "").trim().toUpperCase(),
+      source: photoReturnEvidence ? "RIDER_PHOTO" as const : "STAFF_INSPECTION" as const,
+      recordedBy: String(photoReturnEvidence?.recordedBy || gate.session?.displayName || gate.session?.username || "Authorized yard staff").slice(0, 100),
       observedAt: actualRideEnd,
       capturedAt: actualRideEnd,
       fresh: true,

@@ -44,6 +44,11 @@ type Swap = {
   batteryInPercentage?: number;
   batteryReadingsObservedAt?: string;
   batteryReadingsSource?: string;
+  bookingId?: string;
+  odometerKm?: number;
+  batteryOutPhotoUrl?: string;
+  batteryInPhotoUrl?: string;
+  meterPhotoUrl?: string;
   staffId?: string;
   remarks?: string;
   status?: string;
@@ -61,6 +66,7 @@ const emptyForm = {
   batteryInId: "",
   batteryOutPercentage: "",
   batteryInPercentage: "",
+  odometerKm: "",
 };
 
 const fieldClass =
@@ -93,6 +99,9 @@ export default function BatterySwapDashboard() {
   const [batteries, setBatteries] = useState<Battery[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [formData, setFormData] = useState(emptyForm);
+  const [batteryOutPhoto, setBatteryOutPhoto] = useState<File | null>(null);
+  const [batteryInPhoto, setBatteryInPhoto] = useState<File | null>(null);
+  const [meterPhoto, setMeterPhoto] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [search, setSearch] = useState("");
@@ -258,15 +267,35 @@ export default function BatterySwapDashboard() {
       setLoading(false);
       return;
     }
+    if (!batteryOutPhoto || !batteryInPhoto || !meterPhoto) {
+      setMessage("Add photos of the outgoing pack, incoming pack, and scooter meter to keep swap evidence with the rider booking.");
+      setLoading(false);
+      return;
+    }
+    const odometerKm = Number(formData.odometerKm);
+    if (formData.odometerKm.trim() === "" || !Number.isFinite(odometerKm) || odometerKm < 0) {
+      setMessage("Enter the scooter odometer reading shown on its meter.");
+      setLoading(false);
+      return;
+    }
+    if ([batteryOutPhoto, batteryInPhoto, meterPhoto].some((file) => file.size > 5 * 1024 * 1024)) {
+      setMessage("Each evidence photo must be 5 MB or smaller.");
+      setLoading(false);
+      return;
+    }
+    const body = new FormData();
+    Object.entries({
+      ...formData,
+      status: "COMPLETED",
+      batteryInPercentage: String(batteryInPercentage),
+      batteryOutPercentage: String(batteryOutPercentage),
+    }).forEach(([key, value]) => body.set(key, String(value)));
+    body.set("batteryOutPhoto", batteryOutPhoto);
+    body.set("batteryInPhoto", batteryInPhoto);
+    body.set("meterPhoto", meterPhoto);
     const res = await fetch("/api/battery-swaps", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...formData,
-        status: "COMPLETED",
-        batteryInPercentage,
-        batteryOutPercentage,
-      }),
+      body,
     });
     const data = await res.json();
     if (!data.success) {
@@ -276,6 +305,9 @@ export default function BatterySwapDashboard() {
     }
     setMessage("Swap recorded. Pack inventory, scooter charge, and the live booking are updated.");
     setFormData({ ...emptyForm, swapId: createSwapId() });
+    setBatteryOutPhoto(null);
+    setBatteryInPhoto(null);
+    setMeterPhoto(null);
     await fetchAll();
     setLoading(false);
   };
@@ -375,6 +407,19 @@ export default function BatterySwapDashboard() {
           <Field label="Incoming pack charge % (at swap)">
             <input className={fieldClass} type="number" min={0} max={100} required value={formData.batteryInPercentage} placeholder="Read from BatterySmart" onChange={(e) => handleChange("batteryInPercentage", e.target.value)} />
           </Field>
+          <Field label="Scooter odometer (km)">
+            <input className={fieldClass} type="number" min={0} step="0.1" required value={formData.odometerKm} placeholder="Shown on the scooter meter" onChange={(e) => handleChange("odometerKm", e.target.value)} />
+          </Field>
+          <Field label="Outgoing battery photo (required)">
+            <input className={fieldClass} type="file" accept="image/*" capture="environment" required onChange={(e) => setBatteryOutPhoto(e.target.files?.[0] || null)} />
+          </Field>
+          <Field label="Incoming battery photo (required)">
+            <input className={fieldClass} type="file" accept="image/*" capture="environment" required onChange={(e) => setBatteryInPhoto(e.target.files?.[0] || null)} />
+          </Field>
+          <Field label="Scooter meter photo (required)">
+            <input className={fieldClass} type="file" accept="image/*" capture="environment" required onChange={(e) => setMeterPhoto(e.target.files?.[0] || null)} />
+          </Field>
+          <p className="text-xs leading-5 text-slate-500 md:col-span-2 xl:col-span-3">Keep the pack label, charge display, and scooter odometer visible. These photos are stored against the active booking and swap log.</p>
           <div className="flex items-end gap-3 md:col-span-2 xl:col-span-3">
             <button type="submit" disabled={loading} className="h-12 rounded-2xl bg-[#0F172A] px-6 text-sm font-bold text-white disabled:opacity-60">
               {loading ? "Saving..." : "Complete swap"}
@@ -409,6 +454,11 @@ export default function BatterySwapDashboard() {
             BatteryIn: s.batteryInId,
             BatteryOutChargeAtSwap: s.batteryOutPercentage,
             BatteryInChargeAtSwap: s.batteryInPercentage,
+            Booking: s.bookingId,
+            OdometerKm: s.odometerKm,
+            BatteryOutPhoto: s.batteryOutPhotoUrl,
+            BatteryInPhoto: s.batteryInPhotoUrl,
+            MeterPhoto: s.meterPhotoUrl,
             ChargeReadingSource: s.batteryReadingsSource,
             ChargeReadingTime: s.batteryReadingsObservedAt,
             Staff: s.staffId,
@@ -421,7 +471,7 @@ export default function BatterySwapDashboard() {
 
       <DashboardCard title="Swap log" subtitle="Completed swaps cannot delete inventory. Edit only staff / remarks.">
         <div className="overflow-x-auto">
-          <table className="min-w-[960px] w-full border-separate border-spacing-0 text-sm">
+          <table className="min-w-[1120px] w-full border-separate border-spacing-0 text-sm">
             <thead>
               <tr className="text-left text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">
                 <th className="sticky top-0 bg-white px-4 py-3">Swap</th>
@@ -430,6 +480,7 @@ export default function BatterySwapDashboard() {
                 <th className="sticky top-0 bg-white px-4 py-3">Out</th>
                 <th className="sticky top-0 bg-white px-4 py-3">In</th>
                 <th className="sticky top-0 bg-white px-4 py-3">Charge at swap</th>
+                <th className="sticky top-0 bg-white px-4 py-3">Photo evidence</th>
                 <th className="sticky top-0 bg-white px-4 py-3">Staff</th>
                 <th className="sticky top-0 bg-white px-4 py-3">Status</th>
                 <th className="sticky top-0 bg-white px-4 py-3">When</th>
@@ -439,7 +490,7 @@ export default function BatterySwapDashboard() {
             <tbody>
               {filteredSwaps.length === 0 ? (
                 <tr>
-                  <td className="px-4 py-10 text-slate-500" colSpan={10}>
+                  <td className="px-4 py-10 text-slate-500" colSpan={11}>
                     No swaps recorded yet.
                   </td>
                 </tr>
@@ -467,6 +518,17 @@ export default function BatterySwapDashboard() {
                         {swap.batteryReadingsSource === "BATTERYSMART_API" ? "BatterySmart feed" : swap.batteryReadingsSource === "STAFF_SWAP" ? "Staff entered at swap" : "Reading source unknown"}
                         {swap.batteryReadingsObservedAt ? ` · ${new Date(swap.batteryReadingsObservedAt).toLocaleString("en-IN")}` : ""}
                       </span>
+                    </td>
+                    <td className="px-4 py-3.5 align-middle text-slate-600">
+                      <div className="flex items-center gap-1.5">
+                        {[swap.batteryOutPhotoUrl, swap.batteryInPhotoUrl, swap.meterPhotoUrl].filter(Boolean).map((url, index) => (
+                          <a key={`${swap._id}-evidence-${index}`} href={url} target="_blank" rel="noreferrer" title={["Outgoing pack", "Incoming pack", "Scooter meter"][index]} className="overflow-hidden rounded-md border border-slate-200">
+                            <img src={url} alt={["Outgoing pack", "Incoming pack", "Scooter meter"][index]} className="h-10 w-12 object-cover" loading="lazy" />
+                          </a>
+                        ))}
+                        {!swap.batteryOutPhotoUrl && !swap.batteryInPhotoUrl && !swap.meterPhotoUrl ? <span>Not captured</span> : null}
+                      </div>
+                      <span className="mt-1 block text-[10px] text-slate-500">{swap.bookingId || "No active booking"}{swap.odometerKm != null ? ` · ${swap.odometerKm} km` : ""}</span>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 align-middle text-slate-600">
                       {swap.staffId || "—"}

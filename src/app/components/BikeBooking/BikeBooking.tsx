@@ -29,6 +29,7 @@ import {
 import { MicSlot, PREMIUM_BTN, PREMIUM_FIELD } from "../FormVoice/FormVoiceDock";
 import { BOOKING_BTN_OUTLINE, BOOKING_BTN_PRIMARY, BOOKING_BTN_SECONDARY } from "@/lib/bookingUi";
 import RideSwipeControl from "./RideSwipeControl";
+import BatteryEvidenceCapture from "./BatteryEvidenceCapture";
 import RiderComplaintTicket from "./RiderComplaintTicket";
 import RideReviewCard from "../RideReview/RideReviewCard";
 import { isRecentCompletedRide } from "@/lib/riderCompletion";
@@ -244,6 +245,12 @@ const [pickupOtp, setPickupOtp] = useState("");
   const [pickupOtpVerified, setPickupOtpVerified] = useState(false);
   const [riderReturnedAt, setRiderReturnedAt] = useState("");
   const [rideSwipeBusy, setRideSwipeBusy] = useState(false);
+  const [startBatteryEvidenceSaved, setStartBatteryEvidenceSaved] = useState(false);
+  const [returnBatteryEvidenceSaved, setReturnBatteryEvidenceSaved] = useState(false);
+  useEffect(() => {
+    setStartBatteryEvidenceSaved(false);
+    setReturnBatteryEvidenceSaved(false);
+  }, [bookingId]);
   const [paymentMessage, setPaymentMessage] = useState("");
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [bookingPaymentStatus, setBookingPaymentStatus] = useState("");
@@ -1848,6 +1855,14 @@ referenceBy,
   };
 
   const swipeRide = async (path: "/api/rides/rider-start" | "/api/rides/rider-end") => {
+    if (!isRentToOwn && path === "/api/rides/rider-start" && !startBatteryEvidenceSaved) {
+      setError("Save the battery and scooter meter photos before starting this ride.");
+      return;
+    }
+    if (!isRentToOwn && path === "/api/rides/rider-end" && !returnBatteryEvidenceSaved) {
+      setError("Save the battery and scooter meter photos at the yard before ending this ride.");
+      return;
+    }
     setRideSwipeBusy(true);
     setError("");
     try {
@@ -3465,12 +3480,24 @@ focus:ring-[#18B368]/10
                     )}
 
                     {pickupPaymentMet && pickupOtpVerified && rideStatus !== "In Ride" && rideStatus !== "Completed" ? (
-                      <RideSwipeControl
-                        label="Slide to start ride"
-                        hint="Yard has saved your pickup OTP. Slide to mark the ride as started."
-                        busy={rideSwipeBusy}
-                        onConfirm={() => swipeRide("/api/rides/rider-start")}
-                      />
+                      <div className="space-y-3">
+                        {!isRentToOwn && firebaseIdToken ? (
+                          <BatteryEvidenceCapture
+                            key={`${bookingId}-start`}
+                            bookingId={bookingId}
+                            stage="RIDE_START"
+                            token={firebaseIdToken}
+                            onSaved={() => setStartBatteryEvidenceSaved(true)}
+                          />
+                        ) : null}
+                        <RideSwipeControl
+                          label="Slide to start ride"
+                          hint={isRentToOwn ? "Yard has saved your pickup OTP. Slide to mark the ride as started." : "After saving the two photos and meter readings, slide to start the ride."}
+                          disabled={!isRentToOwn && !startBatteryEvidenceSaved}
+                          busy={rideSwipeBusy}
+                          onConfirm={() => swipeRide("/api/rides/rider-start")}
+                        />
+                      </div>
                     ) : null}
 
                     {rideStatus === "In Ride" && pendingAmount > 0.009 ? (
@@ -3499,12 +3526,24 @@ focus:ring-[#18B368]/10
                         </button>
                       </div>
                     ) : rideStatus === "In Ride" && pendingAmount <= 0.009 && !isRentToOwn ? (
-                      <RideSwipeControl
-                        label="Slide to end ride"
-                        hint="Remaining is ₹0. You are at the yard. Slide to generate ride-end OTP — same moment as pickup OTP after first pay."
-                        busy={rideSwipeBusy}
-                        onConfirm={() => swipeRide("/api/rides/rider-end")}
-                      />
+                      <div className="space-y-3">
+                        {firebaseIdToken ? (
+                          <BatteryEvidenceCapture
+                            key={`${bookingId}-return`}
+                            bookingId={bookingId}
+                            stage="YARD_RETURN"
+                            token={firebaseIdToken}
+                            onSaved={() => setReturnBatteryEvidenceSaved(true)}
+                          />
+                        ) : null}
+                        <RideSwipeControl
+                          label="Slide to end ride"
+                          hint="At the yard, save the battery and meter photos first. Then slide to generate the ride-end OTP."
+                          disabled={!returnBatteryEvidenceSaved}
+                          busy={rideSwipeBusy}
+                          onConfirm={() => swipeRide("/api/rides/rider-end")}
+                        />
+                      </div>
                     ) : rideStatus === "In Ride" && isRentToOwn && pendingAmount <= 0.009 ? (
                       <p className="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm text-emerald-900">
                         Today’s Rent to Own day is paid. Keep the scooter. Tomorrow’s GST-included fare will appear here when due. No ride-end OTP.

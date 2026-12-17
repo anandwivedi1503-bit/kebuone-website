@@ -22,6 +22,7 @@ import { downloadHtmlFile } from "@/lib/dashboardExport";
 import { optimizeCashPhoto } from "@/lib/optimizeCashPhoto";
 import OpsMoneyStrip from "../DashboardUI/OpsMoneyStrip";
 import YardQueueStrip from "../DashboardUI/YardQueueStrip";
+import BatteryEvidencePanel from "./BatteryEvidencePanel";
 import CashCollectForm from "../YardRideDesk/CashCollectForm";
 import CashHandoverPanel from "../TransactionDashboard/CashHandoverPanel";
 import OpsContactRail from "../DashboardUI/OpsContactRail";
@@ -54,6 +55,8 @@ function batteryReadingLabel(snapshot: BatteryRideSnapshotView | null | undefine
       ? "BatterySmart feed"
       : snapshot.source === "STAFF_SWAP"
         ? "staff-entered at swap"
+        : snapshot.source === "RIDER_PHOTO"
+          ? "rider photo evidence"
         : "staff inspection";
   const pack = snapshot.batteryId ? ` · pack ${snapshot.batteryId}` : " · pack not linked";
   const at = snapshot.observedAt
@@ -2087,6 +2090,8 @@ OTP Details
     ))}
   </div>
 ) : null}
+
+<BatteryEvidencePanel bookingId={String(selectedBooking.bookingId || "")} />
 
 </div>
 

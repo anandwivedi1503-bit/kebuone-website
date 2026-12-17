@@ -5,12 +5,14 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import Refund from "@/models/Refund";
 import Booking from "@/models/Booking";
+import Ticket from "@/models/Ticket";
 import { applyCreatedCursor, applyOpsListFilters, listResponseFromPage, parseListQuery, withNextCursor } from "@/lib/listQuery";
-import { idInScopeFilter, scopedBookingIds } from "@/lib/staffHubScope";
+import { applyHubScope, resolveHubScope } from "@/lib/staffHubScope";
 import { attachBookingSnapshotsToRefunds } from "@/lib/opsMoneySummary";
 import { writeAudit } from "@/lib/writeAudit";
 import { handleRiderDepositRequest, isRiderDepositRequest } from "@/lib/riderDepositRequest";
 import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
+import { REAL_OPS_BOOKING_FILTER } from "@/lib/realOpsBookings";
 
 const idRegex = /^[A-Za-z0-9_-]{3,100}$/;
 
@@ -206,16 +208,32 @@ export async function GET(req: Request) {
 
     const parsed = parseListQuery(req);
     const { page, limit, skip, q, cursor } = parsed;
+    const visibleBookings = applyHubScope(
+      { ...NOT_DELETED_FILTER, ...REAL_OPS_BOOKING_FILTER },
+      await resolveHubScope(gate.session),
+      ["currentHub", "startHub"]
+    );
+    const visibleBookingIds = await Booking.distinct("bookingId", visibleBookings);
+    const visibleTicketIds = visibleBookingIds.length
+      ? await Ticket.distinct("ticketId", {
+          ...NOT_DELETED_FILTER,
+          bookingId: { $in: visibleBookingIds },
+        })
+      : [];
+    const reportBookingIds = visibleBookingIds.length ? visibleBookingIds : ["__none__"];
+    const reportTicketIds = visibleTicketIds.length ? visibleTicketIds : ["__none__"];
     const filter: Record<string, unknown> = {
-      $and: [NOT_DELETED_FILTER],
-      $or: [
-        { bookingId: { $exists: true, $nin: [null, ""] } },
-        { ticketId: { $exists: true, $nin: [null, ""] } },
+      $and: [
+        NOT_DELETED_FILTER,
+        {
+          $or: [
+            { bookingId: { $in: reportBookingIds } },
+            { ticketId: { $in: reportTicketIds } },
+          ],
+        },
       ],
     };
     applyOpsListFilters(filter, parsed);
-    const bookingIds = await scopedBookingIds(gate.session);
-    Object.assign(filter, idInScopeFilter("bookingId", bookingIds));
     if (q) {
       const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const rx = new RegExp(escaped, "i");

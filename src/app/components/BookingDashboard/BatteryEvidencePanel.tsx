@@ -1,0 +1,87 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { BatteryCharging, Gauge, Image as ImageIcon } from "lucide-react";
+
+type Evidence = {
+  evidenceId: string;
+  stage: string;
+  batteryId?: string;
+  batteryPercentage: number;
+  odometerKm: number;
+  batteryPhotoUrl: string;
+  meterPhotoUrl: string;
+  recordedBy?: string;
+  source?: string;
+  capturedAt?: string;
+  swapId?: string;
+};
+
+const labels: Record<string, string> = {
+  RIDE_START: "Ride start",
+  SWAP_OUTGOING: "Battery removed",
+  SWAP_INCOMING: "Battery installed",
+  YARD_RETURN: "Yard return",
+};
+
+export default function BatteryEvidencePanel({ bookingId }: { bookingId: string }) {
+  const [rows, setRows] = useState<Evidence[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let current = true;
+    setLoading(true);
+    fetch(`/api/battery-evidence?bookingId=${encodeURIComponent(bookingId)}`, { cache: "no-store" })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || "Could not load battery evidence.");
+        return Array.isArray(data.data) ? data.data as Evidence[] : [];
+      })
+      .then((data) => { if (current) setRows(data); })
+      .catch((error) => { if (current) setMessage(error instanceof Error ? error.message : "Could not load battery evidence."); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [bookingId]);
+
+  return (
+    <section className="mt-4 rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4 sm:p-5">
+      <div className="flex items-center gap-2 text-slate-950">
+        <BatteryCharging size={19} className="text-emerald-700" />
+        <h3 className="font-bold">Battery evidence timeline</h3>
+      </div>
+      {loading ? <p className="mt-3 text-sm text-slate-600">Loading saved photos…</p> : null}
+      {message ? <p className="mt-3 text-sm text-rose-700">{message}</p> : null}
+      {!loading && !message && rows.length === 0 ? <p className="mt-3 text-sm text-slate-600">No battery photos have been recorded for this booking yet.</p> : null}
+      <div className="mt-3 space-y-3">
+        {rows.map((row) => (
+          <article key={row.evidenceId} className="rounded-xl border border-white bg-white/90 p-3 shadow-sm">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="font-semibold text-slate-900">{labels[row.stage] || row.stage}{row.batteryId ? ` · ${row.batteryId}` : ""}</p>
+                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                  <span className="inline-flex items-center gap-1"><BatteryCharging size={13} />{Number(row.batteryPercentage).toFixed(1)}%</span>
+                  <span className="inline-flex items-center gap-1"><Gauge size={13} />{Number(row.odometerKm).toLocaleString("en-IN")} km</span>
+                  {row.capturedAt ? <span>{new Date(row.capturedAt).toLocaleString("en-IN")}</span> : null}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-500">{row.source || "RECORDED"}{row.recordedBy ? ` · ${row.recordedBy}` : ""}{row.swapId ? ` · ${row.swapId}` : ""}</p>
+              </div>
+              <ImageIcon size={17} className="text-slate-400" />
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:max-w-sm">
+              <a href={row.batteryPhotoUrl} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-slate-200">
+                {/* Remote evidence is served by the configured image host. */}
+                <img src={row.batteryPhotoUrl} alt={`${labels[row.stage] || row.stage} battery`} className="h-28 w-full object-cover" loading="lazy" />
+                <span className="block px-2 py-1 text-[11px] font-semibold text-slate-600">Battery photo</span>
+              </a>
+              <a href={row.meterPhotoUrl} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-slate-200">
+                <img src={row.meterPhotoUrl} alt={`${labels[row.stage] || row.stage} meter`} className="h-28 w-full object-cover" loading="lazy" />
+                <span className="block px-2 py-1 text-[11px] font-semibold text-slate-600">Meter photo</span>
+              </a>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}

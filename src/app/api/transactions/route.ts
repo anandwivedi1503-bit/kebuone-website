@@ -6,9 +6,10 @@ import { connectDB } from "@/lib/mongodb";
 import Transaction from "@/models/Transaction";
 import Booking from "@/models/Booking";
 import { applyCreatedCursor, applyOpsListFilters, listResponseFromPage, parseListQuery, withNextCursor } from "@/lib/listQuery";
-import { idInScopeFilter, scopedBookingIds } from "@/lib/staffHubScope";
+import { applyHubScope, idInScopeFilter, resolveHubScope } from "@/lib/staffHubScope";
 import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
 import { REVENUE_TRANSACTION_TYPES } from "@/lib/opsRevenue";
+import { REAL_OPS_BOOKING_FILTER } from "@/lib/realOpsBookings";
 
 const idRegex = /^[A-Za-z0-9_-]{3,100}$/;
 const nameRegex = /^[A-Za-z][A-Za-z\s'.-]{2,49}$/;
@@ -56,11 +57,12 @@ export async function GET(req: Request) {
 
     const parsed = parseListQuery(req);
     const { page, limit, skip, cursor, q } = parsed;
-    const scopedIds = await scopedBookingIds(gate.session);
-    const bookingIds = scopedIds ?? await Booking.distinct("bookingId", {
-      ...NOT_DELETED_FILTER,
-      isLegacyDemo: { $ne: true },
-    });
+    const realBookingFilter = applyHubScope(
+      { ...NOT_DELETED_FILTER, ...REAL_OPS_BOOKING_FILTER },
+      await resolveHubScope(gate.session),
+      ["currentHub", "startHub"]
+    );
+    const bookingIds = await Booking.distinct("bookingId", realBookingFilter);
     const scopeFilter: Record<string, unknown> = {
       ...NOT_DELETED_FILTER,
       ...idInScopeFilter("bookingId", bookingIds),

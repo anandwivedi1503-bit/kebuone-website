@@ -5,6 +5,7 @@ const BATTERY_SOURCES = new Set([
   "BATTERYSMART_API",
   "STAFF_SWAP",
   "STAFF_INSPECTION",
+  "RIDER_PHOTO",
 ]);
 
 export function captureBatteryRideSnapshot(
@@ -52,6 +53,7 @@ export function batterySourceLabel(source: unknown) {
     case "BATTERYSMART_API": return "BatterySmart feed";
     case "STAFF_SWAP": return "Staff-entered during swap";
     case "STAFF_INSPECTION": return "Staff inspection";
+    case "RIDER_PHOTO": return "Rider photo evidence";
     default: return "No fresh reading";
   }
 }
