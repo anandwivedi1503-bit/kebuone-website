@@ -219,63 +219,63 @@ subtitle="Key Performance Metrics"
 
   <div className="grid md:grid-cols-2 gap-8">
 
-<div className="rounded-3xl border border-blue-100 bg-blue-50 p-8">
+<div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
 
-<p className="text-sm font-semibold text-gray-500">
+<p className="text-sm font-semibold text-slate-500">
 Completed Rides
 </p>
 
-<h3 className="text-6xl font-black text-blue-600 mt-4">
+<h3 className="mt-3 text-3xl font-semibold tracking-tight text-[#0A1134]">
 {analytics?.completedRides || 0}
 </h3>
 
-<p className="text-gray-500 mt-4">
+<p className="mt-3 text-sm text-slate-500">
 Successfully completed trips across the EVUDDY network.
 </p>
 
 </div>
 
-<div className="rounded-3xl border border-green-100 bg-green-50 p-8">
+<div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
 
-<p className="text-sm font-semibold text-gray-500">
+<p className="text-sm font-semibold text-slate-500">
 Successful Transactions
 </p>
 
-<h3 className="text-6xl font-black text-green-600 mt-4">
+<h3 className="mt-3 text-3xl font-semibold tracking-tight text-[#0A1134]">
 {analytics?.totalTransactions || 0}
 </h3>
 
-<p className="text-gray-500 mt-4">
+<p className="mt-3 text-sm text-slate-500">
 Processed payments recorded in the system.
 </p>
 
 </div>
 
-<div className="rounded-3xl border border-pink-100 bg-pink-50 p-8">
+<div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
 
-<p className="text-sm font-semibold text-gray-500">
+<p className="text-sm font-semibold text-slate-500">
 Fleet Utilization
 </p>
 
-<h3 className="text-6xl font-black text-pink-600 mt-4">
+<h3 className="mt-3 text-3xl font-semibold tracking-tight text-[#0A1134]">
 
 {analytics?.fleetUtilization || 0}%
 
 </h3>
 
-<p className="text-gray-500 mt-4">
+<p className="mt-3 text-sm text-slate-500">
 Percentage of fleet currently being utilized.
 </p>
 
 </div>
 
-<div className="rounded-3xl border border-yellow-100 bg-yellow-50 p-8">
+<div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
 
-<p className="text-sm font-semibold text-gray-500">
+<p className="text-sm font-semibold text-slate-500">
 Average Revenue / Booking
 </p>
 
-<h3 className="text-6xl font-black text-yellow-600 mt-4">
+<h3 className="mt-3 text-3xl font-semibold tracking-tight text-[#0A1134]">
 
 ₹{
 Number(
@@ -285,7 +285,7 @@ analytics?.averageRevenue || 0
 
 </h3>
 
-<p className="text-gray-500 mt-4">
+<p className="mt-3 text-sm text-slate-500">
 Average earning generated per booking.
 </p>
 

@@ -32,6 +32,7 @@ import { publicApiError } from "@/lib/publicError";
 import { applyCreatedCursor, applyOpsListFilters, listResponseFromPage, parseListQuery, redactBookingOtps, withNextCursor } from "@/lib/listQuery";
 import { applyHubScope, resolveHubScope } from "@/lib/staffHubScope";
 import { REVENUE_TRANSACTION_TYPES } from "@/lib/opsRevenue";
+import { REAL_OPS_BOOKING_FILTER } from "@/lib/realOpsBookings";
 import { writeAudit } from "@/lib/writeAudit";
 import { nextBookingId } from "@/lib/nextBookingId";
 import { clientIp, rateLimitAllowed } from "@/lib/rateLimit";
@@ -205,7 +206,7 @@ export async function GET(req: Request) {
     { isDeleted: false },
     { isDeleted: { $exists: false } },
   ],
-  isLegacyDemo: { $ne: true },
+  ...REAL_OPS_BOOKING_FILTER,
 };
     if (rideStatus) filter.rideStatus = rideStatus;
     if (paymentStatus) filter.paymentStatus = paymentStatus;

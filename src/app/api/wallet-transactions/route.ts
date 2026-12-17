@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 
 import WalletTransaction from "@/models/WalletTransaction";
+import Booking from "@/models/Booking";
 
 import {
   isAdminAuthenticated,
@@ -10,8 +11,9 @@ import {
   unauthorizedResponse,
 } from "@/lib/adminAuth";
 import { API_DASHBOARDS } from "@/lib/adminCan";
-import { denyIfRiderOutOfHub, idInScopeFilter, scopedRiderIds } from "@/lib/staffHubScope";
+import { applyHubScope, denyIfRiderOutOfHub, resolveHubScope } from "@/lib/staffHubScope";
 import { applyCreatedCursor, listResponseFromPage, withNextCursor } from "@/lib/listQuery";
+import { REAL_OPS_BOOKING_FILTER } from "@/lib/realOpsBookings";
 
 export async function GET(req: Request) {
   try {
@@ -61,10 +63,23 @@ export async function GET(req: Request) {
         .get("status")
         ?.trim();
 
+    const realBookingFilter = applyHubScope(
+      { isDeleted: { $ne: true }, ...REAL_OPS_BOOKING_FILTER },
+      await resolveHubScope(gate.session),
+      ["currentHub", "startHub"]
+    );
+    const visibleBookingIds = await Booking.distinct("bookingId", realBookingFilter);
+    const visibleRiderIds = await Booking.distinct("riderId", realBookingFilter);
     const filter: Record<string, unknown> = {
-      $or: [
-        { isDeleted: false },
-        { isDeleted: { $exists: false } },
+      $and: [
+        {
+          $or: [
+            { isDeleted: false },
+            { isDeleted: { $exists: false } },
+          ],
+        },
+        { bookingId: { $in: visibleBookingIds.length ? visibleBookingIds : ["__none__"] } },
+        { riderId: { $in: visibleRiderIds.length ? visibleRiderIds : ["__none__"] } },
       ],
     };
 
@@ -72,11 +87,6 @@ export async function GET(req: Request) {
       filter.riderId = riderId;
       const riderHubBlock = await denyIfRiderOutOfHub(gate.session, riderId);
       if (riderHubBlock) return riderHubBlock;
-    } else {
-      Object.assign(
-        filter,
-        idInScopeFilter("riderId", await scopedRiderIds(gate.session))
-      );
     }
 
     if (type) {

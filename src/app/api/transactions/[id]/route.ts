@@ -45,6 +45,15 @@ function isValidAmount(value: unknown) {
   return Number.isFinite(amount) && amount >= 0;
 }
 
+type BookingReceiptDetails = {
+  rateApplied?: number;
+  totalAmount?: number;
+  gstAmount?: number;
+  securityDepositCollected?: number;
+  securityDepositHeld?: number;
+  securityDeposit?: number;
+};
+
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -93,15 +102,59 @@ export async function GET(
           isDeleted: { $ne: true },
         })
           .select(
-            "bookingId riderId vehicleId vehicleNumber rentalMode rentalUnits rentalHours rentToOwnMonths rentalStartDate rentalEndDate bookingDate securityDeposit rateApplied totalAmount gstAmount cgstAmount sgstAmount receivedAmount pendingAmount paymentStatus rideStatus"
+            "bookingId riderId vehicleId vehicleNumber rentalMode rentalUnits rentalHours rentToOwnMonths rentalStartDate rentalEndDate bookingDate securityDeposit securityDepositCollected securityDepositHeld rateApplied totalAmount gstAmount cgstAmount sgstAmount receivedAmount pendingAmount paymentStatus rideStatus"
           )
-          .lean()
+          .lean<BookingReceiptDetails | null>()
       : null;
+
+    let depositAppliedToPayment = 0;
+    if (bookingDetails && String(transaction.transactionType || "") === "Booking Payment") {
+      const priorPayments = await Transaction.aggregate([
+        {
+          $match: {
+            bookingId: String(transaction.bookingId || "").trim(),
+            status: "Success",
+            transactionType: { $in: ["Booking Payment", "Ride Payment", "Extension Payment"] },
+            createdAt: { $lt: transaction.createdAt },
+            _id: { $ne: transaction._id },
+            isDeleted: { $ne: true },
+          },
+        },
+        { $group: { _id: null, total: { $sum: { $ifNull: ["$amount", 0] } } } },
+      ]);
+      const previousPaid = Math.max(0, Number(priorPayments[0]?.total || 0));
+      const rentalGross = Math.max(
+        0,
+        Number(bookingDetails.rateApplied ?? bookingDetails.totalAmount ?? 0) +
+          Number(bookingDetails.gstAmount || 0)
+      );
+      const depositHeld = Math.max(
+        0,
+        Number(
+          bookingDetails.securityDepositCollected ??
+            bookingDetails.securityDepositHeld ??
+            bookingDetails.securityDeposit ??
+            0
+        )
+      );
+      const rentalRemaining = Math.max(0, rentalGross - previousPaid);
+      const paymentAfterRental = Math.max(
+        0,
+        Number(transaction.amount || 0) - Math.min(Number(transaction.amount || 0), rentalRemaining)
+      );
+      const depositPaidBefore = Math.max(0, previousPaid - rentalGross);
+      depositAppliedToPayment = Math.min(
+        Math.max(0, depositHeld - depositPaidBefore),
+        paymentAfterRental
+      );
+    }
 
     return NextResponse.json({
       success: true,
       data: transaction,
-      bookingDetails,
+      bookingDetails: bookingDetails
+        ? { ...bookingDetails, depositAppliedToPayment }
+        : null,
     });
 
   } catch (error) {

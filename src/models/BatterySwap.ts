@@ -22,6 +22,14 @@ hubName: {
   default: "",
 },
 
+bookingId: {
+  type: String,
+  trim: true,
+  uppercase: true,
+  default: "",
+  index: true,
+},
+
     vehicleId: {
   type: String,
   trim: true,
@@ -59,6 +67,11 @@ batteryInPercentage: {
   min: 0,
   max: 100,
 },
+
+odometerKm: { type: Number, min: 0, default: undefined },
+batteryOutPhotoUrl: { type: String, trim: true, maxlength: 2048, default: "" },
+batteryInPhotoUrl: { type: String, trim: true, maxlength: 2048, default: "" },
+meterPhotoUrl: { type: String, trim: true, maxlength: 2048, default: "" },
 
 batteryReadingsObservedAt: Date,
 batteryReadingsSource: {

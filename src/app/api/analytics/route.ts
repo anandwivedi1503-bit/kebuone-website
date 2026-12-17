@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 
 import { connectDB } from "@/lib/mongodb";
-import Rider from "@/models/Rider";
 import Vehicle from "@/models/Vehicle";
 import Hub from "@/models/Hub";
 import Booking from "@/models/Booking";
@@ -9,16 +8,16 @@ import Transaction from "@/models/Transaction";
 import Review from "@/models/Review";
 import Refund from "@/models/Refund";
 import Wallet from "@/models/Wallet";
+import Ticket from "@/models/Ticket";
 import { isAdminAuthenticated,
   requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { API_DASHBOARDS } from "@/lib/adminCan";
 import { publicApiError } from "@/lib/publicError";
 import { REVENUE_TRANSACTION_TYPES } from "@/lib/opsRevenue";
+import { REAL_OPS_BOOKING_FILTER } from "@/lib/realOpsBookings";
 import {
   applyHubScope,
   idInScopeFilter,
-  scopedBookingIds,
-  scopedRiderIds,
   resolveHubScope,
 } from "@/lib/staffHubScope";
 
@@ -34,9 +33,7 @@ export async function GET(req: Request) {
     await connectDB();
 
     const hubs = await resolveHubScope(gate.session);
-    const bookingIds = await scopedBookingIds(gate.session);
-    const riderIds = await scopedRiderIds(gate.session);
-  const bookingMatch = applyHubScope({ ...NOT_DELETED, isLegacyDemo: { $ne: true } }, hubs, [
+  const bookingMatch = applyHubScope({ ...NOT_DELETED, ...REAL_OPS_BOOKING_FILTER }, hubs, [
       "currentHub",
       "startHub",
     ]);
@@ -44,8 +41,25 @@ export async function GET(req: Request) {
     const hubMatch = hubs
       ? { ...NOT_DELETED, hubCode: { $in: hubs } }
       : NOT_DELETED;
-    const riderMatch = { ...NOT_DELETED, ...idInScopeFilter("riderId", riderIds) };
-    const transactionBookingIds = bookingIds ?? (await Booking.distinct("bookingId", bookingMatch));
+    const transactionBookingIds = await Booking.distinct("bookingId", bookingMatch);
+    const realBookingRiderIds = await Booking.distinct("riderId", bookingMatch);
+    const activeBookingRiderIds = await Booking.distinct("riderId", {
+      ...bookingMatch,
+      rideStatus: "In Ride",
+    });
+    const visibleTicketIds = transactionBookingIds.length
+      ? await Ticket.distinct("ticketId", {
+          ...NOT_DELETED,
+          bookingId: { $in: transactionBookingIds },
+        })
+      : [];
+    const relatedRefundFilter = {
+      ...NOT_DELETED,
+      $or: [
+        { bookingId: { $in: transactionBookingIds.length ? transactionBookingIds : ["__none__"] } },
+        { ticketId: { $in: visibleTicketIds.length ? visibleTicketIds : ["__none__"] } },
+      ],
+    };
     const txMatch = {
       ...NOT_DELETED,
       bookingId: { $in: transactionBookingIds.length ? transactionBookingIds : ["__none__"] },
@@ -100,7 +114,7 @@ export async function GET(req: Request) {
       refundedCount,
       walletCount,
     ] = await Promise.all([
-      Rider.countDocuments(riderMatch),
+      Promise.resolve(realBookingRiderIds.length),
       Vehicle.countDocuments(vehicleMatch),
       Hub.countDocuments(hubMatch),
       Booking.countDocuments({ ...bookingMatch, ...createdInPeriod }),
@@ -135,7 +149,7 @@ export async function GET(req: Request) {
         ...vehicleMatch,
         $or: [{ vehicleStatus: "Low Battery" }, { batteryPercentage: { $lte: 20 } }],
       }),
-      Rider.countDocuments({ ...riderMatch, activeRide: true }),
+      Promise.resolve(activeBookingRiderIds.length),
       Transaction.aggregate([
         {
           $match: {
@@ -185,24 +199,22 @@ export async function GET(req: Request) {
             ...NOT_DELETED,
             status: "Published",
             ...createdInPeriod,
-            ...idInScopeFilter("bookingId", bookingIds),
+            ...idInScopeFilter("bookingId", transactionBookingIds),
           },
         },
         { $group: { _id: null, avg: { $avg: "$stars" }, n: { $sum: 1 } } },
       ]),
       Refund.countDocuments({
-        ...NOT_DELETED,
-        ...idInScopeFilter("bookingId", bookingIds),
+        ...relatedRefundFilter,
         refundStatus: { $in: ["PENDING", "APPROVED", "PROCESSING"] },
       }),
       Refund.countDocuments({
-        ...NOT_DELETED,
-        ...idInScopeFilter("bookingId", bookingIds),
+        ...relatedRefundFilter,
         refundStatus: "REFUNDED",
       }),
       Wallet.countDocuments({
         ...NOT_DELETED,
-        ...idInScopeFilter("riderId", riderIds),
+        ...idInScopeFilter("riderId", realBookingRiderIds),
       }),
     ]);
 

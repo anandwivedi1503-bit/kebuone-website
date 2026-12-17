@@ -26,8 +26,10 @@ import {
 } from "@/lib/listQuery";
 import Battery from "@/models/Battery";
 import BatterySwap from "@/models/BatterySwap";
+import BatteryEvidence from "@/models/BatteryEvidence";
 import Booking from "@/models/Booking";
 import Vehicle from "@/models/Vehicle";
+import { uploadBatteryEvidenceImage } from "@/lib/batteryEvidenceUpload";
 
 export async function GET(req: Request) {
   try {
@@ -102,7 +104,30 @@ export async function POST(req: Request) {
     if (!gate.session) return unauthorizedResponse();
     await connectDB();
 
-    const body = await req.json();
+    let body: Record<string, unknown>;
+    let batteryOutPhoto: FormDataEntryValue | null = null;
+    let batteryInPhoto: FormDataEntryValue | null = null;
+    let meterPhoto: FormDataEntryValue | null = null;
+    const contentType = req.headers.get("content-type") || "";
+    if (contentType.includes("multipart/form-data")) {
+      const form = await req.formData();
+      body = {};
+      for (const [key, value] of form.entries()) {
+        if (value instanceof File) continue;
+        body[key] = value;
+      }
+      batteryOutPhoto = form.get("batteryOutPhoto");
+      batteryInPhoto = form.get("batteryInPhoto");
+      meterPhoto = form.get("meterPhoto");
+    } else {
+      body = await req.json();
+    }
+    const hasAnyEvidencePhoto = Boolean(batteryOutPhoto || batteryInPhoto || meterPhoto);
+    let evidencePhotos: {
+      batteryOut: { url: string; publicId: string };
+      batteryIn: { url: string; publicId: string };
+      meter: { url: string; publicId: string };
+    } | null = null;
     const observedOut = Number(body.batteryOutPercentage);
     const observedIn = Number(body.batteryInPercentage);
     if (
@@ -240,6 +265,34 @@ export async function POST(req: Request) {
       );
     }
 
+    const odometerKm = body.odometerKm === undefined || String(body.odometerKm).trim() === ""
+      ? undefined
+      : Number(body.odometerKm);
+    if (hasAnyEvidencePhoto) {
+      if (!batteryOutPhoto || !batteryInPhoto || !meterPhoto) {
+        return NextResponse.json(
+          { success: false, message: "Capture the outgoing pack, incoming pack, and scooter meter before saving the swap." },
+          { status: 400 }
+        );
+      }
+      if (!Number.isFinite(odometerKm) || Number(odometerKm) < 0 || Number(odometerKm) > 2_000_000) {
+        return NextResponse.json({ success: false, message: "Enter a valid scooter odometer reading in kilometres." }, { status: 400 });
+      }
+      try {
+        const [batteryOut, batteryIn, meter] = await Promise.all([
+          uploadBatteryEvidenceImage(batteryOutPhoto),
+          uploadBatteryEvidenceImage(batteryInPhoto),
+          uploadBatteryEvidenceImage(meterPhoto),
+        ]);
+        evidencePhotos = { batteryOut, batteryIn, meter };
+      } catch (error) {
+        return NextResponse.json(
+          { success: false, message: error instanceof Error ? error.message : "Could not upload swap evidence photos." },
+          { status: 400 }
+        );
+      }
+    }
+
     let booking = vehicle.currentBookingId
       ? await Booking.findOne({ bookingId: vehicle.currentBookingId })
       : null;
@@ -258,6 +311,7 @@ export async function POST(req: Request) {
       body.riderId || booking?.riderId || vehicle.currentRiderId || vehicle.assignedRider || ""
     ).trim();
     const now = new Date();
+    const staffId = String(gate.session?.displayName || gate.session?.username || "Authorized staff").trim().slice(0, 80);
     const chargeIn = observedIn;
     const chargeOut = observedOut;
 
@@ -268,14 +322,19 @@ export async function POST(req: Request) {
           hubId: String(body.hubId || batteryIn.hubId || "").trim(),
           hubName: String(body.hubName || vehicle.currentHub || batteryIn.hubName || ""),
           vehicleId,
+          bookingId: String(booking?.bookingId || "").trim().toUpperCase(),
           batteryOutId: batteryOutId || "PACK-OUT",
           batteryInId,
           batteryOutPercentage: chargeOut,
           batteryInPercentage: chargeIn,
           batteryReadingsObservedAt: now,
           batteryReadingsSource: "STAFF_SWAP",
+          odometerKm,
+          batteryOutPhotoUrl: evidencePhotos?.batteryOut.url || "",
+          batteryInPhotoUrl: evidencePhotos?.batteryIn.url || "",
+          meterPhotoUrl: evidencePhotos?.meter.url || "",
           riderId,
-          staffId: String(gate.session?.displayName || gate.session?.username || "Authorized staff").trim().slice(0, 80),
+          staffId,
           remarks: String(body.remarks || "").trim().slice(0, 500),
           status: "COMPLETED",
         },
@@ -283,6 +342,48 @@ export async function POST(req: Request) {
       sessionOpts(session)
     );
     const swap = swapDocs[0];
+
+    if (evidencePhotos && booking) {
+      await BatteryEvidence.create(
+        [
+          {
+            bookingId: booking.bookingId,
+            riderId,
+            vehicleId,
+            swapId: swap.swapId,
+            stage: "SWAP_OUTGOING",
+            batteryId: batteryOutId,
+            batteryPercentage: chargeOut,
+            odometerKm,
+            batteryPhotoUrl: evidencePhotos.batteryOut.url,
+            batteryPhotoPublicId: evidencePhotos.batteryOut.publicId,
+            meterPhotoUrl: evidencePhotos.meter.url,
+            meterPhotoPublicId: evidencePhotos.meter.publicId,
+            recordedBy: staffId,
+            source: "CRM",
+            capturedAt: now,
+          },
+          {
+            bookingId: booking.bookingId,
+            riderId,
+            vehicleId,
+            swapId: swap.swapId,
+            stage: "SWAP_INCOMING",
+            batteryId: batteryInId,
+            batteryPercentage: chargeIn,
+            odometerKm,
+            batteryPhotoUrl: evidencePhotos.batteryIn.url,
+            batteryPhotoPublicId: evidencePhotos.batteryIn.publicId,
+            meterPhotoUrl: evidencePhotos.meter.url,
+            meterPhotoPublicId: evidencePhotos.meter.publicId,
+            recordedBy: staffId,
+            source: "CRM",
+            capturedAt: now,
+          },
+        ],
+        sessionOpts(session)
+      );
+    }
 
     if (batteryOutId) {
       await Battery.findOneAndUpdate(

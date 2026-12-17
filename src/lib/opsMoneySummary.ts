@@ -2,13 +2,13 @@ import Booking from "@/models/Booking";
 import Refund from "@/models/Refund";
 import Transaction from "@/models/Transaction";
 import Wallet from "@/models/Wallet";
+import Ticket from "@/models/Ticket";
 import type { AdminSessionInfo } from "@/lib/adminAuth";
 import { REVENUE_TRANSACTION_TYPES } from "@/lib/opsRevenue";
+import { REAL_OPS_BOOKING_FILTER } from "@/lib/realOpsBookings";
 import {
   applyHubScope,
   idInScopeFilter,
-  scopedBookingIds,
-  scopedRiderIds,
   resolveHubScope,
 } from "@/lib/staffHubScope";
 
@@ -21,17 +21,31 @@ export async function getOpsMoneySummary(session: AdminSessionInfo | null) {
     $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
   };
   const hubs = await resolveHubScope(session);
-  const bookingIds = await scopedBookingIds(session);
-  const riderIds = await scopedRiderIds(session);
   const bookingMatch = applyHubScope({ ...notDeleted }, hubs, [
     "currentHub",
     "startHub",
   ]);
-  Object.assign(bookingMatch, { isLegacyDemo: { $ne: true } });
-  const visibleBookingIds = bookingIds ?? await Booking.distinct("bookingId", bookingMatch);
+  bookingMatch.isLegacyDemo = REAL_OPS_BOOKING_FILTER.isLegacyDemo;
+  bookingMatch.$and = [
+    ...((bookingMatch.$and as unknown[]) || []),
+    ...REAL_OPS_BOOKING_FILTER.$and,
+  ];
+  const visibleBookingIds = await Booking.distinct("bookingId", bookingMatch);
+  const visibleRiderIds = await Booking.distinct("riderId", bookingMatch);
+  const visibleTicketIds = visibleBookingIds.length
+    ? await Ticket.distinct("ticketId", {
+        ...notDeleted,
+        bookingId: { $in: visibleBookingIds },
+      })
+    : [];
   const txScope = idInScopeFilter("bookingId", visibleBookingIds);
-  const refundScope = idInScopeFilter("bookingId", bookingIds);
-  const walletScope = idInScopeFilter("riderId", riderIds);
+  const refundScope = {
+    $or: [
+      { bookingId: { $in: visibleBookingIds.length ? visibleBookingIds : ["__none__"] } },
+      { ticketId: { $in: visibleTicketIds.length ? visibleTicketIds : ["__none__"] } },
+    ],
+  };
+  const walletScope = idInScopeFilter("riderId", visibleRiderIds);
 
   const [bookingAgg, txnAgg, cashAgg, walletAgg, refundAgg, pendingAgg] = await Promise.all([
     Booking.aggregate([
@@ -158,12 +172,6 @@ export async function getOpsMoneySummary(session: AdminSessionInfo | null) {
           $and: [
             notDeleted,
             refundScope,
-            {
-              $or: [
-                { bookingId: { $exists: true, $nin: [null, ""] } },
-                { ticketId: { $exists: true, $nin: [null, ""] } },
-              ],
-            },
           ],
         },
       },
@@ -178,8 +186,8 @@ export async function getOpsMoneySummary(session: AdminSessionInfo | null) {
       {
         $match: {
           $or: [
-            { "bk.0": { $exists: true } },
-            { ticketId: { $exists: true, $nin: [null, ""] } },
+            { "bk.isLegacyDemo": { $ne: true }, bookingId: { $in: visibleBookingIds.length ? visibleBookingIds : ["__none__"] } },
+            { ticketId: { $in: visibleTicketIds.length ? visibleTicketIds : ["__none__"] } },
           ],
         },
       },
@@ -297,13 +305,15 @@ export async function attachLiveBookingsByRider(rows: Array<Record<string, unkno
   );
   if (riderIds.length === 0) return rows;
 
-  const bookings = await Booking.find({
+  const activeBookingFilter = {
+    ...REAL_OPS_BOOKING_FILTER,
     riderId: { $in: riderIds },
     rideStatus: {
       $in: ["Booked", "Reserved", "Payment Pending", "Ready For Pickup", "In Ride"],
     },
     $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
-  })
+  };
+  const bookings = await Booking.find(activeBookingFilter)
     .select(
       "bookingId riderId receivedAmount pendingAmount paymentStatus rideStatus securityDeposit securityDepositRequired securityDepositHeld createdAt"
     )
@@ -316,8 +326,10 @@ export async function attachLiveBookingsByRider(rows: Array<Record<string, unkno
     if (!latest.has(riderId)) latest.set(riderId, booking);
   }
 
-  const pendingRefunds = await Refund.find({
+  const activeBookingIds = bookings.map((booking) => String(booking.bookingId || "")).filter(Boolean);
+  const pendingRefunds = activeBookingIds.length ? await Refund.find({
     riderId: { $in: riderIds },
+    bookingId: { $in: activeBookingIds },
     refundStatus: { $in: ["PENDING", "APPROVED", "PROCESSING"] },
     $or: [
       { refundSource: "Security Deposit" },
@@ -326,7 +338,7 @@ export async function attachLiveBookingsByRider(rows: Array<Record<string, unkno
   })
     .select("refundId bookingId riderId amount refundStatus refundSource")
     .sort({ createdAt: -1 })
-    .lean();
+    .lean() : [];
 
   const pendingByRider = new Map<string, typeof pendingRefunds>();
   for (const refund of pendingRefunds) {
