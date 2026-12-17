@@ -108,7 +108,7 @@ export default function BatteryEvidenceCapture({
     }
   };
 
-  const title = stage === "RIDE_START" ? "Battery check before ride" : "Battery check at yard return";
+  const title = stage === "RIDE_START" ? "Starting battery check" : "Battery check at yard return";
   if (loading) {
     return <div className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-600">Checking this booking’s battery record…</div>;
   }
@@ -126,7 +126,7 @@ export default function BatteryEvidenceCapture({
     <form onSubmit={submit} className="space-y-4 rounded-2xl border border-sky-200 bg-gradient-to-br from-sky-50 to-white p-4 sm:p-5">
       <div>
         <h3 className="flex items-center gap-2 font-bold text-slate-950"><BatteryCharging size={19} className="text-emerald-700" />{title}</h3>
-        <p className="mt-1 text-sm leading-6 text-slate-600">Photograph the fitted battery label and the scooter meter. This creates a timestamped record for this ride and its BatterySmart pack.</p>
+        <p className="mt-1 text-sm leading-6 text-slate-600">Photograph the fitted battery label and scooter meter now. Do this immediately after starting, before recording any swaps or ending the ride.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="rounded-xl border border-slate-200 bg-white p-3 text-sm font-semibold text-slate-800">

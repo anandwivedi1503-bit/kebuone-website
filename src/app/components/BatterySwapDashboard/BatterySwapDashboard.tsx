@@ -323,6 +323,22 @@ export default function BatterySwapDashboard() {
     void fetchAll();
   };
 
+  const verifyRiderSwap = async (id: string) => {
+    if (!confirm("Verify these rider photos and pack readings, then update the battery inventory to match?")) return;
+    const res = await fetch(`/api/battery-swaps/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "verify-rider-report" }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      setMessage(String(data.message || "Rider swap verification failed."));
+      return;
+    }
+    setMessage(String(data.message || "Rider swap verified and inventory updated."));
+    await fetchAll();
+  };
+
   const saveSwap = async () => {
     if (!editingSwap) return;
     const res = await fetch(`/api/battery-swaps/${editingSwap._id}`, {
@@ -344,7 +360,7 @@ export default function BatterySwapDashboard() {
     <PageContainer>
       <DashboardHeader
         title="Battery swap"
-        subtitle="Record the pack IDs and charge readings displayed at the station. EVUDDY labels these staff-entered until BatterySmart provides a connected API feed."
+        subtitle="Review rider photo reports or record a staff swap. Rider reports stay pending until pack IDs are verified against inventory."
       />
 
       <KPIGrid>
@@ -515,7 +531,7 @@ export default function BatterySwapDashboard() {
                     <td className="whitespace-nowrap px-4 py-3.5 align-middle text-slate-600">
                       Out {swap.batteryOutPercentage ?? "—"}% → In {swap.batteryInPercentage ?? "—"}%
                       <span className="mt-1 block text-[10px] text-slate-500">
-                        {swap.batteryReadingsSource === "BATTERYSMART_API" ? "BatterySmart feed" : swap.batteryReadingsSource === "STAFF_SWAP" ? "Staff entered at swap" : "Reading source unknown"}
+                        {swap.batteryReadingsSource === "BATTERYSMART_API" ? "BatterySmart feed" : swap.batteryReadingsSource === "STAFF_SWAP" ? "Staff entered at swap" : swap.batteryReadingsSource === "RIDER_PHOTO" ? "Rider photo report · pending verification" : "Reading source unknown"}
                         {swap.batteryReadingsObservedAt ? ` · ${new Date(swap.batteryReadingsObservedAt).toLocaleString("en-IN")}` : ""}
                       </span>
                     </td>
@@ -541,6 +557,11 @@ export default function BatterySwapDashboard() {
                     </td>
                     <td className="px-4 py-3.5 align-middle">
                       <div className="flex justify-end gap-2 whitespace-nowrap">
+                        {swap.status === "PENDING" && swap.batteryReadingsSource === "RIDER_PHOTO" ? (
+                          <button type="button" onClick={() => void verifyRiderSwap(swap._id)} className="h-9 rounded-xl bg-emerald-50 px-3 text-xs font-bold text-emerald-700">
+                            Verify & update packs
+                          </button>
+                        ) : null}
                         <button type="button" onClick={() => setEditingSwap({ ...swap })} className="h-9 rounded-xl bg-sky-50 px-3 text-xs font-bold text-sky-700">
                           Edit
                         </button>

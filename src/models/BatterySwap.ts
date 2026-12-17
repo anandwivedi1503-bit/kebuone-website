@@ -76,7 +76,7 @@ meterPhotoUrl: { type: String, trim: true, maxlength: 2048, default: "" },
 batteryReadingsObservedAt: Date,
 batteryReadingsSource: {
   type: String,
-  enum: ["BATTERYSMART_API", "STAFF_SWAP"],
+  enum: ["BATTERYSMART_API", "STAFF_SWAP", "RIDER_PHOTO"],
   default: undefined,
 },
 

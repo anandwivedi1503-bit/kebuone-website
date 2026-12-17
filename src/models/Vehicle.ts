@@ -198,7 +198,7 @@ const VehicleSchema = new mongoose.Schema(
     batteryReadingAt: Date,
     batteryReadingSource: {
       type: String,
-      enum: ["IOT_DEVICE", "BATTERYSMART_API", "STAFF_SWAP", "STAFF_INSPECTION"],
+      enum: ["IOT_DEVICE", "BATTERYSMART_API", "STAFF_SWAP", "STAFF_INSPECTION", "RIDER_PHOTO"],
       default: undefined,
     },
 

@@ -42,7 +42,7 @@ hubName: {
     chargeReadingAt: Date,
     chargeReadingSource: {
       type: String,
-      enum: ["BATTERYSMART_API", "STAFF_SWAP", "STAFF_INSPECTION"],
+      enum: ["BATTERYSMART_API", "STAFF_SWAP", "STAFF_INSPECTION", "RIDER_PHOTO"],
       default: undefined,
     },
 

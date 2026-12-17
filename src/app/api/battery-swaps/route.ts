@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { API_DASHBOARDS } from "@/lib/adminCan";
 import { connectDB } from "@/lib/mongodb";
+import { batterySwapEntitlement, batterySwapUsageCount } from "@/lib/batterySwapEntitlement";
 import {
   abortOptionalTransaction,
   commitOptionalTransaction,
@@ -305,7 +306,74 @@ export async function POST(req: Request) {
       }).sort({ updatedAt: -1 });
     }
 
+    let bookingSwapCountAfterSave: number | null = null;
+    if (booking && booking.rideStatus === "In Ride") {
+      const recordedSwapCount = await BatterySwap.countDocuments({
+        bookingId: String(booking.bookingId || "").toUpperCase(),
+        status: { $nin: ["CANCELLED", "FAILED"] },
+      });
+      const used = batterySwapUsageCount(booking, recordedSwapCount);
+      const entitlement = batterySwapEntitlement(booking, used);
+      if (!entitlement.allowed) {
+        return NextResponse.json({
+          success: false,
+          code: "SWAP_ALLOWANCE_EXHAUSTED",
+          message: `This booking has used all ${entitlement.included} swaps included with ${entitlement.planName || "its rental plan"}. Record or resolve the existing swap evidence, or contact an administrator for an exception.`,
+          usage: entitlement,
+        }, { status: 409 });
+      }
+      bookingSwapCountAfterSave = used + 1;
+    }
+
     session = await startOptionalTransaction();
+
+    if (booking && booking.rideStatus === "In Ride") {
+      if (!session) {
+        return NextResponse.json({ success: false, message: "Recording a swap during an active rental needs MongoDB transactions enabled to protect the plan allowance and pack inventory. Ask the system administrator to enable replica-set transactions, then retry." }, { status: 503 });
+      }
+      const freshBooking = await Booking.findOne({ bookingId: booking.bookingId, rideStatus: "In Ride" }).session(session);
+      if (!freshBooking) {
+        await abortOptionalTransaction(session);
+        session = null;
+        return NextResponse.json({ success: false, message: "This rental is no longer active. Refresh the scooter record and retry." }, { status: 409 });
+      }
+      const freshSwapCount = await BatterySwap.countDocuments({
+        bookingId: String(freshBooking.bookingId || "").toUpperCase(),
+        status: { $nin: ["CANCELLED", "FAILED"] },
+      }).session(session);
+      const freshUsed = batterySwapUsageCount(freshBooking, freshSwapCount);
+      const freshEntitlement = batterySwapEntitlement(freshBooking, freshUsed);
+      if (!freshEntitlement.allowed) {
+        await abortOptionalTransaction(session);
+        session = null;
+        return NextResponse.json({
+          success: false,
+          code: "SWAP_ALLOWANCE_EXHAUSTED",
+          message: `This booking has used all ${freshEntitlement.included} swaps included with ${freshEntitlement.planName || "its rental plan"}. Record or resolve the existing swap evidence, or contact an administrator for an exception.`,
+          usage: freshEntitlement,
+        }, { status: 409 });
+      }
+      const reservedBooking = await Booking.findOneAndUpdate(
+        {
+          _id: freshBooking._id,
+          rideStatus: "In Ride",
+          $or: [
+            { batterySwapsUsed: { $lte: freshUsed } },
+            { batterySwapsUsed: { $exists: false } },
+            { batterySwapsUsed: null },
+          ],
+        },
+        { $set: { batterySwapsUsed: freshUsed + 1 } },
+        { new: true, session }
+      );
+      if (!reservedBooking) {
+        await abortOptionalTransaction(session);
+        session = null;
+        return NextResponse.json({ success: false, message: "Another swap was recorded at the same time. Refresh this booking and check its remaining allowance." }, { status: 409 });
+      }
+      booking = reservedBooking;
+      bookingSwapCountAfterSave = freshUsed + 1;
+    }
 
     const riderId = String(
       body.riderId || booking?.riderId || vehicle.currentRiderId || vehicle.assignedRider || ""
@@ -444,7 +512,7 @@ export async function POST(req: Request) {
 
     if (booking) {
       booking.batteryPercentage = chargeIn;
-      booking.batterySwapsUsed = Math.max(0, Number(booking.batterySwapsUsed || 0)) + 1;
+      booking.batterySwapsUsed = bookingSwapCountAfterSave ?? Math.max(0, Number(booking.batterySwapsUsed || 0)) + 1;
       await booking.save(sessionOpts(session));
     }
 
