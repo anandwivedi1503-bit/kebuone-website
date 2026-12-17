@@ -8,6 +8,7 @@ import mongoose from "mongoose";
 import { connectDB } from "@/lib/mongodb";
 import Booking from "@/models/Booking";
 import Wallet from "@/models/Wallet";
+import Transaction from "@/models/Transaction";
 import {
   firebaseUserOwnsRider,
   firebasePhoneMatches,
@@ -30,6 +31,7 @@ import { rtoDailyPayable } from "@/lib/rtoInstallmentCycle";
 import { publicApiError } from "@/lib/publicError";
 import { applyCreatedCursor, applyOpsListFilters, listResponseFromPage, parseListQuery, redactBookingOtps, withNextCursor } from "@/lib/listQuery";
 import { applyHubScope, resolveHubScope } from "@/lib/staffHubScope";
+import { REVENUE_TRANSACTION_TYPES } from "@/lib/opsRevenue";
 import { writeAudit } from "@/lib/writeAudit";
 import { nextBookingId } from "@/lib/nextBookingId";
 import { clientIp, rateLimitAllowed } from "@/lib/rateLimit";
@@ -238,13 +240,15 @@ export async function GET(req: Request) {
 
     applyCreatedCursor(filter, cursor);
 
+    const summaryBookingIds = await Booking.distinct("bookingId", summaryFilter);
+
     const now = new Date();
     const indiaNow = new Date(now.getTime() + 330 * 60 * 1000);
     const todayStartUtc = new Date(
       Date.UTC(indiaNow.getUTCFullYear(), indiaNow.getUTCMonth(), indiaNow.getUTCDate()) -
         330 * 60 * 1000
     );
-    const [bookings, summaryRows] = await Promise.all([
+    const [bookings, summaryRows, revenueRows] = await Promise.all([
       Booking.find(filter)
         .sort({ createdAt: -1, _id: -1 })
         .skip(cursor ? 0 : skip)
@@ -271,39 +275,23 @@ export async function GET(req: Request) {
             readyForPickup: { $sum: { $cond: [{ $eq: ["$rideStatus", "Ready For Pickup"] }, 1, 0] } },
             pendingPayments: { $sum: { $cond: [{ $eq: ["$paymentStatus", "Pending"] }, 1, 0] } },
             partialPayments: { $sum: { $cond: [{ $eq: ["$paymentStatus", "Partial"] }, 1, 0] } },
-            revenue: {
-              $sum: {
-                $cond: [
-                  { $eq: ["$rideStatus", "Cancelled"] },
-                  0,
-                  {
-                    $let: {
-                      vars: {
-                        received: { $max: [0, { $ifNull: ["$receivedAmount", 0] }] },
-                        dueForRent: {
-                          $add: [
-                            { $max: [0, { $ifNull: ["$rateApplied", 0] }] },
-                            { $max: [0, { $ifNull: ["$gstAmount", 0] }] },
-                          ],
-                        },
-                        deposit: { $max: [0, { $ifNull: ["$securityDeposit", 0] }] },
-                      },
-                      in: {
-                        $cond: [
-                          { $gt: ["$$dueForRent", 0] },
-                          { $min: ["$$received", "$$dueForRent"] },
-                          { $max: [0, { $subtract: ["$$received", "$$deposit"] }] },
-                        ],
-                      },
-                    },
-                  },
-                ],
-              },
-            },
           },
         },
       ]),
+      cursor ? Promise.resolve([]) : Transaction.aggregate([
+        {
+          $match: {
+            ...NOT_DELETED_FILTER,
+            bookingId: { $in: summaryBookingIds },
+            status: "Success",
+            transactionType: { $in: [...REVENUE_TRANSACTION_TYPES] },
+          },
+        },
+        { $group: { _id: null, revenue: { $sum: { $ifNull: ["$amount", 0] } } } },
+      ]).option({ maxTimeMS: 8000 }),
     ]);
+    const summary = summaryRows[0] || {};
+    const revenue = Number(revenueRows[0]?.revenue || 0);
 
     const riderIds = Array.from(
       new Set(
@@ -347,17 +335,7 @@ export async function GET(req: Request) {
       | undefined;
     return NextResponse.json({
       ...withNextCursor(payload, last),
-      ...(cursor ? {} : { summary: summaryRows[0] || {
-        total: 0,
-        active: 0,
-        completed: 0,
-        cancelled: 0,
-        today: 0,
-        readyForPickup: 0,
-        pendingPayments: 0,
-        partialPayments: 0,
-        revenue: 0,
-      } }),
+      ...(cursor ? {} : { summary: { ...summary, revenue } }),
     });
   } catch (error) {
     return NextResponse.json(

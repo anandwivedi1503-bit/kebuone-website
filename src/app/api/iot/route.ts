@@ -144,7 +144,7 @@ export async function GET(req: Request) {
             locationReadingFresh &&
             vehicle.nexularGeolocationAt &&
               vehicle.nexularPositionHeld !== true &&
-              Number(vehicle.nexularFixAgeSeconds ?? 0) <= 0
+              Number(vehicle.nexularFixAgeSeconds ?? 0) <= 15 * 60
           )
         : telemetryFresh;
       const lockStateFresh = !nexularDeviceLinked || Boolean(

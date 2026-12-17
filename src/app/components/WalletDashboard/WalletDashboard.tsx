@@ -19,9 +19,11 @@ import OpsMoneyStrip from "../DashboardUI/OpsMoneyStrip";
 export default function WalletDashboard() {
 
 const [wallets,setWallets]=useState<any[]>([]);
+const [walletSummary,setWalletSummary]=useState({ total: 0, active: 0, blocked: 0, spendable: 0, hold: 0, ledger: 0 });
 const [hasMoreWallets,setHasMoreWallets]=useState(false);
 const [loadingMoreWallets,setLoadingMoreWallets]=useState(false);
 const [transactions,setTransactions]=useState<any[]>([]);
+const [walletTxnSummary,setWalletTxnSummary]=useState({ total: 0, successful: 0, credits: 0, debits: 0, refunds: 0, depositReleases: 0, adminDebits: 0 });
 const [hasMoreWalletTxns,setHasMoreWalletTxns]=useState(false);
 const [loadingMoreWalletTxns,setLoadingMoreWalletTxns]=useState(false);
 const walletCursorRef=useRef("");
@@ -146,6 +148,8 @@ const loadWallets = async (showPageLoader = false, loadOlder = false) => {
       );
     }
 
+    if (data.summary) setWalletSummary((current) => ({ ...current, ...data.summary }));
+
     const rows = Array.isArray(data.data) ? data.data : [];
     setWallets((current) => {
       const key = (row: any) => String(row._id || row.riderId);
@@ -194,6 +198,8 @@ const loadTransactions = async (loadOlder = false) => {
           "Unable to load transactions."
       );
     }
+
+    if (data.summary) setWalletTxnSummary((current) => ({ ...current, ...data.summary }));
 
     const rows = Array.isArray(data.data) ? data.data : [];
     setTransactions((current) => {
@@ -344,32 +350,11 @@ alert(data.message || "Unable to update wallet. Check ops login and desk access.
 
 };
 
-const totalSpendable=wallets.reduce(
-(sum,w)=>sum+walletSpendable(w),
-0
-);
-
-const totalHold = wallets.reduce(
-  (sum, w) => sum + Number(w.securityDepositHold || 0),
-  0
-);
-
-const totalLedger = wallets.reduce(
-  (sum, w) => sum + walletLedgerBalance(w),
-  0
-);
-
-const totalCredits = transactions
-.filter((t) =>
-  ["Admin Credit", "Recharge", "Refund"].includes(t.transactionType)
-)
-.reduce((sum, t) => sum + Number(t.amount || 0), 0);
-
-const totalDebits = transactions
-.filter((t) =>
-  ["Admin Debit", "Booking Payment"].includes(t.transactionType)
-)
-.reduce((sum, t) => sum + Number(t.amount || 0), 0);
+const totalSpendable = walletSummary.spendable;
+const totalHold = walletSummary.hold;
+const totalLedger = walletSummary.ledger;
+const totalCredits = walletTxnSummary.credits;
+const totalDebits = walletTxnSummary.debits;
 const filteredWallets = useMemo(() => {
 
   return wallets.filter((wallet) => {
@@ -440,8 +425,8 @@ subtitle="Wallet tracks each rider’s refundable security-deposit balance. Afte
 
 <KPICard
 title="Wallets"
-value={wallets.length}
-subtitle="Registered"
+value={walletSummary.total}
+subtitle="All non-deleted wallets"
 icon="👛"
 color="pink"
 selected={holdFilter === "ALL" && statusFilter === "ALL"}
@@ -463,16 +448,16 @@ onClick={() => setHoldFilter("CREDIT")}
 
 <KPICard
 title="Credits"
-value={`₹${totalCredits}`}
-subtitle="Top-ups + deposit returns"
+value={`₹${totalCredits.toLocaleString("en-IN")}`}
+subtitle={`Successful wallet credits · ${walletTxnSummary.total} ledger entries total`}
 icon="⬆️"
 color="blue"
 />
 
 <KPICard
 title="Debits"
-value={`₹${totalDebits}`}
-subtitle="Booking + admin debit"
+value={`₹${totalDebits.toLocaleString("en-IN")}`}
+subtitle="Successful wallet debits"
 icon="⬇️"
 color="yellow"
 />

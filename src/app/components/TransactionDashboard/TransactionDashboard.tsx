@@ -21,7 +21,6 @@ import KPICard from "../DashboardUI/KPICard";
 import DashboardCard from "../DashboardUI/DashboardCard";
 import { transactionCgst, transactionSgst } from "@/lib/gst";
 import { downloadTransactionInvoice } from "@/lib/transactionReceipt";
-import { isRevenueTransaction, revenueAmount, revenueGst } from "@/lib/opsRevenue";
 import SectionHeader from "../DashboardUI/SectionHeader";
 import DashboardActions from "../DashboardUI/DashboardActions";
 import StatusBadge from "../DashboardUI/StatusBadge";
@@ -31,6 +30,10 @@ import CashHandoverPanel from "./CashHandoverPanel";
 export default function TransactionDashboard(){
 
 const [transactions,setTransactions]=useState<any[]>([]);
+const [transactionSummary,setTransactionSummary]=useState({
+  total: 0, successful: 0, pending: 0, failed: 0, refunded: 0,
+  bookingPayments: 0, refunds: 0, revenue: 0, gst: 0,
+});
 const [hasMoreTransactions,setHasMoreTransactions]=useState(false);
 const [loadingMoreTransactions,setLoadingMoreTransactions]=useState(false);
 const nextCursorRef=useRef("");
@@ -63,6 +66,7 @@ return;
 }
 
 const rows = Array.isArray(data.data) ? data.data : [];
+if (data.summary) setTransactionSummary((current) => ({ ...current, ...data.summary }));
 setTransactions((current) => {
   if (append) {
     const seen = new Set(current.map((item) => String(item._id)));
@@ -138,48 +142,26 @@ new Date(a.createdAt).getTime()
 
 );
 
-const totalRevenue = transactions
-.filter(item => isRevenueTransaction(item))
-.reduce(
-(sum,item)=>sum+revenueAmount(item),
-0
-);
-
-const totalGST = transactions
-.filter(item => isRevenueTransaction(item))
-.reduce(
-(sum,item)=>sum+revenueGst(item),
-0
-);
-
-const bookingPayments = transactions.filter(
-(item)=>item.transactionType==="Booking Payment"
-).length;
-
-const refundPayments = transactions.filter(
-(item)=>item.transactionType==="Refund"
-).length;
-
-const failedPayments = transactions.filter(
-(item)=>item.status==="Failed"
-).length;
-
-const loadedScopeLabel = hasMoreTransactions ? "Loaded rows only · load older for more" : "Full ledger loaded";
-
-const refundedPayments = transactions.filter(
-(item)=>item.status==="Refunded"
-).length;
-
-const successfulPayments=transactions.filter(
-
-(item)=>item.status==="Success"
-
-).length;
-
-const pendingPayments =
-transactions.filter(
-item=>item.status==="Pending"
-).length;
+const downloadSelectedReceipt = async () => {
+  if (!selectedTransaction) return;
+  try {
+    const response = await fetch(
+      `/api/transactions/${encodeURIComponent(String(selectedTransaction._id || ""))}`,
+      { cache: "no-store" }
+    );
+    const data = await response.json();
+    if (!response.ok || data.success === false) {
+      throw new Error(String(data.message || "Could not load the linked booking breakdown."));
+    }
+    downloadTransactionInvoice({
+      ...selectedTransaction,
+      ...(data.data || {}),
+      bookingDetails: data.bookingDetails || null,
+    });
+  } catch (error) {
+    alert(error instanceof Error ? error.message : "Could not prepare the receipt.");
+  }
+};
 
 return(
 
@@ -201,64 +183,64 @@ subtitle="Razorpay, wallet, and yard cash share one transaction ledger. Yard cas
 
 <KPICard
 title="Transactions loaded"
-value={transactions.length}
-subtitle={hasMoreTransactions ? "More records are available below" : "Full ledger loaded"}
+value={transactionSummary.total}
+subtitle="All non-deleted ledger records"
 icon={<CreditCard size={28} />}
 color="pink"
 />
 
 <KPICard
 title="Revenue"
-value={`₹${totalRevenue.toLocaleString("en-IN")}`}
-subtitle={`Rent + GST from Success booking payments · ${loadedScopeLabel}`}
+value={`₹${Number(transactionSummary.revenue).toLocaleString("en-IN")}`}
+subtitle="Successful rental payments; deposits and refunds excluded"
 icon={<Wallet size={28} />}
 color="green"
 />
 
 <KPICard
 title="GST"
-value={`₹${totalGST.toLocaleString("en-IN")}`}
-subtitle={`Rent + GST only; excludes deposits, refunds, and wallet top-ups · ${loadedScopeLabel}`}
+value={`₹${Number(transactionSummary.gst).toLocaleString("en-IN")}`}
+subtitle="GST on successful rental payments"
 icon={<Receipt size={28} />}
 color="blue"
 />
 
 <KPICard
 title="Successful"
-value={successfulPayments}
-subtitle={`Completed · ${loadedScopeLabel}`}
+value={transactionSummary.successful}
+subtitle="Successful ledger rows"
 icon={<CheckCircle2 size={28} />}
 color="green"
 />
 
 <KPICard
 title="Pending"
-value={pendingPayments}
-subtitle={`Awaiting payment · ${loadedScopeLabel}`}
+value={transactionSummary.pending}
+subtitle="Awaiting payment or verification"
 icon={<Clock3 size={28} />}
 color="yellow"
 />
 
 <KPICard
 title="Booking Payments"
-value={bookingPayments}
-subtitle={`Successful bookings · ${loadedScopeLabel}`}
+value={transactionSummary.bookingPayments}
+subtitle="Successful booking payment records"
 icon={<Bike size={28} />}
 color="blue"
 />
 
 <KPICard
 title="Refunds"
-value={refundPayments}
-subtitle={`${refundedPayments} refunded · ${loadedScopeLabel}`}
+value={transactionSummary.refunds}
+subtitle={`${transactionSummary.refunded} ledger rows marked refunded`}
 icon={<RotateCcw size={28} />}
 color="pink"
 />
 
 <KPICard
 title="Failed"
-value={failedPayments}
-subtitle={`Payment failures · ${loadedScopeLabel}`}
+value={transactionSummary.failed}
+subtitle="Failed ledger rows"
 icon={<XCircle size={28} />}
 color="red"
 />
@@ -890,7 +872,7 @@ Invoice
 
 <button
   type="button"
-  onClick={() => downloadTransactionInvoice(selectedTransaction)}
+  onClick={() => void downloadSelectedReceipt()}
   className="mt-4 rounded-xl bg-[#18B368] px-5 py-2.5 text-sm font-bold text-white"
 >
   Download invoice

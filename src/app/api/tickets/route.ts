@@ -446,28 +446,54 @@ export async function GET(req: Request) {
       NOT_DELETED_FILTER,
       idInScopeOrWebsiteFilter("bookingId", bookingIds)
     );
-    const [openCount, inProgressCount, resolvedCount, closedCount, criticalCount] = cursor
-      ? [0, 0, 0, 0, 0]
+    const activeBookingFilter = mergeFilters(
+      NOT_DELETED_FILTER,
+      { isLegacyDemo: { $ne: true }, rideStatus: { $in: ["Booked", "Reserved", "Payment Pending", "Ready For Pickup", "In Ride"] } },
+      bookingIds ? { bookingId: { $in: bookingIds } } : {}
+    );
+    const activeBookingIds = cursor ? [] : await Booking.distinct("bookingId", activeBookingFilter);
+    const activeRiderTicketBase = mergeFilters(
+      NOT_DELETED_FILTER,
+      { bookingId: { $in: activeBookingIds.length ? activeBookingIds : ["__none__"] } }
+    );
+    const websiteTicketBase = mergeFilters(
+      NOT_DELETED_FILTER,
+      { $or: [{ bookingId: { $in: ["", null] } }, { ticketSource: "Website" }] }
+    );
+    const countPipeline = (match: Record<string, unknown>) => Ticket.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: null,
+          open: { $sum: { $cond: [{ $eq: ["$status", "OPEN"] }, 1, 0] } },
+          inProgress: { $sum: { $cond: [{ $eq: ["$status", "IN-PROGRESS"] }, 1, 0] } },
+          resolved: { $sum: { $cond: [{ $eq: ["$status", "RESOLVED"] }, 1, 0] } },
+          closed: { $sum: { $cond: [{ $eq: ["$status", "CLOSED"] }, 1, 0] } },
+          critical: { $sum: { $cond: [{ $and: [{ $eq: ["$priority", "Critical"] }, { $in: ["$status", [...OPEN_TICKET_STATUSES]] }] }, 1, 0] } },
+        },
+      },
+    ]).option({ maxTimeMS: 4000 });
+    const [allCountRows, activeCountRows, websiteCountRows] = cursor
+      ? [[], [], []]
       : await Promise.all([
-        Ticket.countDocuments(mergeFilters(countBase, { status: "OPEN" })).maxTimeMS(2000),
-        Ticket.countDocuments(
-          mergeFilters(countBase, { status: "IN-PROGRESS" })
-        ).maxTimeMS(2000),
-        Ticket.countDocuments(mergeFilters(countBase, { status: "RESOLVED" })).maxTimeMS(2000),
-        Ticket.countDocuments(mergeFilters(countBase, { status: "CLOSED" })).maxTimeMS(2000),
-        Ticket.countDocuments(
-          mergeFilters(countBase, { priority: "Critical", status: { $in: [...OPEN_TICKET_STATUSES] } })
-        ).maxTimeMS(2000),
-      ]);
+          countPipeline(countBase),
+          countPipeline(activeRiderTicketBase),
+          countPipeline(websiteTicketBase),
+        ]);
+    const countsPayload = (row: Record<string, unknown> | undefined) => ({
+      open: Number(row?.open || 0),
+      inProgress: Number(row?.inProgress || 0),
+      resolved: Number(row?.resolved || 0),
+      closed: Number(row?.closed || 0),
+      critical: Number(row?.critical || 0),
+    });
     return NextResponse.json({
       ...withNextCursor(payload, payload.data[payload.data.length - 1]),
-      ...(!cursor ? { counts: {
-        open: openCount,
-        inProgress: inProgressCount,
-        resolved: resolvedCount,
-        closed: closedCount,
-        critical: criticalCount,
-      } } : {}),
+      ...(!cursor ? {
+        counts: countsPayload(allCountRows[0]),
+        activeBookingCounts: countsPayload(activeCountRows[0]),
+        websiteCounts: countsPayload(websiteCountRows[0]),
+      } : {}),
     });
   } catch (error) {
     return NextResponse.json(

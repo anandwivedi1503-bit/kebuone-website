@@ -26,6 +26,13 @@ const [ticketCounts,setTicketCounts]=useState({
   closed: 0,
   critical: 0,
 });
+const [websiteTicketCounts,setWebsiteTicketCounts]=useState({
+  open: 0,
+  inProgress: 0,
+  resolved: 0,
+  closed: 0,
+  critical: 0,
+});
 const [hasMoreTickets,setHasMoreTickets]=useState(false);
 const [refunds,setRefunds]=useState<any[]>([]);
 const refundCursorRef=useRef("");
@@ -75,13 +82,23 @@ const fetchTickets = async (loadOlder = false) => {
     ticketCursorRef.current = String(ticketData.pagination?.nextCursor || "");
   }
   setHasMoreTickets(Boolean(ticketData.pagination?.hasMore));
-  if (ticketData.counts) {
+  const riderCounts = ticketData.activeBookingCounts || ticketData.counts;
+  if (riderCounts) {
     setTicketCounts({
-      open: Number(ticketData.counts.open || 0),
-      inProgress: Number(ticketData.counts.inProgress || 0),
-      resolved: Number(ticketData.counts.resolved || 0),
-      closed: Number(ticketData.counts.closed || 0),
-      critical: Number(ticketData.counts.critical || 0),
+      open: Number(riderCounts.open || 0),
+      inProgress: Number(riderCounts.inProgress || 0),
+      resolved: Number(riderCounts.resolved || 0),
+      closed: Number(riderCounts.closed || 0),
+      critical: Number(riderCounts.critical || 0),
+    });
+  }
+  if (ticketData.websiteCounts) {
+    setWebsiteTicketCounts({
+      open: Number(ticketData.websiteCounts.open || 0),
+      inProgress: Number(ticketData.websiteCounts.inProgress || 0),
+      resolved: Number(ticketData.websiteCounts.resolved || 0),
+      closed: Number(ticketData.websiteCounts.closed || 0),
+      critical: Number(ticketData.websiteCounts.critical || 0),
     });
   }
   return rows;
@@ -185,19 +202,20 @@ if (data.success) {
 
 };
 
-const openTickets=ticketCounts.open;
+const queueCounts = ticketQueue === "website" ? websiteTicketCounts : ticketCounts;
+const openTickets=queueCounts.open;
 
-const inProgressTickets=ticketCounts.inProgress;
+const inProgressTickets=queueCounts.inProgress;
 
-const resolvedTickets=ticketCounts.resolved;
+const resolvedTickets=queueCounts.resolved;
 
 const pendingRefunds=refundSummary.pendingCount;
 
-const criticalTickets=ticketCounts.critical;
+const criticalTickets=queueCounts.critical;
 
 const totalRefundAmount=refundSummary.refundedAmount;
 
-const closedTickets=ticketCounts.closed;
+const closedTickets=queueCounts.closed;
 
 const ticketMatchesDesk = (ticket: any) => {
   const keyword = search.toLowerCase();

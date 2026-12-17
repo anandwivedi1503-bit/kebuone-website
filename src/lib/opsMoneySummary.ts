@@ -28,7 +28,9 @@ export async function getOpsMoneySummary(session: AdminSessionInfo | null) {
     "startHub",
   ]);
   Object.assign(bookingMatch, { isLegacyDemo: { $ne: true } });
-  const txScope = idInScopeFilter("bookingId", bookingIds);
+  const visibleBookingIds = bookingIds ?? await Booking.distinct("bookingId", bookingMatch);
+  const txScope = idInScopeFilter("bookingId", visibleBookingIds);
+  const refundScope = idInScopeFilter("bookingId", bookingIds);
   const walletScope = idInScopeFilter("riderId", riderIds);
 
   const [bookingAgg, txnAgg, cashAgg, walletAgg, refundAgg, pendingAgg] = await Promise.all([
@@ -153,10 +155,15 @@ export async function getOpsMoneySummary(session: AdminSessionInfo | null) {
     Refund.aggregate([
       {
         $match: {
-          ...txScope,
-          $or: [
-            { bookingId: { $exists: true, $nin: [null, ""] } },
-            { ticketId: { $exists: true, $nin: [null, ""] } },
+          $and: [
+            notDeleted,
+            refundScope,
+            {
+              $or: [
+                { bookingId: { $exists: true, $nin: [null, ""] } },
+                { ticketId: { $exists: true, $nin: [null, ""] } },
+              ],
+            },
           ],
         },
       },

@@ -87,6 +87,45 @@ export async function GET(req: Request) {
       filter.status = status;
     }
 
+    const summaryRows = await WalletTransaction.aggregate([
+      { $match: filter },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          successful: { $sum: { $cond: [{ $eq: ["$status", "Success"] }, 1, 0] } },
+          credits: {
+            $sum: {
+              $cond: [
+                { $and: [{ $eq: ["$status", "Success"] }, { $in: ["$transactionType", ["Admin Credit", "Recharge", "Refund"]] }] },
+                { $ifNull: ["$amount", 0] },
+                0,
+              ],
+            },
+          },
+          debits: {
+            $sum: {
+              $cond: [
+                { $and: [{ $eq: ["$status", "Success"] }, { $in: ["$transactionType", ["Admin Debit", "Booking Payment"]] }] },
+                { $ifNull: ["$amount", 0] },
+                0,
+              ],
+            },
+          },
+          refunds: {
+            $sum: { $cond: [{ $and: [{ $eq: ["$status", "Success"] }, { $eq: ["$transactionType", "Refund"] }] }, 1, 0] },
+          },
+          depositReleases: {
+            $sum: { $cond: [{ $and: [{ $eq: ["$status", "Success"] }, { $eq: ["$transactionType", "Security Deposit Release"] }] }, 1, 0] },
+          },
+          adminDebits: {
+            $sum: { $cond: [{ $and: [{ $eq: ["$status", "Success"] }, { $eq: ["$transactionType", "Admin Debit"] }] }, 1, 0] },
+          },
+        },
+      },
+    ]).option({ maxTimeMS: 8000 });
+    const walletTransactionSummary = summaryRows[0] || {};
+
     applyCreatedCursor(filter, cursor);
     const transactions = await WalletTransaction.find(filter)
           .sort({
@@ -105,6 +144,16 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       ...pagedPayload,
+      summary: {
+        total: Number(walletTransactionSummary.total || 0),
+        successful: Number(walletTransactionSummary.successful || 0),
+        credits: Number(walletTransactionSummary.credits || 0),
+        debits: Number(walletTransactionSummary.debits || 0),
+        refunds: Number(walletTransactionSummary.refunds || 0),
+        depositReleases: Number(walletTransactionSummary.depositReleases || 0),
+        adminDebits: Number(walletTransactionSummary.adminDebits || 0),
+        source: "live-mongo",
+      },
       pagination: {
         ...pagedPayload.pagination,
         hasNextPage: pagedPayload.pagination.hasMore,
