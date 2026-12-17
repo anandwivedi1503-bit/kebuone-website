@@ -45,7 +45,11 @@ export async function GET(req: Request) {
       ? { ...NOT_DELETED, hubCode: { $in: hubs } }
       : NOT_DELETED;
     const riderMatch = { ...NOT_DELETED, ...idInScopeFilter("riderId", riderIds) };
-    const txMatch = { ...NOT_DELETED, ...idInScopeFilter("bookingId", bookingIds) };
+    const transactionBookingIds = bookingIds ?? (await Booking.distinct("bookingId", bookingMatch));
+    const txMatch = {
+      ...NOT_DELETED,
+      bookingId: { $in: transactionBookingIds.length ? transactionBookingIds : ["__none__"] },
+    };
 
     const { searchParams } = new URL(req.url);
     const period = searchParams.get("period") || "all";

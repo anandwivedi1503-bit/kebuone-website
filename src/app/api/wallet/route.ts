@@ -152,6 +152,30 @@ export async function GET(req: Request) {
     /*
      * Fetch wallets and total count in parallel.
      */
+    const summaryRows = await Wallet.aggregate([
+      { $match: filter },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          active: { $sum: { $cond: [{ $eq: ["$status", "Active"] }, 1, 0] } },
+          blocked: { $sum: { $cond: [{ $or: [{ $eq: ["$adminBlocked", true] }, { $eq: ["$status", "Blocked"] }] }, 1, 0] } },
+          spendable: {
+            $sum: {
+              $cond: [
+                { $or: [{ $eq: ["$adminBlocked", true] }, { $eq: ["$status", "Blocked"] }] },
+                0,
+                { $max: [0, { $subtract: [{ $ifNull: ["$balance", 0] }, { $ifNull: ["$freezeAmount", 0] }] }] },
+              ],
+            },
+          },
+          hold: { $sum: { $ifNull: ["$securityDepositHold", 0] } },
+          ledger: { $sum: { $max: [0, { $ifNull: ["$balance", 0] }] } },
+        },
+      },
+    ]).option({ maxTimeMS: 8000 });
+    const walletSummary = summaryRows[0] || {};
+
     applyCreatedCursor(filter, cursor);
     const wallets = await Wallet.find(filter)
           .sort({
@@ -173,6 +197,15 @@ export async function GET(req: Request) {
     return NextResponse.json({
       ...pagedPayload,
       data,
+      summary: {
+        total: Number(walletSummary.total || 0),
+        active: Number(walletSummary.active || 0),
+        blocked: Number(walletSummary.blocked || 0),
+        spendable: Number(walletSummary.spendable || 0),
+        hold: Number(walletSummary.hold || 0),
+        ledger: Number(walletSummary.ledger || 0),
+        source: "live-mongo",
+      },
       pagination: {
         ...pagedPayload.pagination,
         hasNextPage: pagedPayload.pagination.hasMore,

@@ -7,6 +7,8 @@ import Transaction from "@/models/Transaction";
 import Booking from "@/models/Booking";
 import { applyCreatedCursor, applyOpsListFilters, listResponseFromPage, parseListQuery, withNextCursor } from "@/lib/listQuery";
 import { idInScopeFilter, scopedBookingIds } from "@/lib/staffHubScope";
+import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
+import { REVENUE_TRANSACTION_TYPES } from "@/lib/opsRevenue";
 
 const idRegex = /^[A-Za-z0-9_-]{3,100}$/;
 const nameRegex = /^[A-Za-z][A-Za-z\s'.-]{2,49}$/;
@@ -54,15 +56,17 @@ export async function GET(req: Request) {
 
     const parsed = parseListQuery(req);
     const { page, limit, skip, cursor, q } = parsed;
-    const filter: Record<string, unknown> = {
-      $or: [
-        { isDeleted: false },
-        { isDeleted: { $exists: false } },
-      ],
+    const scopedIds = await scopedBookingIds(gate.session);
+    const bookingIds = scopedIds ?? await Booking.distinct("bookingId", {
+      ...NOT_DELETED_FILTER,
+      isLegacyDemo: { $ne: true },
+    });
+    const scopeFilter: Record<string, unknown> = {
+      ...NOT_DELETED_FILTER,
+      ...idInScopeFilter("bookingId", bookingIds),
     };
+    const filter: Record<string, unknown> = { ...scopeFilter };
     applyOpsListFilters(filter, parsed);
-    const bookingIds = await scopedBookingIds(gate.session);
-    Object.assign(filter, idInScopeFilter("bookingId", bookingIds));
     if (q) {
       const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const and = (filter.$and as unknown[]) || [];
@@ -85,9 +89,84 @@ export async function GET(req: Request) {
       .limit(limit + 1)
       .lean();
 
+    const summaryRows = await Transaction.aggregate([
+      { $match: scopeFilter },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          successful: { $sum: { $cond: [{ $eq: ["$status", "Success"] }, 1, 0] } },
+          pending: {
+            $sum: {
+              $cond: [
+                { $in: ["$status", ["Pending", "Pending Verification"]] },
+                1,
+                0,
+              ],
+            },
+          },
+          failed: { $sum: { $cond: [{ $eq: ["$status", "Failed"] }, 1, 0] } },
+          refunded: { $sum: { $cond: [{ $eq: ["$status", "Refunded"] }, 1, 0] } },
+          bookingPayments: {
+            $sum: {
+              $cond: [
+                { $and: [{ $eq: ["$status", "Success"] }, { $eq: ["$transactionType", "Booking Payment"] }] },
+                1,
+                0,
+              ],
+            },
+          },
+          refunds: { $sum: { $cond: [{ $eq: ["$transactionType", "Refund"] }, 1, 0] } },
+          revenue: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ["$status", "Success"] },
+                    { $in: ["$transactionType", [...REVENUE_TRANSACTION_TYPES]] },
+                  ],
+                },
+                { $ifNull: ["$amount", 0] },
+                0,
+              ],
+            },
+          },
+          gst: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ["$status", "Success"] },
+                    { $in: ["$transactionType", [...REVENUE_TRANSACTION_TYPES]] },
+                  ],
+                },
+                { $ifNull: ["$gstAmount", 0] },
+                0,
+              ],
+            },
+          },
+        },
+      },
+    ]).option({ maxTimeMS: 8000 });
+    const summary = summaryRows[0] || {};
+
     const payload = listResponseFromPage(transactions, cursor ? 1 : page, limit);
     return NextResponse.json(
-      withNextCursor(payload, payload.data[payload.data.length - 1])
+      {
+        ...withNextCursor(payload, payload.data[payload.data.length - 1]),
+        summary: {
+          total: Number(summary.total || 0),
+          successful: Number(summary.successful || 0),
+          pending: Number(summary.pending || 0),
+          failed: Number(summary.failed || 0),
+          refunded: Number(summary.refunded || 0),
+          bookingPayments: Number(summary.bookingPayments || 0),
+          refunds: Number(summary.refunds || 0),
+          revenue: Number(summary.revenue || 0),
+          gst: Number(summary.gst || 0),
+          source: "live-mongo",
+        },
+      }
     );
   } catch (error) {
     return NextResponse.json(

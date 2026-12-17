@@ -4,6 +4,7 @@ import { API_DASHBOARDS } from "@/lib/adminCan";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import Transaction from "@/models/Transaction";
+import Booking from "@/models/Booking";
 import { denyIfBookingOutOfHub, denyIfRiderOutOfHub } from "@/lib/staffHubScope";
 
 const paymentMethods = [
@@ -57,7 +58,7 @@ export async function GET(
 
     const { id } = await params;
 
-    const transaction = await Transaction.findById(id);
+    const transaction = await Transaction.findOne({ _id: id, isDeleted: { $ne: true } });
 
     if (!transaction) {
       return NextResponse.json(
@@ -86,9 +87,21 @@ export async function GET(
       }
     }
 
+    const bookingDetails = String(transaction.bookingId || "").trim()
+      ? await Booking.findOne({
+          bookingId: String(transaction.bookingId || "").trim(),
+          isDeleted: { $ne: true },
+        })
+          .select(
+            "bookingId riderId vehicleId vehicleNumber rentalMode rentalUnits rentalHours rentToOwnMonths rentalStartDate rentalEndDate bookingDate securityDeposit rateApplied totalAmount gstAmount cgstAmount sgstAmount receivedAmount pendingAmount paymentStatus rideStatus"
+          )
+          .lean()
+      : null;
+
     return NextResponse.json({
       success: true,
       data: transaction,
+      bookingDetails,
     });
 
   } catch (error) {

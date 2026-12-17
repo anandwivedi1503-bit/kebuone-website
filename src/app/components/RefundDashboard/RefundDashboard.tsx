@@ -18,6 +18,10 @@ import OpsMoneyStrip from "../DashboardUI/OpsMoneyStrip";
 export default function RefundDashboard(){
 
 const [refunds,setRefunds]=useState<any[]>([]);
+const [refundSummary,setRefundSummary]=useState({
+  processing: 0, approved: 0, refunded: 0, rejected: 0,
+  pendingAmount: 0, refundedAmount: 0,
+});
 const refundCursorRef=useRef("");
 const loadingMoreRefundsRef=useRef(false);
 const [loadingMoreRefunds,setLoadingMoreRefunds]=useState(false);
@@ -53,9 +57,13 @@ const fetchRefunds = async (loadOlder = false) => {
   try {
     const params = new URLSearchParams({ limit: "100" });
     if (loadOlder) params.set("cursor", refundCursorRef.current);
-    const res = await fetch(`/api/refunds?${params.toString()}`, { cache: "no-store" });
+    const [res, summaryRes] = await Promise.all([
+      fetch(`/api/refunds?${params.toString()}`, { cache: "no-store" }),
+      loadOlder ? Promise.resolve(null) : fetch("/api/refunds?summary=1", { cache: "no-store" }),
+    ]);
 
     const data = await res.json();
+    const summaryData = summaryRes ? await summaryRes.json() : null;
 
     if (data.success) {
       const rows = Array.isArray(data.data) ? data.data : [];
@@ -72,6 +80,17 @@ const fetchRefunds = async (loadOlder = false) => {
         refundCursorRef.current = String(data.pagination?.nextCursor || "");
       }
       setHasMoreRefunds(Boolean(data.pagination?.hasMore));
+
+      if (summaryData?.success && summaryData.summary) {
+        setRefundSummary({
+          processing: Number(summaryData.summary.processing || 0),
+          approved: Number(summaryData.summary.approved || 0),
+          refunded: Number(summaryData.summary.refunded || 0),
+          rejected: Number(summaryData.summary.rejected || 0),
+          pendingAmount: Number(summaryData.summary.pendingAmount || 0),
+          refundedAmount: Number(summaryData.summary.refundedAmount || 0),
+        });
+      }
 
     }
 
@@ -99,41 +118,12 @@ useEffect(() => {
 
 }, []);
 
-const processingRefunds=refunds.filter(
-(r)=>r.refundStatus==="PROCESSING" || r.refundStatus==="PENDING"
-).length;
-
-const approvedRefunds = refunds.filter(
-  (r) => r.refundStatus === "APPROVED"
-).length;
-
-const refundedRefunds = refunds.filter(
-  (r) => r.refundStatus === "REFUNDED"
-).length;
-
-const rejectedRefunds=refunds.filter(
-(r)=>r.refundStatus==="REJECTED"
-).length;
-
-const totalRefundAmount = refunds
-.filter(
-(r)=>r.refundStatus==="REFUNDED"
-)
-.reduce(
-(sum,r)=>sum+(r.amount||0),
-0
-);
-
-const pendingRefundAmount = refunds
-.filter(
-(r)=>
-r.refundStatus==="PROCESSING" ||
-r.refundStatus==="PENDING"
-)
-.reduce(
-(sum,r)=>sum+(r.amount||0),
-0
-);
+const processingRefunds = refundSummary.processing;
+const approvedRefunds = refundSummary.approved;
+const refundedRefunds = refundSummary.refunded;
+const rejectedRefunds = refundSummary.rejected;
+const totalRefundAmount = refundSummary.refundedAmount;
+const pendingRefundAmount = refundSummary.pendingAmount;
 
 const filteredRefunds = refunds.filter((refund) => {
 

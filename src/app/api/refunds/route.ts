@@ -254,6 +254,12 @@ export async function GET(req: Request) {
         data: [],
         summary: {
           pendingCount: countFor("PROCESSING", "PENDING"),
+          processing: countFor("PROCESSING", "PENDING"),
+          approved: countFor("APPROVED"),
+          refunded: countFor("REFUNDED"),
+          rejected: countFor("REJECTED"),
+          total: rows.reduce((sum, row) => sum + Number(row.count || 0), 0),
+          pendingAmount: amountFor("PROCESSING", "PENDING"),
           refundedCount: countFor("REFUNDED"),
           refundedAmount: amountFor("REFUNDED"),
         },
