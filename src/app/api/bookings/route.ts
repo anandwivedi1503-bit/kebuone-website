@@ -7,6 +7,7 @@ import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/mongodb";
 import Booking from "@/models/Booking";
+import ReferralRewardLedger from "@/models/ReferralRewardLedger";
 import Wallet from "@/models/Wallet";
 import Transaction from "@/models/Transaction";
 import {
@@ -95,6 +96,8 @@ function bookingClientPayload(booking: {
   totalAmount?: number;
   gstAmount?: number;
   firstRideFree?: boolean;
+  referralRewardDaysApplied?: number;
+  referralRentalDiscountAmount?: number;
   securityDeposit?: number;
   securityDepositRequired?: number;
   securityDepositHeld?: number;
@@ -136,6 +139,8 @@ function bookingClientPayload(booking: {
     totalAmount: booking.totalAmount,
     gstAmount: booking.gstAmount,
     firstRideFree: booking.firstRideFree,
+    referralRewardDaysApplied: booking.referralRewardDaysApplied || 0,
+    referralRentalDiscountAmount: booking.referralRentalDiscountAmount || 0,
     securityDeposit: booking.securityDeposit,
     securityDepositRequired: booking.securityDepositRequired,
     securityDepositHeld: booking.securityDepositHeld,
@@ -997,9 +1002,45 @@ const firstRideFree =
   (await riderQualifiesForFirstRideFree(rider.riderId, session));
 const firstDayRate =
   runtimeRate("Daily", rentalPlan?.id);
-const rentalAmount = firstRideFree
+let rentalAmount = firstRideFree
   ? money(Math.max(0, listedRental - firstDayRate))
   : listedRental;
+const rentalAmountBeforeReferral = rentalAmount;
+const rentalDurationDays = rentalMode === "Daily"
+  ? rentalUnits
+  : rentalMode === "Weekly"
+    ? rentalUnits * 7
+    : rentalMode === "Monthly"
+      ? rentalUnits * 30
+      : 0;
+let referralRewardDaysApplied = 0;
+let referralRentalDiscountAmount = 0;
+if (rentalAmount > 0 && rentalDurationDays > 0) {
+  const availableRewardDays = Math.max(0, Number(rider.referralFreeDaysBalance || 0));
+  referralRewardDaysApplied = Number(Math.min(availableRewardDays, rentalDurationDays).toFixed(2));
+  if (referralRewardDaysApplied > 0) {
+    referralRentalDiscountAmount = money(
+      Math.min(rentalAmount, rentalAmount * referralRewardDaysApplied / rentalDurationDays)
+    );
+    const rewardBalance = await Rider.findOneAndUpdate(
+      { _id: rider._id, referralFreeDaysBalance: { $gte: referralRewardDaysApplied } },
+      { $inc: {
+        referralFreeDaysBalance: -referralRewardDaysApplied,
+        referralFreeDaysRedeemed: referralRewardDaysApplied,
+      } },
+      { new: true, session }
+    );
+    if (!rewardBalance) {
+      await session.abortTransaction();
+      await session.endSession();
+      return NextResponse.json(
+        { success: false, errors: ["Your referral reward balance changed. Refresh and try booking again."] },
+        { status: 409 }
+      );
+    }
+    rentalAmount = money(Math.max(0, rentalAmount - referralRentalDiscountAmount));
+  }
+}
 
 const rentalEndDate = new Date(rentalStartDate);
 
@@ -1057,7 +1098,7 @@ const tax = gstBreakdownInclusive(rentalAmount);
 const payableAmount = money(tax.totalWithGst + securityDeposit);
 
 if (
-  (!firstRideFree && rentalAmount <= 0) ||
+  (!firstRideFree && rentalAmount <= 0 && referralRewardDaysApplied <= 0) ||
   payableAmount <= 0 ||
   rentalEndDate <= rentalStartDate
 ) {
@@ -1211,6 +1252,10 @@ pickupHubName:
       securityDepositShortfall: 0,
 
       firstRideFree,
+      rentalAmountBeforeReferral,
+      referralRewardDaysApplied,
+      referralRentalDiscountAmount,
+      referralRewardReturned: false,
 
       gstAmount: tax.gstAmount,
       cgstAmount: tax.cgstAmount,
@@ -1247,7 +1292,17 @@ pickupHubName:
 
  booking = bookingArray[0];
 
-
+if (referralRewardDaysApplied > 0) {
+  await ReferralRewardLedger.create([{
+    idempotencyKey: `redeem:${booking.bookingId}`,
+    riderId: rider.riderId,
+    bookingId: booking.bookingId,
+    type: "redeem",
+    days: referralRewardDaysApplied,
+    note: `Applied to rental charge only; discount ₹${referralRentalDiscountAmount.toFixed(2)}.`,
+    actor: "System",
+  }], { session });
+}
 
   await Rider.findByIdAndUpdate(
   rider._id,

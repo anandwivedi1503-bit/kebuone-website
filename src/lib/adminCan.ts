@@ -34,6 +34,7 @@ export const API_DASHBOARDS = {
   swaps: ["swap"],
   iot: ["iot"],
   partners: ["partner"],
+  referrals: ["referrals"],
   analytics: ["analytics", "admin"],
   audit: ["audit"],
   moneySummary: [

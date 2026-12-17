@@ -6,6 +6,7 @@ import Rider from "@/models/Rider";
 import Wallet from "@/models/Wallet";
 import Counter from "@/models/Counter";
 import Booking from "@/models/Booking";
+import StaffLead from "@/models/StaffLead";
 
 import { adminAuth } from "@/lib/firebaseAdmin";
 
@@ -442,6 +443,7 @@ export async function POST(req: Request) {
         ? comingThroughRaw || DIRECT_THROUGH
         : DIRECT_THROUGH;
 
+    const referralCode = clean(body.referralCode).toUpperCase();
     const pickupCityAck = normalizePickupCityAck(body.pickupCityAck);
     const registrationClient = readRegistrationClient(req.headers);
     const riderAgreementAccepted = body.riderAgreementAccepted === true;
@@ -1073,6 +1075,32 @@ if (drivingLicense) {
     }
 
     // Existing riders are returned above; this gate only applies to new accounts.
+    // Attribute a code only to a genuinely new rider. Existing registrations return above.
+    let referredByRiderId = "";
+    if (referralCode) {
+      if (!/^(?:[A-F0-9]{12}|[A-F0-9]{16})$/.test(referralCode)) {
+        return NextResponse.json({ success: false, errorCode: "INVALID_REFERRAL_CODE", message: "That referral code is not valid. Check it and try again." }, { status: 400 });
+      }
+      const referrer = await Rider.findOne({
+        referralCode,
+        isDeleted: { $ne: true },
+        status: "Active",
+        approvalStatus: "Approved",
+        kycStatus: "Approved",
+        bookingEnabled: true,
+        blacklisted: { $ne: true },
+      }).select("riderId phone").lean<{ riderId: string; phone: string } | null>();
+      if (!referrer || normalizePhone(referrer.phone) === phone) {
+        return NextResponse.json({ success: false, errorCode: "INVALID_REFERRAL_CODE", message: "This referral code is unavailable. Confirm it with the active EVUDDY rider who invited you." }, { status: 400 });
+      }
+      const priorLead = await StaffLead.findOne({ phone }).select("_id").lean();
+      const priorBooking = await Booking.findOne({ userPhone: phone }).select("_id").lean();
+      if (priorLead || priorBooking) {
+        return NextResponse.json({ success: false, errorCode: "REFERRAL_NOT_ELIGIBLE", message: "Referral rewards are only for new EVUDDY drivers. These details already appear in EVUDDY records." }, { status: 409 });
+      }
+      referredByRiderId = referrer.riderId;
+    }
+
     const cityAckError = pickupCityAckError(pickupCityAck, registrationClient);
     if (cityAckError) {
       return NextResponse.json(
@@ -1197,6 +1225,11 @@ if (drivingLicense) {
           facebookId,
 
           comingThrough,
+
+          referralCodeUsed: referralCode,
+          referredByRiderId,
+          referralStatus: referredByRiderId ? "In Progress" : "None",
+          referralClaimedAt: referredByRiderId ? new Date() : undefined,
 
           pickupCityAck,
 

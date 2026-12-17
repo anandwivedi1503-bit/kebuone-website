@@ -26,6 +26,7 @@ import {
   KeyRound,
   Shield,
   Star,
+  Gift,
   LogOut,
   Globe,
   Megaphone,
@@ -68,6 +69,7 @@ const menus = [
   { id: "audit", name: "Audit Logs", icon: BarChart3 },
   { id: "team", name: "Team Access", icon: Shield },
   { id: "staffops", name: "Staff & Sales Ops", icon: Users },
+  { id: "referrals", name: "Rider Referrals", icon: Gift },
   { id: "brandcalendar", name: "Brand Calendar", icon: Megaphone },
   { id: "clientcatalog", name: "Rental Catalogue", icon: SlidersHorizontal },
 ];

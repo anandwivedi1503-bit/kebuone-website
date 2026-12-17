@@ -328,6 +328,21 @@ default: "",
       default: "Direct / EVUDDY",
     },
 
+    // Referral values are server-managed; clients may submit only an invite code.
+    referralCode: { type: String, trim: true, uppercase: true, unique: true, sparse: true, minlength: 8, maxlength: 16 },
+    referredByRiderId: { type: String, trim: true, default: "", index: true },
+    referralCodeUsed: { type: String, trim: true, uppercase: true, default: "" },
+    referralStatus: { type: String, enum: ["None", "In Progress", "Eligible", "Approved", "Rejected"], default: "None", index: true },
+    referralClaimedAt: Date,
+    referralQualifiedDays: { type: Number, default: 0, min: 0 },
+    referralReviewedAt: Date,
+    referralReviewedBy: { type: String, trim: true, default: "" },
+    referralReviewNote: { type: String, trim: true, maxlength: 500, default: "" },
+    referralApprovedCount: { type: Number, default: 0, min: 0 },
+    referralFreeDaysBalance: { type: Number, default: 0, min: 0 },
+    referralFreeDaysEarned: { type: Number, default: 0, min: 0 },
+    referralFreeDaysRedeemed: { type: Number, default: 0, min: 0 },
+
     /** Rider confirmed service area at registration (Lucknow-only ops). */
     pickupCityAck: {
       type: String,

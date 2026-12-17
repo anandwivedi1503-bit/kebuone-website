@@ -41,6 +41,7 @@ export default function RiderFormV2() {
   const [fullName, setFullName] = useState("");
 const [phone, setPhone] = useState("");
 const [email, setEmail] = useState("");
+const [referralCode, setReferralCode] = useState("");
 const [comingThrough, setComingThrough] = useState<string>(DIRECT_THROUGH);
 const [pickupCityAck, setPickupCityAck] = useState<"" | "LUCKNOW" | "OTHER">("");
 
@@ -125,6 +126,11 @@ useEffect(() => {
   if (hasRiderPlanReady()) {
     window.location.replace(riderResumeHref());
   }
+}, []);
+
+useEffect(() => {
+  const code = new URLSearchParams(window.location.search).get("ref");
+  if (code) setReferralCode(code.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16));
 }, []);
 
 useEffect(() => {
@@ -593,6 +599,7 @@ if (profilePhoto) {
         fullName,
         phone,
         email,
+        referralCode: referralCode.trim().toUpperCase(),
         phoneVerified: otpVerified,
         firebaseUid: auth.currentUser?.uid || firebaseUid,
 firebaseIdToken: activeFirebaseIdToken,
@@ -2034,6 +2041,21 @@ before:to-[#18B368]
                       }}
                       placeholder='name@email.com · say "at" and "dot"'
                     />
+                    <label className="block">
+                      <span className="mb-2 block text-sm font-semibold text-slate-700">Referral code <span className="font-normal text-slate-400">(optional)</span></span>
+                      <input
+                        autoComplete="off"
+                        maxLength={16}
+                        value={referralCode}
+                        onChange={(event) => {
+                          setReferralCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16));
+                          setError("");
+                        }}
+                        placeholder="Enter the code shared by your EVUDDY rider"
+                        className={PREMIUM_FIELD}
+                      />
+                      <span className="mt-1 block text-xs text-slate-500">Referral rewards are for new riders after approved KYC/onboarding and seven paid ride days.</span>
+                    </label>
                     <ComingThroughChips
                       value={comingThrough}
                       onChange={(value) => {

@@ -8,6 +8,7 @@ import {
   ChevronDown,
   HelpCircle,
   Phone,
+  Gift,
 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 
@@ -176,6 +177,20 @@ export default function RiderAccountMenu({
                   <Bike size={18} />
                 </span>
                 {resumeHref === "/ride-options" ? "Book a ride" : "Continue my ride"}
+              </Link>
+              <Link
+                href="/rider/referrals"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onNavigate?.();
+                }}
+                className="flex items-center gap-3 rounded-2xl px-3 py-3 font-bold text-[#0F172A] hover:bg-[#F7FBF8]"
+              >
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-100 text-amber-800">
+                  <Gift size={18} />
+                </span>
+                Refer a rider &amp; rewards
               </Link>
               <Link
                 href="/contact"

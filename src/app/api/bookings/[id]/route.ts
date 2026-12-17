@@ -25,6 +25,7 @@ import {
 } from "@/lib/pickupPaymentRule";
 import { releaseSecurityDepositHoldOnce } from "@/lib/securityDepositHold";
 import { queueCancellationRefundIfPaid } from "@/lib/queueCancellationRefund";
+import { restoreReferralReservation } from "@/lib/referrals";
 import {
   hubForbiddenResponse,
   staffCanAccessBooking,
@@ -921,6 +922,7 @@ export async function PATCH(
     await booking.save({
       session,
     });
+    if (isCancelling) await restoreReferralReservation(booking, session);
 
     /* ---------------------------------------------------------------------- */
     /* COMMIT                                                                 */

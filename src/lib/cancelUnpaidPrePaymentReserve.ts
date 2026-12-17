@@ -10,6 +10,7 @@ import { isUnpaidPrePaymentReserve } from "@/lib/unpaidPrePaymentReserve";
 import Booking from "@/models/Booking";
 import Rider from "@/models/Rider";
 import Vehicle from "@/models/Vehicle";
+import { restoreReferralReservation } from "@/lib/referrals";
 
 const HELD_PRE_RIDE = ["Booked", "Reserved", "Payment Pending", "Ready For Pickup"];
 
@@ -80,6 +81,7 @@ export async function cancelUnpaidPrePaymentReserve(
     booking.pickupOTPExpiry = null;
     booking.updatedBy = updatedBy;
     await booking.save(sessionOpts(session));
+    await restoreReferralReservation(booking, session);
 
     await commitOptionalTransaction(session);
     return { cancelled: true as const, bookingId: booking.bookingId };
@@ -142,5 +144,6 @@ export async function cancelUnpaidPrePaymentReserveInSession(
   booking.pickupOTPExpiry = null;
   booking.updatedBy = updatedBy;
   await booking.save(sessionOpts(session));
+  await restoreReferralReservation(booking, session);
   return true;
 }
