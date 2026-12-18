@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
-import { getAdminSession, unauthorizedResponse } from "@/lib/adminAuth";
+import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
+import { API_DASHBOARDS } from "@/lib/adminCan";
 import { listRiderSafetyForAdmin } from "@/lib/riderSafetyOps";
 import { parseListQuery } from "@/lib/listQuery";
 import { clientIp, rateLimitAllowed } from "@/lib/rateLimit";
@@ -8,8 +9,10 @@ import { clientIp, rateLimitAllowed } from "@/lib/rateLimit";
 export const runtime = "nodejs";
 
 export async function GET(req: Request) {
-  const session = await getAdminSession();
-  if (!session) return unauthorizedResponse();
+  const gate = await requireAdminDashboards(...API_DASHBOARDS.iot);
+  if (gate.error) return gate.error;
+  if (!gate.session) return unauthorizedResponse();
+  const session = gate.session;
 
   if (!(await rateLimitAllowed(`admin-safety:${session.username}`, 60, 60 * 1000))) {
     return NextResponse.json(

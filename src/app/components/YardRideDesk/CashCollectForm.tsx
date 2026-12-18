@@ -18,10 +18,10 @@ export default function CashCollectForm({
   );
   const [notes, setNotes] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
+  const [yardConfirmed, setYardConfirmed] = useState(false);
   const [photoUrl, setPhotoUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
-  const [recorded, setRecorded] = useState(false);
   const [receipt, setReceipt] = useState<{
     transactionId: string;
     amount: number;
@@ -30,23 +30,17 @@ export default function CashCollectForm({
   const photoInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!photo) {
-      setPhotoUrl("");
-      return;
-    }
+    if (!photo) return;
     const url = URL.createObjectURL(photo);
-    setPhotoUrl(url);
-    return () => URL.revokeObjectURL(url);
+    const frame = window.requestAnimationFrame(() => setPhotoUrl(url));
+    return () => {
+      window.cancelAnimationFrame(frame);
+      URL.revokeObjectURL(url);
+    };
   }, [photo]);
 
-  useEffect(() => {
-    if (!recorded || !receipt) return;
-    if (Math.abs(Number(pendingAmount || 0) - receipt.pendingAmount) < 0.01) return;
-    setRecorded(false);
-    setAmount(pendingAmount > 0 ? String(Number(pendingAmount.toFixed(2))) : "");
-  }, [pendingAmount, recorded, receipt]);
-
   const pending = Number(pendingAmount || 0);
+  const recorded = Boolean(receipt && Math.abs(pending - receipt.pendingAmount) < 0.01);
   if (!bookingId || pending <= 0.009) return null;
 
   const submit = async () => {
@@ -63,6 +57,10 @@ export default function CashCollectForm({
       setNote("Capture a photo of the cash received first.");
       return;
     }
+    if (!yardConfirmed) {
+      setNote("The authorized yard manager must confirm the cash was physically received.");
+      return;
+    }
     setBusy(true);
     setNote("");
     try {
@@ -70,6 +68,7 @@ export default function CashCollectForm({
       form.set("bookingId", bookingId);
       form.set("amount", String(paid));
       form.set("notes", notes);
+      form.set("yardManagerConfirmed", "true");
       const preparedPhoto = await optimizeCashPhoto(photo);
       if (preparedPhoto.size > 5 * 1024 * 1024) {
         setNote("Photo must be 5 MB or smaller. Retake it at a lower resolution.");
@@ -96,8 +95,8 @@ export default function CashCollectForm({
         amount: Number(payment.paidAmount || paid),
         pendingAmount: Number(payment.pendingAmount || 0),
       });
-      setRecorded(true);
       setPhoto(null);
+      setYardConfirmed(false);
       const compressionNote = preparedPhoto.size < photo.size
         ? ` · photo reduced from ${(photo.size / 1024).toFixed(0)} KB to ${(preparedPhoto.size / 1024).toFixed(0)} KB`
         : "";
@@ -114,7 +113,7 @@ export default function CashCollectForm({
     <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5">
       <details className="group">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-1 py-1 text-xs font-bold text-amber-950 marker:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
-          <span>{recorded ? "Cash recorded · receipt saved" : "Record rider cash at yard"}</span>
+          <span>{recorded ? "Cash recorded · receipt saved" : "Yard manager · confirm cash at yard"}</span>
           <span className="shrink-0 rounded-full bg-white/80 px-2 py-1 tabular-nums">₹{pending.toFixed(2)}</span>
           <ChevronDown size={15} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
         </summary>
@@ -170,6 +169,16 @@ export default function CashCollectForm({
           </button>
         </div>
       ) : null}
+      <label className="flex items-start gap-2 rounded-xl border border-amber-200 bg-white p-2.5 text-xs text-amber-950">
+        <input
+          type="checkbox"
+          checked={yardConfirmed}
+          disabled={recorded}
+          onChange={(event) => setYardConfirmed(event.currentTarget.checked)}
+          className="mt-0.5 h-4 w-4 shrink-0 accent-amber-700"
+        />
+        <span>I am the authorized yard manager/staff member recording this collection, and I confirm this amount was physically received.</span>
+      </label>
       <button
         type="button"
         disabled={busy || recorded}
@@ -181,11 +190,11 @@ export default function CashCollectForm({
       </button>
       <button
         type="button"
-        disabled={busy || !photo || recorded}
+        disabled={busy || !photo || !yardConfirmed || recorded}
         onClick={() => void submit()}
         className="h-10 w-full rounded-xl bg-[#0A1134] text-sm font-bold text-white disabled:opacity-60"
       >
-        {busy ? "Saving..." : recorded ? "Cash recorded" : "Record cash"}
+        {busy ? "Saving..." : recorded ? "Cash recorded" : "Confirm & record cash"}
       </button>
       {receipt ? (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-900">
@@ -195,7 +204,7 @@ export default function CashCollectForm({
         </div>
       ) : null}
       <p className="text-[11px] font-medium text-amber-900">
-        Cash stays due to the company until the yard records a matching handover count on Transactions.
+        The signed-in staff account, cash photo, and confirmation are recorded. Pickup eligibility updates only after the server verifies the payment threshold; cash remains due to the company until reconciled on Transactions.
       </p>
         </div>
       </details>

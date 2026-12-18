@@ -37,7 +37,14 @@ export async function POST(req: Request) {
     const bookingId = String(form.get("bookingId") || "").trim().toUpperCase();
     const amount = Number(form.get("amount"));
     const notes = String(form.get("notes") || "").trim();
+    const yardManagerConfirmed = String(form.get("yardManagerConfirmed") || "") === "true";
     const photo = form.get("photo");
+    if (!yardManagerConfirmed) {
+      return NextResponse.json(
+        { success: false, message: "The authorized yard manager must confirm cash was physically received before recording payment." },
+        { status: 400 }
+      );
+    }
     if (!(photo instanceof File) || photo.size < 1) {
       return NextResponse.json(
         { success: false, message: "Capture a cash evidence photo before recording payment." },
@@ -96,7 +103,7 @@ export async function POST(req: Request) {
       bookingId,
       paidAmount: amount,
       collectedBy: session.username,
-      notes,
+      notes: `Yard cash receipt confirmed by ${session.username}.${notes ? ` ${notes}` : ""}`,
       cashHandoverPhotoPublicId: upload.publicId,
       cashHandoverPhotoVersion: upload.version,
     });

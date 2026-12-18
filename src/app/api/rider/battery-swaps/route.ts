@@ -222,7 +222,7 @@ export async function POST(req: Request) {
         meterPhotoUrl: meterPhoto.url,
         meterPhotoPublicId: meterPhoto.publicId,
         recordedBy: rider.riderId,
-        source: "WEBSITE",
+        source: "MOBILE_APP",
         capturedAt: now,
       },
       {
@@ -239,7 +239,7 @@ export async function POST(req: Request) {
         meterPhotoUrl: meterPhoto.url,
         meterPhotoPublicId: meterPhoto.publicId,
         recordedBy: rider.riderId,
-        source: "WEBSITE",
+        source: "MOBILE_APP",
         capturedAt: now,
       },
     ], sessionOpts(session));

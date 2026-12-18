@@ -20,6 +20,7 @@ export type RiderSafetyRow = {
   alertLevel: RiderSafetyAlertLevel;
   riderPhoneLat: number | null;
   riderPhoneLng: number | null;
+  riderPhoneAccuracyM: number | null;
   riderPhoneUpdatedAt: string | null;
   hasPhoneGps: boolean;
   riderPhoneGpsFresh: boolean;
@@ -71,7 +72,7 @@ export async function listRiderSafetyForAdmin(
 
   const rows = await Booking.find(filter)
     .select(
-      "bookingId userName userPhone vehicleId rentalMode rentalHours rentalUnits rentToOwnMonths rideStatus rentalEndDate actualRideStart riderPhoneLat riderPhoneLng riderPhoneUpdatedAt createdAt"
+      "bookingId userName userPhone vehicleId rentalMode rentalHours rentalUnits rentToOwnMonths rideStatus rentalEndDate actualRideStart riderPhoneLat riderPhoneLng riderPhoneAccuracyM riderPhoneUpdatedAt createdAt"
     )
     .sort({ createdAt: -1, _id: -1 })
     .skip(cursor ? 0 : skip)
@@ -119,6 +120,9 @@ export async function listRiderSafetyForAdmin(
       alertLevel: end ? alertLevelForMinutes(minutes) : "unknown",
       riderPhoneLat: hasPhoneGps ? lat : null,
       riderPhoneLng: hasPhoneGps ? lng : null,
+      riderPhoneAccuracyM: hasPhoneGps && Number.isFinite(Number(row.riderPhoneAccuracyM))
+        ? Number(row.riderPhoneAccuracyM)
+        : null,
       riderPhoneUpdatedAt: row.riderPhoneUpdatedAt
         ? new Date(row.riderPhoneUpdatedAt).toISOString()
         : null,

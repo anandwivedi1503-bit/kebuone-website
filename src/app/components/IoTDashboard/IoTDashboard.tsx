@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ExternalLink, RefreshCw } from "lucide-react";
 import { startOpsPoll } from "@/lib/opsPoll";
 
 type GoogleLatLngLiteral = { lat: number; lng: number };
@@ -16,39 +17,6 @@ type GoogleMarker = {
   setMap(map: GoogleMap | null): void;
   addListener(event: "click", listener: () => void): void;
 };
-type GoogleMapsApi = {
-  Map: new (
-    element: HTMLElement,
-    options: {
-      center: GoogleLatLngLiteral;
-      zoom: number;
-      mapTypeControl: boolean;
-      streetViewControl: boolean;
-      fullscreenControl: boolean;
-      styles: Array<{ featureType: string; stylers: Array<{ visibility: string }> }>;
-    }
-  ) => GoogleMap;
-  Marker: new (options: {
-    position: GoogleLatLngLiteral;
-    map: GoogleMap;
-    title: string;
-    icon: {
-      path: string | number;
-      scale: number;
-      fillColor: string;
-      fillOpacity: number;
-      strokeColor: string;
-      strokeWeight: number;
-    };
-    label?: { text: string; color: string; fontSize: string; fontWeight: string };
-  }) => GoogleMarker;
-  InfoWindow: new (options: { content: string }) => {
-    open(map: GoogleMap, marker: GoogleMarker): void;
-  };
-  LatLngBounds: new () => GoogleBounds;
-  SymbolPath: { CIRCLE: string | number };
-};
-
 type IoTRow = {
   _id: string;
   vehicleId: string;
@@ -100,11 +68,14 @@ type IoTRow = {
 type RiderSafetyRow = {
   hasPhoneGps?: boolean;
   riderPhoneGpsFresh?: boolean;
+  riderPhoneGpsAgeSeconds?: number | null;
   riderPhoneUpdatedAt?: string | null;
   riderPhoneLat?: number | string | null;
   riderPhoneLng?: number | string | null;
+  riderPhoneAccuracyM?: number | null;
   alertLevel?: string | null;
   bookingId?: string | null;
+  vehicleId?: string | null;
   userName?: string | null;
   userPhone?: string | null;
   rentalMode?: string | null;
@@ -127,7 +98,8 @@ type NexularSyncStatus = {
 
 declare global {
   interface Window {
-    // Keep the shared declaration broad for dashboards with different Maps API shapes.
+    // Several dashboard components use different Google Maps API shapes.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     google: any;
   }
 }
@@ -246,6 +218,8 @@ export default function IoTDashboard(){
 const [iotData,setIotData]=useState<IoTRow[]>([]);
 const [riderSafety,setRiderSafety]=useState<RiderSafetyRow[]>([]);
 const [riderSafetyLoading, setRiderSafetyLoading] = useState(false);
+const [riderSafetyError, setRiderSafetyError] = useState("");
+const [riderSafetyUpdatedAt, setRiderSafetyUpdatedAt] = useState("");
 const [nexularConfigured, setNexularConfigured] = useState(false);
 const [nexularSyncStatus, setNexularSyncStatus] = useState<NexularSyncStatus>(null);
 const [lockCommandBusy, setLockCommandBusy] = useState("");
@@ -413,7 +387,7 @@ const pollIotUpdates = async () => {
 };
 
 const refreshIotDashboard = () => {
-  if (Date.now() - riderSafetyLastRefreshAtRef.current >= 60_000) {
+  if (Date.now() - riderSafetyLastRefreshAtRef.current >= 15_000) {
     riderSafetyLastRefreshAtRef.current = Date.now();
     void loadRiderSafety();
   }
@@ -451,8 +425,10 @@ const loadRiderSafety = async () => {
       cursor = nextCursor;
     } while (hasMore);
     setRiderSafety(allRows);
-  } catch {
-    // Keep the last known, freshness-filtered safety points visible if a refresh fails.
+    setRiderSafetyUpdatedAt(new Date().toISOString());
+    setRiderSafetyError("");
+  } catch (error) {
+    setRiderSafetyError(error instanceof Error ? error.message : "Rider phone locations could not be refreshed.");
   } finally {
     riderSafetyRequestInFlightRef.current = false;
     setRiderSafetyLoading(false);
@@ -1006,6 +982,70 @@ subtitle="Provider polling, queue progress and recent sync health"
     ) : null}
   </div>
   <p className="mt-3 text-xs text-slate-500">Last dashboard check: {iotLoadedAt ? formatIoTTime(iotLoadedAt) : iotLoading ? `Loading ${iotLoadProgress} vehicles…` : "Waiting for fleet data"}. A position marked “last known” is not live tracking.</p>
+  <div className="mt-5 rounded-2xl border border-blue-200 bg-white p-4 sm:p-5">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h3 className="font-bold text-[#0A1134]">Rider phone GPS · active rides</h3>
+        <p className="mt-1 text-xs text-slate-600">Phone locations are separate from Nexular scooter telemetry. This list works even when the map is unavailable.</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => void loadRiderSafety()}
+        disabled={riderSafetyLoading}
+        className="inline-flex h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-semibold text-blue-900 hover:bg-blue-100 disabled:cursor-wait disabled:opacity-60"
+      >
+        <RefreshCw size={15} className={riderSafetyLoading ? "animate-spin" : ""} />
+        Refresh rider GPS
+      </button>
+    </div>
+    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+      <span>{riderSafety.length} active ride(s)</span>
+      <span>{riderSafety.filter((row) => row.hasPhoneGps).length} with saved phone coordinates</span>
+      <span>{riderSafety.filter((row) => row.riderPhoneGpsFresh).length} updated within 5 minutes</span>
+      {riderSafetyUpdatedAt ? <span>Checked {formatIoTTime(riderSafetyUpdatedAt)}</span> : null}
+    </div>
+    {riderSafetyError ? <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{riderSafetyError} The last successful location list remains visible.</p> : null}
+    {!riderSafetyLoading && !riderSafetyError && riderSafety.length === 0 ? (
+      <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-600">There are no active rides in this hub scope right now.</p>
+    ) : null}
+    {riderSafety.length > 0 && riderSafety.every((row) => !row.hasPhoneGps) ? (
+      <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">Active rides are listed, but none has uploaded phone GPS yet. The rider must use the app during an active ride with device Location enabled, a working data connection, and location permission granted. The app shows an active location notification while tracking.</p>
+    ) : null}
+    <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
+      {riderSafety.filter((row) => !row.hasPhoneGps).map((row) => (
+        <article key={row.bookingId} className="min-w-0 rounded-xl border border-amber-200 bg-amber-50 p-3">
+          <p className="truncate font-semibold text-slate-900">{row.userName || "Rider"} · {row.bookingId}</p>
+          <p className="mt-1 text-xs text-slate-600">{row.vehicleId || "Vehicle not linked"}{row.userPhone ? ` · ${row.userPhone}` : ""}</p>
+          <p className="mt-2 text-xs font-semibold text-amber-900">Waiting for the rider app to upload its first phone GPS fix.</p>
+        </article>
+      ))}
+      {riderSafety.filter((row) => row.hasPhoneGps && Number(row.riderPhoneLat) !== 0 && Number(row.riderPhoneLng) !== 0).map((row) => {
+        const latitude = Number(row.riderPhoneLat);
+        const longitude = Number(row.riderPhoneLng);
+        const mapsUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
+        return (
+          <article key={row.bookingId} className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate font-semibold text-slate-900">{row.userName || "Rider"} · {row.bookingId}</p>
+                <p className="mt-1 text-xs text-slate-600">{row.vehicleId || "Vehicle not linked"}{row.userPhone ? ` · ${row.userPhone}` : ""}</p>
+              </div>
+              <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${row.riderPhoneGpsFresh ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"}`}>
+                {row.riderPhoneGpsFresh ? "Fresh phone GPS" : "Last known · stale"}
+              </span>
+            </div>
+            <p className="mt-2 break-all font-mono text-xs text-slate-700">{latitude.toFixed(6)}, {longitude.toFixed(6)}</p>
+            <p className="mt-1 text-xs text-slate-600">
+              Updated {formatIoTTime(row.riderPhoneUpdatedAt)}
+              {row.riderPhoneGpsAgeSeconds != null ? ` · ${Math.floor(row.riderPhoneGpsAgeSeconds / 60)}m ${row.riderPhoneGpsAgeSeconds % 60}s ago` : ""}
+              {row.riderPhoneAccuracyM ? ` · ±${Math.round(row.riderPhoneAccuracyM)} m` : ""}
+            </p>
+            <a href={mapsUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-blue-800 underline">Open location in Google Maps <ExternalLink size={12} /></a>
+          </article>
+        );
+      })}
+    </div>
+  </div>
 </DashboardCard>
 
 <SectionHeader
