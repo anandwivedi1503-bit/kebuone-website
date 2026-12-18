@@ -112,7 +112,8 @@ export function nextPaymentProgress(
 export function bookingPaymentApplyFilter(
   bookingId: unknown,
   previousReceived: number,
-  paidAmount: number
+  paidAmount: number,
+  allowCompletedPeriodic = false
 ) {
   const receivedMatch =
     previousReceived <= 0.009
@@ -129,12 +130,8 @@ export function bookingPaymentApplyFilter(
   return {
     _id: bookingId,
     paymentStatus: { $ne: "Paid" },
-    rideStatus: { $ne: "Cancelled" },
+    rideStatus: { $nin: allowCompletedPeriodic ? ["Cancelled"] : ["Cancelled", "Completed"] },
     $and: [
-      { $or: [
-        { rideStatus: { $ne: "Completed" } },
-        { rideStatus: "Completed", rentalPaymentMode: { $in: ["DAILY", "PERIOD_END"] } },
-      ] },
       receivedMatch,
       {
         $or: [

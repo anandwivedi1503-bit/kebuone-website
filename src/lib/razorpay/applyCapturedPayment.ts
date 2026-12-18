@@ -1,6 +1,6 @@
 import { validateRiderPaymentAmount } from "@/lib/bookingReserveTimeout";
 import { CGST_RATE, SGST_RATE, getBookingRemainingAmount } from "@/lib/gst";
-import { gstForRentalPayment, isDeferredRental } from "@/lib/rentalPaymentSchedule";
+import { gstForRentalPayment, isDeferredRental, isPeriodicRental } from "@/lib/rentalPaymentSchedule";
 import { appendBoundedText } from "@/lib/listQuery";
 import Booking from "@/models/Booking";
 import Rider from "@/models/Rider";
@@ -343,7 +343,7 @@ export async function applyCapturedRazorpayPayment(
         const ownershipDone = Boolean(rtoPatch.ownershipTransferred);
 
         const nextBooking = await Booking.findOneAndUpdate(
-          bookingPaymentApplyFilter(bookingMongoId, oldReceivedAmount, paidAmount),
+      bookingPaymentApplyFilter(bookingMongoId, oldReceivedAmount, paidAmount, booking.rideStatus === "Completed" && isPeriodicRental(booking)),
           {
             $set: {
               ...progress.bookingPatch,

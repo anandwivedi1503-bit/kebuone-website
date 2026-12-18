@@ -4,7 +4,7 @@ import { isMongoTransactionUnsupported } from "@/lib/mongoTransaction";
 
 import { validateRiderPaymentAmount } from "@/lib/bookingReserveTimeout";
 import { CGST_RATE, SGST_RATE, getBookingRemainingAmount } from "@/lib/gst";
-import { gstForRentalPayment, isDeferredRental } from "@/lib/rentalPaymentSchedule";
+import { gstForRentalPayment, isDeferredRental, isPeriodicRental } from "@/lib/rentalPaymentSchedule";
 import { writeAudit } from "@/lib/writeAudit";
 import { notifyBookingPayment } from "@/lib/notify/bookingNotify";
 import { findBookingRider, syncBookingRiderId } from "@/lib/findBookingRider";
@@ -262,7 +262,7 @@ export async function applyStaffBookingPayment(
     const ownershipDone = Boolean(rtoPatch.ownershipTransferred);
 
     const updatedBooking = await Booking.findOneAndUpdate(
-      bookingPaymentApplyFilter(booking._id, oldReceivedAmount, paidAmount),
+      bookingPaymentApplyFilter(booking._id, oldReceivedAmount, paidAmount, booking.rideStatus === "Completed" && isPeriodicRental(booking)),
       {
         $set: {
           ...progress.bookingPatch,
