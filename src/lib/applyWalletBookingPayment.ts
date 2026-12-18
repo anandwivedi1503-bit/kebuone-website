@@ -3,7 +3,8 @@ import mongoose from "mongoose";
 import { isMongoTransactionUnsupported } from "@/lib/mongoTransaction";
 
 import { validateRiderPaymentAmount } from "@/lib/bookingReserveTimeout";
-import { CGST_RATE, SGST_RATE, getBookingRemainingAmount, gstShareForPayment } from "@/lib/gst";
+import { CGST_RATE, SGST_RATE, getBookingRemainingAmount } from "@/lib/gst";
+import { gstForRentalPayment, isDeferredRental } from "@/lib/rentalPaymentSchedule";
 import { writeAudit } from "@/lib/writeAudit";
 import { notifyBookingPayment } from "@/lib/notify/bookingNotify";
 import { findBookingRider, syncBookingRiderId } from "@/lib/findBookingRider";
@@ -243,12 +244,7 @@ export async function applyWalletBookingPayment(
     const { paymentStatus, rideStatus, pickupOTP } = progress;
     const taxOnPayment = isRentToOwnBooking(booking)
       ? gstOnRtoDailyPayment(paidAmount)
-      : gstShareForPayment({
-          rentalAmount: booking.rateApplied || booking.totalAmount,
-          gstAmount: booking.gstAmount,
-          previousReceived: oldReceivedAmount,
-          paidNow: paidAmount,
-        });
+      : gstForRentalPayment(booking, oldReceivedAmount, paidAmount);
     const transactionId = generateWalletTransactionId();
     const invoiceNumber = `INV-${new Date().getFullYear()}-${booking.bookingId}-W-${transactionId.slice(-8)}`;
 
@@ -307,7 +303,7 @@ export async function applyWalletBookingPayment(
     });
     const existingDepositHold = session ? await holdQuery.session(session) : await holdQuery;
 
-    if (!existingDepositHold && pendingAmount <= 0 && depositSettlement.securityDepositHeld > 0) {
+    if (!existingDepositHold && (pendingAmount <= 0 || isDeferredRental(booking)) && depositSettlement.securityDepositHeld > 0) {
       wallet.securityDepositHold = Math.max(
         Number(wallet.securityDepositHold || 0),
         depositSettlement.securityDepositHeld

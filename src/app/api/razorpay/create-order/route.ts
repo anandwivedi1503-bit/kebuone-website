@@ -17,6 +17,7 @@ import {
 } from "@/lib/gst";
 import { maybeSweepUnpaidBookings, runUnpaidBookingSweep } from "@/lib/jobs/releaseUnpaidBookings";
 import { openDueRtoInstallment } from "@/lib/rtoInstallmentCycle";
+import { isPeriodicRental } from "@/lib/rentalPaymentSchedule";
 import { clientIp, rateLimitAllowed } from "@/lib/rateLimit";
 import { applyWalletBookingPayment } from "@/lib/applyWalletBookingPayment";
 import { applyCapturedRazorpayPayment } from "@/lib/razorpay/applyCapturedPayment";
@@ -211,7 +212,7 @@ export async function POST(req: Request) {
     }
 
     if (
-      rider.currentBookingId &&
+      !(booking.rideStatus === "Completed" && isPeriodicRental(booking)) && rider.currentBookingId &&
       rider.currentBookingId !== booking.bookingId
     ) {
       return NextResponse.json(

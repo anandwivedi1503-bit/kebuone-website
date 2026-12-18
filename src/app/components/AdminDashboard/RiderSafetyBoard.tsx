@@ -73,9 +73,16 @@ export default function RiderSafetyBoard({ rows, onOpenIot }: Props) {
             <div className={`mt-3 flex flex-wrap gap-3 text-xs font-semibold ${urgent ? "text-white/90" : "text-slate-600"}`}>
               <span>
                 {row.hasPhoneGps
-                  ? `📍 Phone GPS ${row.riderPhoneLat?.toFixed(5)}, ${row.riderPhoneLng?.toFixed(5)}`
+                  ? `📍 ${row.riderPhoneGpsFresh ? "Live" : "Last known · stale"} phone GPS ${row.riderPhoneLat?.toFixed(5)}, ${row.riderPhoneLng?.toFixed(5)}`
                   : "📍 Phone GPS waiting (rider app)"}
               </span>
+              {row.hasPhoneGps && row.riderPhoneGpsAgeSeconds != null ? (
+                <span>
+                  {row.riderPhoneGpsFresh
+                    ? `Updated ${Math.max(0, Math.floor(row.riderPhoneGpsAgeSeconds / 60))}m ago`
+                    : "Phone GPS is offline; this is its last reported point"}
+                </span>
+              ) : null}
               {row.riderPhoneUpdatedAt ? (
                 <span>Updated {new Date(row.riderPhoneUpdatedAt).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })} IST</span>
               ) : null}

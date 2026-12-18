@@ -1,5 +1,6 @@
 import { validateRiderPaymentAmount } from "@/lib/bookingReserveTimeout";
-import { CGST_RATE, SGST_RATE, getBookingRemainingAmount, gstShareForPayment } from "@/lib/gst";
+import { CGST_RATE, SGST_RATE, getBookingRemainingAmount } from "@/lib/gst";
+import { gstForRentalPayment, isDeferredRental } from "@/lib/rentalPaymentSchedule";
 import { appendBoundedText } from "@/lib/listQuery";
 import Booking from "@/models/Booking";
 import Rider from "@/models/Rider";
@@ -299,12 +300,7 @@ export async function applyCapturedRazorpayPayment(
     const invoiceNumber = `INV-${new Date().getFullYear()}-${booking.bookingId}-${paymentIds[0].slice(-8)}`;
     const taxOnPayment = isRentToOwnBooking(booking)
       ? gstOnRtoDailyPayment(paidAmount)
-      : gstShareForPayment({
-          rentalAmount: booking.rateApplied || booking.totalAmount,
-          gstAmount: booking.gstAmount,
-          previousReceived: oldReceivedAmount,
-          paidNow: paidAmount,
-        });
+      : gstForRentalPayment(booking, oldReceivedAmount, paidAmount);
 
     // Atomic money ledger + booking balance (OTP-on-partial stays via nextPaymentProgress).
     let updatedBooking: typeof booking | null = null;
@@ -504,7 +500,7 @@ export async function applyCapturedRazorpayPayment(
       if (
         wallet &&
         !existingDepositHold &&
-        pendingAmount <= 0 &&
+        (pendingAmount <= 0 || isDeferredRental(booking)) &&
         depositSettlement.securityDepositHeld > 0
       ) {
         const holdAmount = depositSettlement.securityDepositHeld;

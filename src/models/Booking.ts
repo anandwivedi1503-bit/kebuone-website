@@ -170,6 +170,15 @@ chassisNumber: {
       default: "Daily",
     },
 
+    rentalPaymentMode: {
+      type: String,
+      enum: ["UPFRONT", "DAILY", "PERIOD_END", "TERM_END"],
+      default: "UPFRONT",
+    },
+    rentalConfirmedThrough: Date,
+    rentalContractTotal: Number,
+    rentalReturnCredit: { type: Number, default: 0 },
+
     // Immutable snapshot of the selected EVUDDY rental tier at booking time.
     rentalPlanId: {
       type: String,

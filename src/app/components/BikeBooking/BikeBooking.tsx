@@ -38,6 +38,7 @@ import { isUnpaidPrePaymentReserve } from "@/lib/unpaidPrePaymentReserve";
 import { formatVehicleStickerCode } from "@/lib/vehicleStickerCode";
 import { useHomeCatalog } from "../HomeCatalog/useHomeCatalog";
 import { rentalUnitLabel, rentalUnitLimit } from "@/lib/rentalSchedule";
+import { rentalPaymentMode as parseRentalPaymentMode, rentalPaymentSnapshot, type RentalPaymentMode } from "@/lib/rentalPaymentSchedule";
 import {
   minRiderPaymentInr,
   reserveExpiredMessage,
@@ -70,6 +71,9 @@ type MineBooking = {
   pickupHubName?: string;
   pickupCity?: string;
   rentalMode?: string;
+  rentalPaymentMode?: string;
+  actualRideStart?: string;
+  rentalConfirmedThrough?: string;
   rentalHours?: number;
   rentalUnits?: number;
   rentalPlanId?: string;
@@ -227,6 +231,10 @@ const [loading, setLoading] = useState(true);
   const [rentalPlanId, setRentalPlanId] = useState(
     () => rentalPlanById(loadRentalDraft()?.rentalPlanId)?.id || "lite",
   );
+  const [rentalPaymentMode, setRentalPaymentMode] = useState<RentalPaymentMode>("UPFRONT");
+  const [rentalStart, setRentalStart] = useState<string | undefined>();
+  const [rentalConfirmedThrough, setRentalConfirmedThrough] = useState<string | undefined>();
+  const [, setScheduleClock] = useState(0);
   const [rentalUnits, setRentalUnits] = useState(() => {
     const draft = loadRentalDraft();
     const n = Number(draft?.rentalUnits ?? draft?.rentalHours ?? 1);
@@ -340,6 +348,9 @@ const [pickupOtp, setPickupOtp] = useState("");
     bookingIdRef.current = String(active.bookingId || "");
     bookingMongoIdRef.current = String(active._id || "");
     setBookingDone(true);
+    setRentalPaymentMode(parseRentalPaymentMode(active.rentalPaymentMode));
+    setRentalStart(active.actualRideStart);
+    setRentalConfirmedThrough(active.rentalConfirmedThrough);
     setStep(4);
     setCity(String(active.pickupCity || city || ""));
     setHub(String(active.startHub || active.pickupHubName || hub || ""));
@@ -376,10 +387,11 @@ const [pickupOtp, setPickupOtp] = useState("");
     const pending = Number(active.pendingAmount || 0);
     setBookingTotal(due || received + pending);
     setPaidAmount(received);
-    setPendingAmount(mode === "completed" ? 0 : pending);
-    const payDue = mode === "completed" ? 0 : pending > 0.009 ? pending : due || 0;
+    const completedBalance = mode === "completed" && ["DAILY", "PERIOD_END"].includes(active.rentalPaymentMode || "") ? pending : 0;
+    setPendingAmount(mode === "completed" ? completedBalance : pending);
+    const payDue = mode === "completed" ? completedBalance : pending > 0.009 ? pending : due || 0;
     if (!paymentAmountEditedRef.current) {
-      if (mode !== "completed" && payDue > 0.009) {
+      if (payDue > 0.009) {
       const bounds = minRiderPaymentInr({
         paymentDue: due || payDue,
         securityDeposit: active.securityDeposit,
@@ -389,16 +401,22 @@ const [pickupOtp, setPickupOtp] = useState("");
         totalAmount: active.totalAmount,
         gstAmount: active.gstAmount,
         firstRideFree: active.firstRideFree === true,
+        rentalMode: active.rentalMode,
+        rentalPaymentMode: active.rentalPaymentMode,
+        actualRideStart: active.actualRideStart,
+        rentalConfirmedThrough: active.rentalConfirmedThrough,
+        rideStatus: ride,
       }, { pickupOtpTestMode: testMode });
       setPaymentAmount(
-        String(bounds.firstPayment && bounds.min > 0 ? bounds.min : payDue)
+        String(parseRentalPaymentMode(active.rentalPaymentMode) !== "UPFRONT"
+          ? rentalPaymentSnapshot(active).dueNow : bounds.firstPayment && bounds.min > 0 ? bounds.min : payDue)
       );
       } else {
         setPaymentAmount(String(payDue));
       }
     }
     setBookingPaymentStatus(String(active.paymentStatus || "Pending"));
-    setPaymentSuccess(mode === "completed" || (pending <= 0.009 && received > 0));
+    setPaymentSuccess((mode === "completed" && completedBalance <= 0.009) || (pending <= 0.009 && received > 0));
     setRideStatus(ride);
     setBatterySwapsUsed(Math.max(0, Number(active.batterySwapsUsed || 0)));
     setBatterySwapsIncluded(Math.max(0, Number(active.batterySwapsIncluded || 0)));
@@ -772,12 +790,14 @@ useEffect(() => {
         Boolean(lastCompleted?._id) &&
         (String(lastCompleted?._id) === bookingMongoIdRef.current ||
           String(lastCompleted?.bookingId || "") === bookingIdRef.current);
+      const outstandingReturn = Number(lastCompleted?.pendingAmount || 0) > 0.009 &&
+        ["DAILY", "PERIOD_END"].includes(lastCompleted?.rentalPaymentMode || "");
       if (
-        isRecentCompletedRide(lastCompleted) &&
+        outstandingReturn || (isRecentCompletedRide(lastCompleted) &&
         (sameCompleted ||
           shouldPresentCompletedRide(
             lastCompleted?.completedAt || lastCompleted?.actualRideEnd
-          ))
+          )))
       ) {
         hydrateFromMine(lastCompleted as MineBooking, "completed");
         try {
@@ -1069,7 +1089,23 @@ const payableAmount =
   bookingTotal > 0
     ? bookingTotal
     : Number((tax.totalWithGst + selectedSecurityDeposit).toFixed(2));
-const amountDue = bookingDone ? pendingAmount : payableAmount;
+const deferredRental = bookingDone && !isRentToOwn && rentalMode !== "Hourly" && rentalPaymentMode !== "UPFRONT";
+const periodicRental = deferredRental && ["DAILY", "PERIOD_END"].includes(rentalPaymentMode);
+const schedule = rentalPaymentSnapshot({ rentalPaymentMode, rentalMode, rentalUnits,
+  firstRideFree: firstRideDiscountApplied, actualRideStart: rentalStart, rentalConfirmedThrough,
+  rideStatus, paymentDue: payableAmount, securityDeposit, securityDepositHeld, receivedAmount: paidAmount });
+useEffect(() => {
+  if (rentalMode === "Daily" && rentalPaymentMode === "PERIOD_END") setRentalPaymentMode("DAILY");
+}, [rentalMode, rentalPaymentMode]);
+useEffect(() => {
+  if (deferredRental && !paymentAmountEditedRef.current) setPaymentAmount(String(schedule.dueNow));
+}, [deferredRental, schedule.dueNow]);
+useEffect(() => {
+  if (!periodicRental || rideStatus !== "In Ride") return;
+  const timer = window.setInterval(() => setScheduleClock((n) => n + 1), 15000);
+  return () => window.clearInterval(timer);
+}, [periodicRental, rideStatus]);
+const amountDue = bookingDone ? (deferredRental ? schedule.dueNow : pendingAmount) : payableAmount;
 const pickupPaymentBounds = minRiderPaymentInr({
   paymentDue: payableAmount,
   securityDeposit: selectedSecurityDeposit,
@@ -1079,10 +1115,12 @@ const pickupPaymentBounds = minRiderPaymentInr({
   totalAmount: rentalAmount,
   gstAmount: tax.gstAmount,
   firstRideFree: firstRideDiscountApplied,
+  rentalMode: isRentToOwn ? "Rent To Own" : rentalMode,
+  rentalPaymentMode, actualRideStart: rentalStart, rentalConfirmedThrough, rideStatus, securityDepositHeld,
 }, { pickupOtpTestMode });
 const pickupPaymentMet = !pickupPaymentBounds.firstPayment;
 const remainingPayLocked =
-  bookingDone && (isRentToOwn || pickupPaymentMet);
+  bookingDone && !deferredRental && (isRentToOwn || pickupPaymentMet);
 const riderPayBounds = remainingPayLocked
   ? {
       min: Number(pendingAmount || 0),
@@ -1289,7 +1327,7 @@ setStep(2);
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
           "X-Evuddy-Client": "web",
-          "X-Evuddy-Client-Capabilities": "pickupCityAck,firstPaymentHalfRental",
+          "X-Evuddy-Client-Capabilities": "pickupCityAck,firstPaymentHalfRental,rentalPostpaid",
         },
         body: JSON.stringify({
           bookingRequestId: crypto.randomUUID(),
@@ -1312,6 +1350,7 @@ hubAliases: [
 city,
 pickupCity: city,
 rentalMode,
+          rentalPaymentMode: rentalMode === "Hourly" || isRentToOwn ? "UPFRONT" : rentalPaymentMode,
           rentalPlanId: rentalMode === "Hourly" ? undefined : rentalPlanId,
           securityDeposit: selectedSecurityDeposit,
 rentalHours: rentalMode === "Hourly" ? rentalUnits : undefined,
@@ -1374,6 +1413,8 @@ referenceBy,
       setBookingTotal(reservedTotal);
       setPendingAmount(Number(bookingData.data.pendingAmount || reservedTotal));
       const firstBounds = minRiderPaymentInr({
+        rentalMode,
+        rentalPaymentMode: rentalMode === "Hourly" || isRentToOwn ? "UPFRONT" : rentalPaymentMode,
         paymentDue: reservedTotal,
         securityDeposit: bookingData.data.securityDeposit ?? securityDeposit,
         receivedAmount: 0,
@@ -1487,6 +1528,7 @@ referenceBy,
         totalAmount: rentalAmount,
         gstAmount: tax.gstAmount,
         rentalMode: isRentToOwn ? "Rent To Own" : rentalMode,
+        rentalPaymentMode, rideStatus, actualRideStart: rentalStart, rentalConfirmedThrough, securityDepositHeld,
         firstRideFree: firstRideDiscountApplied,
       },
       payNow,
@@ -1752,6 +1794,7 @@ referenceBy,
       totalAmount: rentalAmount,
       gstAmount: tax.gstAmount,
       rentalMode: isRentToOwn ? "Rent To Own" : rentalMode,
+      rentalPaymentMode, rideStatus, actualRideStart: rentalStart, rentalConfirmedThrough, securityDepositHeld,
       firstRideFree:
         typeof bookingRecord.firstRideFree === "boolean"
           ? bookingRecord.firstRideFree
@@ -1828,7 +1871,10 @@ referenceBy,
       paymentAmountEditedRef.current = false;
       setPaymentAmount(
         String(
-          nextPickupBounds.firstPayment
+          deferredRental ? rentalPaymentSnapshot({ rentalPaymentMode, rentalMode, rentalUnits,
+            firstRideFree: firstRideDiscountApplied, actualRideStart: rentalStart, rideStatus,
+            rentalConfirmedThrough, paymentDue: due, securityDeposit, securityDepositHeld, receivedAmount: received }).dueNow
+            : nextPickupBounds.firstPayment
             ? nextPickupBounds.min
             : Number(remaining.toFixed(2))
         )
@@ -1879,6 +1925,21 @@ referenceBy,
     } catch {
       setOtpSmsStatus("SMS could not be sent. Use the OTP on this page.");
     }
+  };
+
+  const confirmRentalPeriod = async () => {
+    setRideSwipeBusy(true);
+    setError("");
+    try {
+      const token = await auth.currentUser?.getIdToken(true);
+      if (!token) throw new Error("Sign in again to confirm the next period.");
+      const response = await fetch("/api/rider/rental-continue", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || "Unable to confirm the next period.");
+      setRentalConfirmedThrough(data.rentalConfirmedThrough);
+      setMessage("Next rental period confirmed.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Unable to confirm the next period."); }
+    finally { setRideSwipeBusy(false); }
   };
 
   const swipeRide = async (path: "/api/rides/rider-start" | "/api/rides/rider-end") => {
@@ -2704,6 +2765,30 @@ cursor-pointer
                   </div>
                 )}
 
+                {!isRentToOwn && rentalMode !== "Hourly" && (
+                  <section className="mb-5 rounded-2xl border border-emerald-200 bg-white p-4">
+                    <h3 className="font-bold text-slate-900">When would you like to pay rent?</h3>
+                    <p className="mt-1 text-xs text-slate-600">The refundable security deposit is due before pickup.</p>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {([
+                        ["UPFRONT", "At booking", "Pay the full rental now"],
+                        ["DAILY", "At the end of each day", "Pay each day as it ends"],
+                        ...(rentalMode === "Daily" ? [] : [["PERIOD_END", `At the end of each ${rentalMode === "Weekly" ? "week" : "month"}`, "Pay for each plan period"]]),
+                        ["TERM_END", "At the end of the booked term", "Pay the remaining rent before returning"],
+                      ] as [RentalPaymentMode, string, string][]).map(([value, label, detail]) => (
+                        <button key={value} type="button" aria-pressed={rentalPaymentMode === value}
+                          onClick={() => setRentalPaymentMode(value)}
+                          className={`rounded-xl border p-3 text-left ${rentalPaymentMode === value ? "border-emerald-600 bg-emerald-50" : "border-slate-200"}`}>
+                          <span className="block text-sm font-bold text-slate-900">{label}</span>
+                          <span className="mt-1 block text-xs text-slate-600">{detail}</span>
+                        </button>
+                      ))}
+                    </div>
+                    {rentalPaymentMode !== "UPFRONT" && <p className="mt-3 text-xs text-slate-600">
+                      {rentalPaymentMode === "TERM_END" ? "The full booked term is due before the ride end OTP." : "Started periods are charged on early return. Any outstanding balance remains due."}
+                    </p>}
+                  </section>
+                )}
                 <div className="mb-5 rounded-2xl border border-[#18B368]/15 bg-[#F4FFF8] px-4 py-4">
                   <p className="text-sm font-semibold text-[#0F172A]">
                     {rentalMode === "Hourly" ? "How many hours?" : "Plan length"}
@@ -3337,7 +3422,9 @@ PAYMENT AMOUNT
 
 </p>
 <p className="mt-2 text-sm text-slate-500">
-  {remainingPayLocked
+  {deferredRental
+    ? `Due now ${formatINR(schedule.dueNow)} · contract balance ${formatINR(schedule.remaining)}. You may pay ahead.`
+    : remainingPayLocked
     ? "Remaining amount due."
     : firstRideDiscountApplied
       ? firstRidePaymentNote
@@ -3406,7 +3493,7 @@ focus:ring-[#18B368]/10
                 <>
                 <button
                   type="button"
-                  disabled={amountDue <= 0 || paymentLoading}
+                  disabled={(deferredRental ? Number(paymentAmount) <= 0 : amountDue <= 0) || paymentLoading}
                   onClick={payWithRazorpay}
                   className={`${BOOKING_BTN_PRIMARY} mt-7`}
                 >
@@ -3425,6 +3512,11 @@ focus:ring-[#18B368]/10
                 </>
                 ) : null}
 
+                {bookingDone && rideStatus === "Completed" && periodicRental && schedule.dueNow > 0.009 && (
+                  <button type="button" disabled={paymentLoading} onClick={payWithRazorpay} className={BOOKING_BTN_PRIMARY}>
+                    Pay final balance {formatINR(schedule.dueNow)}
+                  </button>
+                )}
                 {bookingDone && rideStatus === "Completed" ? (
                   <div className="mt-2 space-y-4 sm:mt-4">
                     <div className="overflow-hidden rounded-[28px] border border-emerald-200/80 bg-[radial-gradient(circle_at_top_right,_rgba(24,179,104,0.22),_transparent_45%),linear-gradient(165deg,#042117_0%,#0B1B16_48%,#0f2a22_100%)] px-4 py-7 text-left text-white shadow-[0_24px_70px_rgba(11,27,22,0.32)] sm:rounded-[32px] sm:px-7 sm:py-9">
@@ -3551,7 +3643,12 @@ focus:ring-[#18B368]/10
                       </div>
                     ) : null}
 
-                    {rideStatus === "In Ride" && pendingAmount > 0.009 ? (
+                    {rideStatus === "In Ride" && periodicRental && schedule.continuationRequired && schedule.dueNow <= 0.009 && (
+                      <button type="button" disabled={rideSwipeBusy} onClick={() => void confirmRentalPeriod()} className={BOOKING_BTN_PRIMARY}>
+                        Confirm next rental period
+                      </button>
+                    )}
+                    {rideStatus === "In Ride" && !periodicRental && (deferredRental ? schedule.dueNow : pendingAmount) > 0.009 ? (
                       <p className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900">
                         {isRentToOwn
                           ? `Today’s Rent to Own ${formatINR(pendingAmount)} (GST included) is due. Pay here or as cash at the yard. Keep the scooter — no ride-end OTP.`
@@ -3576,7 +3673,7 @@ focus:ring-[#18B368]/10
                           Resend OTP SMS
                         </button>
                       </div>
-                    ) : rideStatus === "In Ride" && pendingAmount <= 0.009 && !isRentToOwn ? (
+                    ) : rideStatus === "In Ride" && (pendingAmount <= 0.009 || periodicRental) && !isRentToOwn ? (
                       <div className="space-y-3">
                         <RideSwipeControl
                           label="Slide to end ride"

@@ -1523,7 +1523,7 @@ className="rounded-lg bg-blue-600 px-3 py-2 text-white font-semibold"
 View
 </button>
 
-{Number(booking.pendingAmount || 0) > 0.009 ? (
+{Number(booking.pendingAmount || 0) > 0.009 && !["DAILY", "PERIOD_END"].includes(booking.rentalPaymentMode) ? (
   <div className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs font-semibold text-amber-900">
     Remaining {rupees(booking.pendingAmount)}. Collect cash at yard or rider pays on Book EV. Ride end OTP only after ₹0 pending.
   </div>
@@ -2095,6 +2095,14 @@ OTP Details
 
 </div>
 
+<BatteryEvidencePanel bookingId={String(selectedBooking.bookingId || "")} />
+{Number(selectedBooking.rentalReturnCredit || 0) > 0.009 && (
+  <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+    <strong>Early return credit review: {rupees(selectedBooking.rentalReturnCredit)}</strong>
+    <p className="mt-1">Prepaid rent exceeded the charge for periods used. Review the credit and any tax adjustment before issuing a refund.</p>
+  </div>
+)}
+
 <div className="rounded-2xl border p-5">
 
 <h3 className="mb-4 text-xl font-bold text-[#18B368]">
@@ -2373,7 +2381,9 @@ Booking :
 <p className="mt-2 text-sm leading-6 text-slate-600">Read the scooter’s display at return. EVUDDY will compare it with the handover reading only when the fitted battery ID matches.</p>
 {Number(selectedEndRideBooking.pendingAmount || 0) > 0 ? (
   <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-    Remaining due {rupees(selectedEndRideBooking.pendingAmount)}. Ride end OTP is issued only after this is paid on Book EV.
+    {["DAILY", "PERIOD_END"].includes(selectedEndRideBooking.rentalPaymentMode)
+      ? "Periodic rental: accept the return and collect the final balance after the used periods are calculated."
+      : `Remaining due ${rupees(selectedEndRideBooking.pendingAmount)}. Ride end OTP is issued only after this is paid on Book EV.`}
   </p>
 ) : null}
 

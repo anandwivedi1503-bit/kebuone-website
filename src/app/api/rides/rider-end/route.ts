@@ -6,6 +6,7 @@ import { generateSixDigitOtp, isOtpExpired, rideEndOtpExpiry } from "@/lib/otp";
 import { isRentToOwnBooking } from "@/lib/rtoInstallmentCycle";
 import { getOwnedActiveBooking } from "@/lib/ownedActiveBooking";
 import { writeAudit } from "@/lib/writeAudit";
+import { isPeriodicRental } from "@/lib/rentalPaymentSchedule";
 
 export const runtime = "nodejs";
 
@@ -43,7 +44,7 @@ export async function POST(req: Request) {
       );
     }
 
-    if (pending > 0.009) {
+    if (pending > 0.009 && !isPeriodicRental(booking)) {
       return NextResponse.json(
         {
           success: false,

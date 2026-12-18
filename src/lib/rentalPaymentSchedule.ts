@@ -1,0 +1,122 @@
+import { gstBreakdownInclusive, gstShareForPayment, money } from "@/lib/gst";
+import { MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
+
+export const RENTAL_PAYMENT_MODES = ["UPFRONT", "DAILY", "PERIOD_END", "TERM_END"] as const;
+export type RentalPaymentMode = (typeof RENTAL_PAYMENT_MODES)[number];
+
+export function rentalPaymentMode(value: unknown): RentalPaymentMode {
+  const mode = String(value || "").toUpperCase();
+  return RENTAL_PAYMENT_MODES.find((item) => item === mode) || "UPFRONT";
+}
+
+type ScheduleBooking = {
+  rentalPaymentMode?: unknown;
+  rentalMode?: unknown;
+  rentalUnits?: unknown;
+  firstRideFree?: unknown;
+  actualRideStart?: Date | string | null;
+  rideStatus?: unknown;
+  rentalConfirmedThrough?: Date | string | null;
+  paymentDue?: unknown;
+  securityDeposit?: unknown;
+  securityDepositHeld?: unknown;
+  receivedAmount?: unknown;
+  rateApplied?: unknown;
+  totalAmount?: unknown;
+  gstAmount?: unknown;
+};
+
+function scheduledDeposit(booking: ScheduleBooking, total: number) {
+  const required = Math.min(total, money(booking.securityDeposit));
+  const held = money(booking.securityDepositHeld);
+  return held + 0.009 >= Math.min(required, MINIMUM_SECURITY_DEPOSIT)
+    ? Math.min(required, held) : required;
+}
+
+export function isDeferredRental(booking: ScheduleBooking) {
+  return ["Daily", "Weekly", "Monthly"].includes(String(booking.rentalMode || "")) &&
+    rentalPaymentMode(booking.rentalPaymentMode) !== "UPFRONT";
+}
+
+// The agreed price remains fixed. Scheduled charges use the actual ride start,
+// with the free first day removed and rounding reconciled to the contract total.
+export function rentalPaymentSnapshot(booking: ScheduleBooking, now = Date.now()) {
+  const mode = rentalPaymentMode(booking.rentalPaymentMode);
+  const total = money(booking.paymentDue);
+  const received = money(booking.receivedAmount);
+  const deposit = scheduledDeposit(booking, total);
+  const remaining = money(Math.max(0, total - received));
+  if (!isDeferredRental(booking)) {
+    return { mode, dueNow: remaining, nextDueAt: null as string | null, remaining, continuationRequired: false, continueThrough: null as string | null };
+  }
+  if (booking.rideStatus === "Completed") return { mode, dueNow: remaining, nextDueAt: null as string | null, remaining, continuationRequired: false, continueThrough: null as string | null };
+  const unitDays = booking.rentalMode === "Weekly" ? 7 : booking.rentalMode === "Monthly" ? 30 : 1;
+  const units = Math.max(1, Math.round(Number(booking.rentalUnits) || 1));
+  const days = unitDays * units;
+  const freeDays = booking.firstRideFree === true ? 1 : 0;
+  const paidDays = Math.max(0, days - freeDays);
+  const start = booking.actualRideStart ? new Date(booking.actualRideStart).getTime() : NaN;
+  const elapsed = Number.isFinite(start) ? Math.max(0, Math.floor((now - start) / 86400000)) : 0;
+  const interval = mode === "DAILY" ? 1 : mode === "PERIOD_END" ? unitDays : days;
+  const completedDays = Math.min(days, Math.floor(elapsed / interval) * interval);
+  const chargedDays = Math.max(0, completedDays - freeDays);
+  const rent = money(Math.max(0, total - deposit));
+  const accrued = paidDays ? money(rent * chargedDays / paidDays) : 0;
+  const depositDue = Math.min(deposit, MINIMUM_SECURITY_DEPOSIT);
+  const dueNow = Math.min(remaining, money(Math.max(0, depositDue + accrued - received)));
+  const nextDay = Math.min(days, (Math.floor(elapsed / interval) + 1) * interval);
+  const nextDueAt = Number.isFinite(start) && elapsed < days && rent > accrued
+    ? new Date(start + nextDay * 86400000).toISOString() : null;
+  const confirmed = booking.rentalConfirmedThrough ? new Date(booking.rentalConfirmedThrough).getTime() : start + interval * 86400000;
+  const continuationRequired = booking.rideStatus === "In Ride" && (mode === "DAILY" || mode === "PERIOD_END") &&
+    Number.isFinite(start) && elapsed < days && now >= confirmed;
+  const continueThrough = continuationRequired ? new Date(start + nextDay * 86400000).toISOString() : null;
+  return { mode, dueNow, nextDueAt, remaining, continuationRequired, continueThrough };
+}
+
+// Periodic plans charge each started day/week/month on an early return.
+// Any prepaid excess is recorded for a credit review; no refund is issued here.
+export function periodicRentalReturnPatch(booking: ScheduleBooking, returnedAt: Date) {
+  const mode = rentalPaymentMode(booking.rentalPaymentMode);
+  if (!isDeferredRental(booking) || (mode !== "DAILY" && mode !== "PERIOD_END")) return {};
+  const start = booking.actualRideStart ? new Date(booking.actualRideStart).getTime() : NaN;
+  if (!Number.isFinite(start)) return {};
+  const unitDays = booking.rentalMode === "Weekly" ? 7 : booking.rentalMode === "Monthly" ? 30 : 1;
+  const days = unitDays * Math.max(1, Math.round(Number(booking.rentalUnits) || 1));
+  const interval = mode === "DAILY" ? 1 : unitDays;
+  const elapsedDays = Math.max(1, Math.ceil((returnedAt.getTime() - start) / 86400000));
+  const usedDays = Math.min(days, Math.ceil(elapsedDays / interval) * interval);
+  const freeDays = booking.firstRideFree === true ? 1 : 0;
+  const paidDays = Math.max(0, days - freeDays);
+  const original = money(booking.paymentDue);
+  const deposit = scheduledDeposit(booking, original);
+  const rent = money(Math.max(0, original - deposit));
+  const earned = paidDays ? money(rent * Math.max(0, usedDays - freeDays) / paidDays) : 0;
+  const finalDue = money(deposit + earned);
+  const received = money(booking.receivedAmount);
+  const pending = money(Math.max(0, finalDue - received));
+  const tax = gstBreakdownInclusive(earned);
+  return { rentalContractTotal: original, rentalReturnCredit: money(Math.max(0, received - finalDue)),
+    paymentDue: finalDue, pendingAmount: pending, paymentStatus: pending <= 0 ? "Paid" : "Partial",
+    rateApplied: tax.taxableAmount, totalAmount: tax.taxableAmount, gstAmount: tax.gstAmount,
+    cgstAmount: tax.cgstAmount, sgstAmount: tax.sgstAmount };
+}
+
+export function isPeriodicRental(booking: ScheduleBooking) {
+  return isDeferredRental(booking) && ["DAILY", "PERIOD_END"].includes(rentalPaymentMode(booking.rentalPaymentMode));
+}
+
+// For deferred rentals the deposit is collected first and is not taxable rent.
+export function gstForRentalPayment(booking: ScheduleBooking, previousReceived: unknown, paidNow: unknown) {
+  if (!isDeferredRental(booking)) {
+    return gstShareForPayment({ rentalAmount: booking.rateApplied || booking.totalAmount,
+      gstAmount: booking.gstAmount, previousReceived, paidNow });
+  }
+  const deposit = scheduledDeposit(booking, money(booking.paymentDue));
+  const previous = money(previousReceived);
+  const paid = money(paidNow);
+  const previousRent = money(Math.max(0, previous - deposit));
+  const paidRent = money(Math.max(0, previous + paid - deposit) - previousRent);
+  return gstShareForPayment({ rentalAmount: booking.rateApplied || booking.totalAmount,
+    gstAmount: booking.gstAmount, previousReceived: previousRent, paidNow: paidRent });
+}

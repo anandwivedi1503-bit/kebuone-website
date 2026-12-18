@@ -41,6 +41,7 @@ import { maybeSweepUnpaidBookings } from "@/lib/jobs/releaseUnpaidBookings";
 import { getVehicleStickerCode } from "@/lib/vehicleStickerCode";
 import { riderQualifiesForFirstRideFree } from "@/lib/firstRide";
 import { rentalUnitLimit } from "@/lib/rentalSchedule";
+import { RENTAL_PAYMENT_MODES, rentalPaymentMode, rentalPaymentSnapshot } from "@/lib/rentalPaymentSchedule";
 import { cancelUnpaidPrePaymentReserveInSession } from "@/lib/cancelUnpaidPrePaymentReserve";
 import { isUnpaidPrePaymentReserve } from "@/lib/unpaidPrePaymentReserve";
 import {
@@ -90,6 +91,8 @@ function bookingClientPayload(booking: {
   rtoCertificateNumber?: string;
   pickupOTP?: string;
   rentalMode?: string;
+  rentalPaymentMode?: string;
+  rentalConfirmedThrough?: Date | string | null;
   rentalPlanId?: string;
   rentalUnits?: number;
   rateApplied?: number;
@@ -133,6 +136,8 @@ function bookingClientPayload(booking: {
     rtoCertificateNumber: booking.rtoCertificateNumber,
     pickupOTP: booking.pickupOTP,
     rentalMode: booking.rentalMode,
+    rentalPaymentMode: booking.rentalPaymentMode || "UPFRONT",
+    rentalPayment: rentalPaymentSnapshot(booking),
     rentalPlanId: booking.rentalPlanId,
     rentalUnits: booking.rentalUnits,
     rateApplied: booking.rateApplied,
@@ -374,6 +379,7 @@ export async function POST(req: Request) {
     session.startTransaction();
 
     const body = await req.json();
+    const clientCapabilities = String(req.headers.get("x-evuddy-client-capabilities") || "").toLowerCase();
     const submittedName = clean(body.userName);
     let userName = submittedName;
     const userPhone = normalizeIndianPhone(body.userPhone);
@@ -390,6 +396,8 @@ const hubAliases = Array.from(
   )
 );
     const rentalMode = clean(body.rentalMode);
+    const requestedPaymentMode = clean(body.rentalPaymentMode).toUpperCase() || "UPFRONT";
+    const selectedPaymentMode = rentalPaymentMode(requestedPaymentMode);
     const requestedRentalPlanId = clean(body.rentalPlanId).toLowerCase();
     const requestedRentalPlan = managedRentalPlans.find((plan) => plan.id === requestedRentalPlanId);
     const rentalHoursRaw = Number(body.rentalHours);
@@ -422,6 +430,11 @@ const hubAliases = Array.from(
     const isAdminRequest = actor.actor === "admin";
 
     const errors: string[] = [];
+    if (!(RENTAL_PAYMENT_MODES as readonly string[]).includes(requestedPaymentMode) ||
+      (selectedPaymentMode !== "UPFRONT" && (!clientCapabilities.includes("rentalpostpaid") ||
+        !["Daily", "Weekly", "Monthly"].includes(rentalMode)))) {
+      errors.push("This rental payment schedule is unavailable for this booking.");
+    }
     if (
       ["Daily", "Weekly", "Monthly"].includes(rentalMode) &&
       (!Number.isFinite(requestedRentalUnits) ||
@@ -1160,6 +1173,7 @@ new mongoose.Types.ObjectId().toString(),
         "RTO",
 
       rentalMode,
+      rentalPaymentMode: selectedPaymentMode,
 
       rentalPlanId:
         rentalPlan?.id ||
@@ -1342,6 +1356,7 @@ void writeAudit({
   pendingAmount: booking.pendingAmount,
   data: {
     ...booking,
+    rentalPayment: rentalPaymentSnapshot(booking),
     pickupOtpTestMode: isPickupOtpTestRider({ userPhone: booking.userPhone }),
   },
 });
