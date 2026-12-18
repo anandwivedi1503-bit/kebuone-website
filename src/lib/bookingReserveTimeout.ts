@@ -1,5 +1,6 @@
 import { getBookingPayableAmount, getBookingRemainingAmount, money } from "@/lib/gst";
 import { isRentToOwnBooking } from "@/lib/rtoInstallmentCycle";
+import { isDeferredRental, rentalPaymentSnapshot } from "@/lib/rentalPaymentSchedule";
 import { pickupPaymentThreshold } from "@/lib/pickupPaymentRule";
 import { MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 import { isUnpaidPrePaymentReserve, type UnpaidReserveBooking } from "@/lib/unpaidPrePaymentReserve";
@@ -71,6 +72,14 @@ export function minRiderPaymentInr(
   }
 
   const received = money(booking.receivedAmount);
+  if (isDeferredRental(booking)) {
+    const dueNow = rentalPaymentSnapshot(booking).dueNow;
+    return {
+      min: Math.min(remaining, Math.max(1, dueNow)),
+      max: remaining,
+      firstPayment: received + 0.009 < pickupPaymentThreshold(booking),
+    };
+  }
   const rentalTotal = bookingRentalDueTotal(booking);
   const pickupMinimumTotal = options?.allowAdminPartialDeposit
     ? money(Math.min(getBookingPayableAmount(booking), rentalTotal + MINIMUM_SECURITY_DEPOSIT))

@@ -3,7 +3,8 @@ import mongoose from "mongoose";
 import { isMongoTransactionUnsupported } from "@/lib/mongoTransaction";
 
 import { validateRiderPaymentAmount } from "@/lib/bookingReserveTimeout";
-import { CGST_RATE, SGST_RATE, getBookingRemainingAmount, gstShareForPayment } from "@/lib/gst";
+import { CGST_RATE, SGST_RATE, getBookingRemainingAmount } from "@/lib/gst";
+import { gstForRentalPayment, isDeferredRental, isPeriodicRental } from "@/lib/rentalPaymentSchedule";
 import { writeAudit } from "@/lib/writeAudit";
 import { notifyBookingPayment } from "@/lib/notify/bookingNotify";
 import { findBookingRider, syncBookingRiderId } from "@/lib/findBookingRider";
@@ -178,12 +179,7 @@ export async function applyStaffBookingPayment(
     const collectedAt = new Date();
     const taxOnPayment = isRentToOwnBooking(booking)
       ? gstOnRtoDailyPayment(paidAmount)
-      : gstShareForPayment({
-          rentalAmount: booking.rateApplied || booking.totalAmount,
-          gstAmount: booking.gstAmount,
-          previousReceived: oldReceivedAmount,
-          paidNow: paidAmount,
-        });
+      : gstForRentalPayment(booking, oldReceivedAmount, paidAmount);
 
     const cashTxn = {
       transactionId,
@@ -228,7 +224,7 @@ export async function applyStaffBookingPayment(
     });
     const wallet = session ? await walletQuery.session(session) : await walletQuery;
 
-    if (wallet && pendingAmount <= 0 && depositSettlement.securityDepositHeld > 0) {
+    if (wallet && (pendingAmount <= 0 || isDeferredRental(booking)) && depositSettlement.securityDepositHeld > 0) {
       const holdQuery = WalletTransaction.findOne({
         bookingId: booking.bookingId,
         transactionType: "Security Deposit Hold",
@@ -266,7 +262,7 @@ export async function applyStaffBookingPayment(
     const ownershipDone = Boolean(rtoPatch.ownershipTransferred);
 
     const updatedBooking = await Booking.findOneAndUpdate(
-      bookingPaymentApplyFilter(booking._id, oldReceivedAmount, paidAmount),
+      bookingPaymentApplyFilter(booking._id, oldReceivedAmount, paidAmount, booking.rideStatus === "Completed" && isPeriodicRental(booking)),
       {
         $set: {
           ...progress.bookingPatch,

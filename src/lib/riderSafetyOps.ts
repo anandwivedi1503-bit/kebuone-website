@@ -22,6 +22,8 @@ export type RiderSafetyRow = {
   riderPhoneLng: number | null;
   riderPhoneUpdatedAt: string | null;
   hasPhoneGps: boolean;
+  riderPhoneGpsFresh: boolean;
+  riderPhoneGpsAgeSeconds: number | null;
 };
 
 export function alertLevelForMinutes(minutes: number): RiderSafetyAlertLevel {
@@ -88,11 +90,10 @@ export async function listRiderSafetyForAdmin(
       updatedAt <= Date.now() + 2 * 60_000 &&
       Date.now() - updatedAt <= 5 * 60_000;
     const hasPhoneGps =
-      gpsIsFresh &&
+      row.riderPhoneLat != null && row.riderPhoneLng != null &&
       Number.isFinite(lat) &&
       Number.isFinite(lng) &&
-      lat !== 0 &&
-      lng !== 0;
+      Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0);
     const actualEnd = row.actualRideStart
       ? rentalEndAtStart(
           new Date(row.actualRideStart),
@@ -122,6 +123,9 @@ export async function listRiderSafetyForAdmin(
         ? new Date(row.riderPhoneUpdatedAt).toISOString()
         : null,
       hasPhoneGps,
+      riderPhoneGpsFresh: hasPhoneGps && gpsIsFresh,
+      riderPhoneGpsAgeSeconds: hasPhoneGps && Number.isFinite(updatedAt)
+        ? Math.max(0, Math.floor((Date.now() - updatedAt) / 1000)) : null,
     };
   });
 

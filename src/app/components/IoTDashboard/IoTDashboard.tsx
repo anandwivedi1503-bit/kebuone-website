@@ -99,6 +99,8 @@ type IoTRow = {
 
 type RiderSafetyRow = {
   hasPhoneGps?: boolean;
+  riderPhoneGpsFresh?: boolean;
+  riderPhoneUpdatedAt?: string | null;
   riderPhoneLat?: number | string | null;
   riderPhoneLng?: number | string | null;
   alertLevel?: string | null;
@@ -706,7 +708,7 @@ useEffect(() => {
       ...phonePins.map((r) => ({
         kind: "rider" as const,
         position: { lat: Number(r.riderPhoneLat), lng: Number(r.riderPhoneLng) },
-        fresh: true,
+        fresh: r.riderPhoneGpsFresh === true,
         rider: r,
       })),
     ];
@@ -746,7 +748,7 @@ useEffect(() => {
           const staleCount = vehiclePoints.length - freshCount;
           const isCluster = group.length > 1;
           const fillColor = isCluster ? "#0A1134" : group[0].kind === "rider"
-            ? (group[0].rider.alertLevel === "siren" || group[0].rider.alertLevel === "overdue" ? "#DC2626" : "#2563EB")
+            ? (!group[0].fresh ? "#64748B" : group[0].rider.alertLevel === "siren" || group[0].rider.alertLevel === "overdue" ? "#DC2626" : "#2563EB")
             : group[0].fresh ? "#00A86B" : "#64748B";
           const marker = new maps.Marker({
             position,
@@ -763,10 +765,10 @@ useEffect(() => {
             ...(isCluster ? { label: { text: String(group.length), color: "#ffffff", fontSize: "12px", fontWeight: "700" } } : {}),
           });
           const content = isCluster
-            ? `<div style="font-family:Arial,sans-serif;max-width:380px"><strong>${group.length} nearby locations</strong><div style="margin:5px 0 9px;color:#475569">${vehiclePoints.length} scooters · ${freshCount} fresh GPS · ${staleCount} last-known${group.some((point) => point.kind === "rider") ? ` · ${group.length - vehiclePoints.length} rider phone locations` : ""}${group.length > 100 ? " · first 100 details shown; search the fleet table for others" : ""}</div><div style="max-height:360px;overflow:auto">${group.slice(0, 100).map((point) => point.kind === "vehicle" ? `<div style="padding:8px 0;border-top:1px solid #e2e8f0">${vehicleMapInfo(point.vehicle, point.position, point.fresh)}</div>` : `<div style="padding:8px 0;border-top:1px solid #e2e8f0"><strong>Rider phone · ${escapeHtml(point.rider.bookingId)}</strong><div>${escapeHtml(point.rider.userName || "Rider")} · +91${escapeHtml(point.rider.userPhone || "")}</div><div>${escapeHtml(point.rider.rentalMode)} · ~${escapeHtml(point.rider.minutesUntilEnd)} min to end · safety GPS</div></div>`).join("")}</div></div>`
+            ? `<div style="font-family:Arial,sans-serif;max-width:380px"><strong>${group.length} nearby locations</strong><div style="margin:5px 0 9px;color:#475569">${vehiclePoints.length} scooters · ${freshCount} fresh GPS · ${staleCount} last-known${group.some((point) => point.kind === "rider") ? ` · ${group.length - vehiclePoints.length} rider phone locations` : ""}${group.length > 100 ? " · first 100 details shown; search the fleet table for others" : ""}</div><div style="max-height:360px;overflow:auto">${group.slice(0, 100).map((point) => point.kind === "vehicle" ? `<div style="padding:8px 0;border-top:1px solid #e2e8f0">${vehicleMapInfo(point.vehicle, point.position, point.fresh)}</div>` : `<div style="padding:8px 0;border-top:1px solid #e2e8f0"><strong>Rider phone · ${escapeHtml(point.rider.bookingId)}</strong><div>${escapeHtml(point.rider.userName || "Rider")} · +91${escapeHtml(point.rider.userPhone || "")}</div><div>${escapeHtml(point.rider.rentalMode)} · ~${escapeHtml(point.rider.minutesUntilEnd)} min to end · ${point.fresh ? 'Live phone GPS' : 'Last known phone GPS · stale'}</div></div>`).join("")}</div></div>`
             : group[0].kind === "vehicle"
               ? vehicleMapInfo(group[0].vehicle, group[0].position, group[0].fresh)
-              : `<div style="font-family:Arial,sans-serif;min-width:200px"><strong>Rider phone · ${escapeHtml(group[0].rider.bookingId)}</strong><div>${escapeHtml(group[0].rider.userName || "Rider")} · +91${escapeHtml(group[0].rider.userPhone || "")}</div><div>${escapeHtml(group[0].rider.rentalMode)} · ~${escapeHtml(group[0].rider.minutesUntilEnd)} min to end</div><div>GPS via rider app (safety)</div></div>`;
+              : `<div style="font-family:Arial,sans-serif;min-width:200px"><strong>Rider phone · ${escapeHtml(group[0].rider.bookingId)}</strong><div>${escapeHtml(group[0].rider.userName || "Rider")} · +91${escapeHtml(group[0].rider.userPhone || "")}</div><div>${escapeHtml(group[0].rider.rentalMode)} · ~${escapeHtml(group[0].rider.minutesUntilEnd)} min to end</div><div>${group[0].fresh ? 'Live phone GPS' : 'Last known phone GPS · stale'}</div></div>`;
           const infoWindow = new maps.InfoWindow({ content });
           marker.addListener("click", () => {
             if (isCluster) {

@@ -16,6 +16,7 @@ import BatteryTelemetry from "@/models/BatteryTelemetry";
 import { queueDepositRefundIfEligible } from "@/lib/queueDepositRefund";
 import { releaseSecurityDepositHoldOnce } from "@/lib/securityDepositHold";
 import { isRentToOwnBooking } from "@/lib/rtoInstallmentCycle";
+import { isPeriodicRental, periodicRentalReturnPatch } from "@/lib/rentalPaymentSchedule";
 import {
   hubForbiddenResponse,
   staffCanAccessBooking,
@@ -116,7 +117,7 @@ export async function POST(req: Request) {
       );
     }
 
-    if (Number(booking.pendingAmount || 0) > 0.009) {
+    if (Number(booking.pendingAmount || 0) > 0.009 && !isPeriodicRental(booking)) {
       await rollback(session);
       return NextResponse.json(
         {
@@ -317,6 +318,7 @@ export async function POST(req: Request) {
     }
 
     booking.actualRideEnd = actualRideEnd;
+    Object.assign(booking, periodicRentalReturnPatch(booking, actualRideEnd));
     booking.completedAt = actualRideEnd;
     if (booking.actualRideStart) {
       booking.totalRideMinutes = Math.round(
@@ -401,11 +403,9 @@ export async function POST(req: Request) {
       );
     }
 
-    await releaseSecurityDepositHoldOnce(
-      booking,
-      session,
-      "Ride completed"
-    );
+    if (Number(booking.pendingAmount || 0) <= 0.009) {
+      await releaseSecurityDepositHoldOnce(booking, session, "Ride completed");
+    }
 
     await queueDepositRefundIfEligible(booking, session);
 

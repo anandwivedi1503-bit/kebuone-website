@@ -1,5 +1,6 @@
 import { money } from "@/lib/gst";
 import { COMPANY_SECURITY_DEPOSIT, MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
+import { isDeferredRental } from "@/lib/rentalPaymentSchedule";
 
 type DepositBooking = {
   paymentDue?: unknown;
@@ -12,6 +13,7 @@ type DepositBooking = {
   securityDepositRequired?: unknown;
   securityDepositHeld?: unknown;
   rentalMode?: unknown;
+  rentalPaymentMode?: unknown;
   firstRideFree?: unknown;
 };
 
@@ -67,6 +69,22 @@ export function settleSecurityDepositAfterPayment(
   const received = money(receivedAmount);
   const required = getRequiredSecurityDeposit(booking);
   const oldDue = money(booking.paymentDue);
+  if (isDeferredRental(booking)) {
+    const existingHeld = getHeldSecurityDeposit(booking);
+    const minimum = Math.min(required, MINIMUM_SECURITY_DEPOSIT);
+    const candidate = money(Math.min(required, received));
+    const held = existingHeld + 0.009 >= minimum ? existingHeld
+      : candidate + 0.009 >= minimum ? candidate : existingHeld;
+    const effectiveDue = existingHeld + 0.009 >= minimum ? oldDue
+      : held + 0.009 >= minimum ? money(oldDue - required + held) : oldDue;
+    return {
+      paymentDue: effectiveDue,
+      pendingAmount: money(Math.max(0, effectiveDue - received)),
+      securityDepositHeld: held,
+      securityDepositShortfall: money(Math.max(0, required - held)),
+      acceptedPartialDeposit: held > 0 && held + 0.009 < required,
+    };
+  }
   const rentalDue = getRentalChargeDue(booking);
   const candidate = money(Math.min(required, Math.max(0, received - rentalDue)));
 

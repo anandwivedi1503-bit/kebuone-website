@@ -17,6 +17,7 @@ import {
   pickupPaymentTopUp,
 } from "@/lib/pickupPaymentRule";
 import { rentalEndAtStart } from "@/lib/rentalSchedule";
+import { rentalPaymentSnapshot } from "@/lib/rentalPaymentSchedule";
 import {
   firebaseUserOwnsRider,
   getVerifiedFirebaseUser,
@@ -108,10 +109,14 @@ export async function GET(req: Request) {
       .select(BOOKING_PUBLIC_SELECT)
       .sort({ completedAt: -1, actualRideEnd: -1, updatedAt: -1 });
 
-    const lastCompleted =
+    const outstandingDoc = await Booking.findOne({ $and: [belongs, NOT_DELETED_FILTER,
+      { rideStatus: "Completed", rentalPaymentMode: { $in: ["DAILY", "PERIOD_END"] }, pendingAmount: { $gt: 0.009 } }
+    ] }).select(BOOKING_PUBLIC_SELECT).sort({ completedAt: -1 });
+    const lastCompleted = outstandingDoc ? riderBookingPayload(outstandingDoc.toObject()) :
       completedDoc && isRecentCompletedRide(completedDoc.toObject())
         ? riderBookingPayload(completedDoc.toObject())
         : null;
+    if (lastCompleted) lastCompleted.rentalPayment = rentalPaymentSnapshot(lastCompleted);
 
     let reserveExpired = false;
 
@@ -273,6 +278,7 @@ export async function GET(req: Request) {
     }
 
     if (booking) booking = riderBookingPayload(booking);
+    if (booking) booking.rentalPayment = rentalPaymentSnapshot(booking);
 
     return NextResponse.json({
       success: true,

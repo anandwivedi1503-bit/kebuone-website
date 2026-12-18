@@ -1,5 +1,6 @@
 import { generateSixDigitOtp, isOtpExpired, pickupOtpExpiry } from "@/lib/otp";
 import { hasPickupPaymentMinimum } from "@/lib/pickupPaymentRule";
+import { isPeriodicRental } from "@/lib/rentalPaymentSchedule";
 
 type BookingLike = {
   rideStatus?: string;
@@ -12,6 +13,7 @@ type BookingLike = {
   gstAmount?: number;
   securityDeposit?: number;
   rentalMode?: string;
+  rentalPaymentMode?: string;
   pickupOTP?: string;
   pickupOTPExpiry?: Date | string | null;
   pickupOTPVerified?: boolean;
@@ -21,7 +23,7 @@ type BookingLike = {
 
 export function isBookingStillPayable(booking: BookingLike) {
   const ride = String(booking.rideStatus || "");
-  if (ride === "Cancelled" || ride === "Completed") {
+  if (ride === "Cancelled" || (ride === "Completed" && !isPeriodicRental(booking))) {
     return false;
   }
   if (booking.paymentStatus === "Paid" || Number(booking.pendingAmount) <= 0) {
@@ -110,7 +112,8 @@ export function nextPaymentProgress(
 export function bookingPaymentApplyFilter(
   bookingId: unknown,
   previousReceived: number,
-  paidAmount: number
+  paidAmount: number,
+  allowCompletedPeriodic = false
 ) {
   const receivedMatch =
     previousReceived <= 0.009
@@ -127,7 +130,7 @@ export function bookingPaymentApplyFilter(
   return {
     _id: bookingId,
     paymentStatus: { $ne: "Paid" },
-    rideStatus: { $nin: ["Cancelled", "Completed"] },
+    rideStatus: { $nin: allowCompletedPeriodic ? ["Cancelled"] : ["Cancelled", "Completed"] },
     $and: [
       receivedMatch,
       {
