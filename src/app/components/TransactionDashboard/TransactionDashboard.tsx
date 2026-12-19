@@ -26,6 +26,7 @@ import DashboardActions from "../DashboardUI/DashboardActions";
 import StatusBadge from "../DashboardUI/StatusBadge";
 import OpsMoneyStrip from "../DashboardUI/OpsMoneyStrip";
 import CashHandoverPanel from "./CashHandoverPanel";
+import YardCashCollectionsPanel from "./YardCashCollectionsPanel";
 
 export default function TransactionDashboard(){
 
@@ -176,6 +177,8 @@ subtitle="Razorpay, wallet, and yard cash share one transaction ledger. Yard cas
 />
 
 <OpsMoneyStrip />
+
+<YardCashCollectionsPanel />
 
 <CashHandoverPanel onDone={() => void fetchTransactions()} />
 

@@ -30,7 +30,10 @@ export async function POST(req: Request) {
     if (!session) {
       return unauthorizedResponse();
     }
-    const gate = await requireAdminDashboards(...API_DASHBOARDS.cashCollect);
+    const gate = await requireAdminDashboards(
+      ...API_DASHBOARDS.cashCollect,
+      ...API_DASHBOARDS.transactions
+    );
     if (gate.error) return gate.error;
 
     const form = await req.formData();
