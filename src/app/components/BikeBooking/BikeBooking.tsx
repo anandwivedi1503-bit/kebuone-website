@@ -3593,7 +3593,7 @@ focus:ring-[#18B368]/10
                   {cashAtYardRequestedAt ? (
                     <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-950" role="status">
                       <p className="font-extrabold">Cash collection requested · {formatINR(pendingAmount || amountDue)} due</p>
-                      <p className="mt-1 leading-6">No online payment has been recorded. At the yard, the manager confirms the amount and receipt photo in Booking Management. The server issues the pickup OTP only after the booking’s required payment amount is confirmed.</p>
+                      <p className="mt-1 leading-6">No online payment has been recorded. At the yard, the manager confirms the amount in Booking Management; adding a cash photo is optional. The server issues the pickup OTP only after the required payment amount is recorded.</p>
                     </div>
                   ) : (
                     <button

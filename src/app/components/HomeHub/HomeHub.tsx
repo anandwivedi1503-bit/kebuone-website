@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowUpRight, Clock3, MapPin, Navigation, Scooter } from "lucide-react";
 
 type Hub = {
@@ -33,13 +34,35 @@ export default function HomeHub() {
   return (
     <section id="network" className="home-section home-hub-section scroll-mt-28">
       <div className="mx-auto max-w-[1440px] px-5 py-16 sm:px-8 sm:py-24 lg:px-12">
-        <div className="grid gap-8 lg:grid-cols-[0.72fr_1.28fr] lg:items-end">
-          <div className="max-w-xl">
+        <div className="home-hub-heading">
+          <div className="max-w-2xl">
             <p className="home-section-kicker">Pickup, made clear</p>
-            <h2 className="home-section-title mt-3">Start close to<span>where you are.</span></h2>
+            <h2 className="home-section-title mt-3">A real hub.<span>A confident start.</span></h2>
             <p className="mt-4 text-[15px] leading-7 text-[#657169]">
-              Choose a scooter from an active EVUDDY pickup hub. Open the address in Maps and meet our team for OTP handover.
+              See the active Lucknow pickup location, check availability and meet the yard team for your verified OTP handover.
             </p>
+          </div>
+        </div>
+        <div className="home-hub-layout mt-9">
+          <div className="home-hub-visual">
+            <Image
+              src="/brand/evuddy-hub-pickup.jpg"
+              alt="EVUDDY scooter pickup hub"
+              fill
+              sizes="(max-width: 900px) 100vw, 42vw"
+              className="home-hub-photo"
+            />
+            <div className="home-hub-visual-shade" aria-hidden="true" />
+            <div className="home-hub-live-pill">
+              <span className="home-hub-live-dot" aria-hidden="true" />
+              {loaded ? `${hubs.length} active pickup ${hubs.length === 1 ? "hub" : "hubs"}` : "Checking live hubs"}
+            </div>
+            <div className="home-hub-visual-caption">
+              <p>EVUDDY · LUCKNOW</p>
+              <h3>Meet us at the yard.</h3>
+              <span>People, scooters and a clear handover.</span>
+            </div>
+            <div className="home-hub-photo-stamp" aria-hidden="true"><MapPin size={16} /> VISHESH KHAND</div>
           </div>
           <div className="home-hub-list">
             {!loaded ? (

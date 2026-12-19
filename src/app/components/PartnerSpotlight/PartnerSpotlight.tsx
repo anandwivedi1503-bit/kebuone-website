@@ -26,7 +26,7 @@ export default function PartnerSpotlight() {
   return (
     <section
       id="fleet-investment"
-      className="scroll-mt-28 overflow-hidden border-y border-[#DCE8DE] bg-[linear-gradient(135deg,#F4FAF1_0%,#F8F5E9_52%,#E8F7EC_100%)] py-14 sm:py-20"
+      className="home-fleet-section scroll-mt-28 overflow-hidden border-y border-[#DCE8DE] bg-[linear-gradient(135deg,#F4FAF1_0%,#F8F5E9_52%,#E8F7EC_100%)] py-14 sm:py-20"
     >
       <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-10">
         <div className="relative isolate overflow-hidden rounded-[32px] border border-white/80 bg-white shadow-[0_30px_100px_rgba(16,55,36,0.14)] sm:rounded-[42px]">

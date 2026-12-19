@@ -26,6 +26,13 @@ const toneByPlan = {
   prime: "home-plan-card-prime",
 } as const;
 
+const finishByPlan = {
+  lite: "Bronze finish",
+  plus: "Silver finish",
+  pro: "Gold finish",
+  prime: "Platinum finish",
+} as const;
+
 export default function HomePlans() {
   const { catalog } = useHomeCatalog();
   const { rates } = catalog;
@@ -70,6 +77,7 @@ export default function HomePlans() {
                 <span className="home-plan-glyph" aria-hidden="true">
                   {plan.id === "pro" ? <Zap size={21} /> : <span>{String(index + 1).padStart(2, "0")}</span>}
                 </span>
+                <span className="home-plan-tier">{finishByPlan[plan.id]}</span>
                 {plan.id === "pro" ? <span className="home-plan-badge">Priority</span> : null}
                 {plan.id === "prime" ? <span className="home-plan-badge">Best value</span> : null}
               </div>

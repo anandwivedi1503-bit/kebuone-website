@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, MapPin, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowRight, BatteryCharging, MapPin, Sparkles } from "lucide-react";
 import { BRAND } from "@/lib/brandMedia";
 import { useHomeCatalog } from "../HomeCatalog/useHomeCatalog";
 import FestiveHomeMast from "../Festive/FestiveHomeMast";
@@ -36,19 +36,18 @@ export default function Hero() {
       <div className="home-hero-glow home-hero-glow-two" aria-hidden="true" />
       <div className="page-under-nav relative z-10">
         <FestiveHomeMast />
-        <div className="mx-auto grid max-w-[1440px] items-center gap-9 px-5 pb-10 pt-8 sm:px-8 sm:pb-14 sm:pt-12 lg:min-h-[calc(100svh-5.25rem)] lg:grid-cols-[0.88fr_1.12fr] lg:gap-12 lg:px-12 lg:py-12">
+        <div className="home-hero-layout mx-auto grid max-w-[1440px] items-center gap-9 px-5 pb-10 pt-8 sm:px-8 sm:pb-14 sm:pt-12 lg:min-h-[calc(100svh-5.25rem)] lg:grid-cols-[0.88fr_1.12fr] lg:gap-12 lg:px-12 lg:py-12">
           <div className="home-hero-copy max-w-2xl">
             <p className="home-eyebrow">
               <span className="home-eyebrow-mark" aria-hidden="true" />
               {loaded ? "Electric rides · " + city : "Electric scooter rentals"}
             </p>
             <h1 className="home-hero-title mt-5">
-              The city feels
-              <span>closer on EVUDDY.</span>
+              Ride farther.
+              <span>Work on your terms.</span>
             </h1>
             <p className="mt-5 max-w-xl text-base leading-7 text-[#59655E] sm:mt-6 sm:text-lg sm:leading-8">
-              Find a scooter at our Gomti Nagar pickup hub. Choose an hourly ride,
-              a flexible rental plan, or Rent to Own.
+              A better way to move through Lucknow. Book an hourly ride, choose a flexible rental plan, collect your scooter at the yard and get on with your day.
             </p>
 
             <div className="mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row">
@@ -69,11 +68,15 @@ export default function Hero() {
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-[#163D2A]/10 pt-5 text-sm text-[#526057] sm:mt-10 sm:pt-6">
               <span className="inline-flex items-center gap-2">
                 <MapPin size={16} className="text-[#177349]" aria-hidden="true" />
-                Pickup in Gomti Nagar
+                Pickup at Vishesh Khand Hub
+              </span>
+              <span className="inline-flex items-center gap-2">
+                <BatteryCharging size={16} className="text-[#B9850C]" aria-hidden="true" />
+                Swap allowance depends on your plan
               </span>
               <span className="inline-flex items-center gap-2">
                 <Sparkles size={16} className="text-[#B9850C]" aria-hidden="true" />
-                One rental day free on your first eligible daily, weekly or monthly plan
+                One free rental day on eligible first plans
               </span>
             </div>
           </div>
@@ -110,11 +113,15 @@ export default function Hero() {
               </div>
               <div className="home-hero-caption">
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/75">
-                  Make room for the ride
+                  Built around your workday
                 </p>
                 <p className="mt-2 max-w-md font-display text-3xl font-medium leading-tight tracking-[-0.03em] text-white sm:text-4xl">
-                  More freedom in every day.
+                  More city. More possibilities.
                 </p>
+              </div>
+              <div className="home-hero-float-card" aria-hidden="true">
+                <span className="home-hero-float-icon"><BatteryCharging size={18} /></span>
+                <span><strong>Choose your pace</strong><small>Hourly · daily · weekly · monthly</small></span>
               </div>
               {loaded && availableCount > 0 ? (
                 <div className="home-hero-fleet-chip" aria-live="polite">
@@ -124,8 +131,8 @@ export default function Hero() {
               ) : null}
             </div>
             <div className="home-hero-visual-foot">
-              <span>Built for everyday movement</span>
-              <span>Lucknow, Uttar Pradesh</span>
+              <span>Yard pickup · verified handover</span>
+              <span>Lucknow, India</span>
             </div>
           </div>
         </div>

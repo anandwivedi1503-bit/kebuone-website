@@ -1460,7 +1460,7 @@ shadow-[0_40px_120px_rgba(0,0,0,0.18)]
 >
 
     <img
-      src="/new-vehicle.jpeg"
+      src="/brand/scene-register-kyc.png"
       alt="EVUDDY yellow electric scooter"
       className="h-full w-full object-cover object-center"
       style={{
@@ -1719,7 +1719,7 @@ tracking-tight
 text-[#0F172A]
 "
 >
-Start Your Journey
+Your ride starts here
 </h2>
 
 <h3
@@ -1738,7 +1738,7 @@ bg-clip-text
 text-transparent
 "
 >
-With EVUDDY
+Join EVUDDY
 </h3>
 
 <p
@@ -2069,15 +2069,7 @@ step >= 4
               {step === 2 && (
   <>
   
-    <h3
-className="
-text-[36px]
-font-black
-tracking-tight
-text-[#0F172A]
-mb-3
-"
->
+    <h3 className="rider-otp-title">
       OTP Verification
     </h3>
 
@@ -2089,7 +2081,7 @@ mb-8
 leading-7
 "
 >
-Step 2 of 6
+Enter the 6-digit code sent to your mobile. It may appear automatically above your keyboard.
 </p>
 
     <div className="space-y-5">
@@ -2108,16 +2100,17 @@ Step 2 of 6
         type="text"
         inputMode="numeric"
         autoComplete="one-time-code"
+        aria-label="Six-digit verification code"
         maxLength={6}
         disabled={otpVerified}
-        placeholder="Enter 6 Digit OTP"
+        placeholder="•  •  •  •  •  •"
         value={otp}
         onChange={(e) => {
           setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
           setError("");
           setOtpMessage("");
         }}
-        className={PREMIUM_FIELD}
+        className={`${PREMIUM_FIELD} rider-otp-input`}
       />
 
       <button
@@ -2137,19 +2130,7 @@ Step 2 of 6
 
       {otpVerified ? (
   <div
-    className="
-    w-full
-    h-14
-    rounded-2xl
-    bg-green-50
-    border
-    border-green-300
-    flex
-    items-center
-    justify-center
-    font-bold
-    text-green-700
-    "
+    className="rider-otp-verified"
   >
     ✓ Phone Number Verified
   </div>
@@ -2159,16 +2140,7 @@ Step 2 of 6
       type="button"
       onClick={verifyOtp}
       disabled={otpLoading}
-      className="
-      w-full
-      h-14
-      rounded-2xl
-      bg-green-600
-      text-white
-      font-bold
-      shadow-lg
-      disabled:opacity-50
-      "
+      className={`${PREMIUM_BTN} rider-otp-verify-button`}
     >
       Verify OTP
     </button>
