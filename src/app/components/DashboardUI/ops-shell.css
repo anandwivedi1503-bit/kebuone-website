@@ -211,20 +211,35 @@
 }
 
 .ops-shell .ops-glass-card {
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  border-radius: 1.35rem;
-  background: rgba(255, 255, 255, 0.62);
-  backdrop-filter: blur(18px);
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  border-radius: 1.45rem;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.78), rgba(248, 251, 255, 0.58));
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.9) inset,
-    0 18px 40px rgba(15, 23, 42, 0.06);
-  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+    0 1px 0 rgba(255, 255, 255, 0.96) inset,
+    0 20px 48px rgba(15, 23, 42, 0.075);
+  transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease, background 220ms ease;
 }
 
 .ops-shell .ops-glass-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(255, 204, 0, 0.85);
-  box-shadow: 0 22px 48px rgba(18, 24, 38, 0.1);
+  border-color: rgba(24, 179, 104, 0.34);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.9), rgba(247, 255, 250, 0.7));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 1) inset, 0 24px 56px rgba(18, 24, 38, 0.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ops-shell .ops-glass-card,
+  .ops-shell .ops-sidebar-item {
+    transition: none;
+  }
+
+  .ops-shell .ops-glass-card:hover,
+  .ops-shell .ops-sidebar-item:hover {
+    transform: none;
+  }
 }
 
 .ops-shell .ops-kpi-grid {

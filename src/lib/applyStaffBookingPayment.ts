@@ -69,13 +69,6 @@ export async function applyStaffBookingPayment(
   if (!bookingId) {
     return { ok: false as const, status: 400, message: "Booking ID is required." };
   }
-  if (!cashHandoverPhotoUrl && !cashHandoverPhotoPublicId) {
-    return {
-      ok: false as const,
-      status: 400,
-      message: "Upload a photo of cash received before recording payment.",
-    };
-  }
   if (!Number.isFinite(paidAmount) || paidAmount < 1) {
     return { ok: false as const, status: 400, message: "Cash amount must be at least ₹1." };
   }

@@ -31,12 +31,13 @@ export type RentalWizardDraft = {
   rentalPlanId?: string;
   rentalHours?: number;
   rentalUnits?: number;
+  rentalPaymentMode?: string;
   bikeSearch: string;
   referenceBy: string;
 };
 
 export type RegistrationDraft = {
-  step: 1 | 2 | 3 | 4;
+  step: 1 | 2 | 3 | 4 | 5 | 6;
   fullName: string;
   phone: string;
   email: string;
@@ -257,7 +258,7 @@ export function resetRiderBookingChoice() {
 
 export function loadRegistrationDraft(): RegistrationDraft | null {
   const draft = readJson<RegistrationDraft>(REGISTRATION_DRAFT_KEY);
-  if (!draft || ![1, 2, 3, 4].includes(Number(draft.step))) return null;
+  if (!draft || ![1, 2, 3, 4, 5, 6].includes(Number(draft.step))) return null;
   const age = Date.now() - Number(draft.savedAt || 0);
   if (!Number.isFinite(age) || age > 10 * 60 * 1000) {
     clearRegistrationDraft();

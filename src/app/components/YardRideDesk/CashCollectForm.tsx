@@ -53,10 +53,6 @@ export default function CashCollectForm({
       setNote(`Cash cannot exceed the current remaining amount of ₹${pending.toFixed(2)}.`);
       return;
     }
-    if (!photo) {
-      setNote("Capture a photo of the cash received first.");
-      return;
-    }
     if (!yardConfirmed) {
       setNote("The authorized yard manager must confirm the cash was physically received.");
       return;
@@ -69,12 +65,15 @@ export default function CashCollectForm({
       form.set("amount", String(paid));
       form.set("notes", notes);
       form.set("yardManagerConfirmed", "true");
-      const preparedPhoto = await optimizeCashPhoto(photo);
-      if (preparedPhoto.size > 5 * 1024 * 1024) {
-        setNote("Photo must be 5 MB or smaller. Retake it at a lower resolution.");
-        return;
+      let preparedPhoto: File | null = null;
+      if (photo) {
+        preparedPhoto = await optimizeCashPhoto(photo);
+        if (preparedPhoto.size > 5 * 1024 * 1024) {
+          setNote("Photo must be 5 MB or smaller. Retake it at a lower resolution.");
+          return;
+        }
+        form.set("photo", preparedPhoto);
       }
-      form.set("photo", preparedPhoto);
       const res = await fetch("/api/payments/cash", {
         method: "POST",
         body: form,
@@ -97,7 +96,7 @@ export default function CashCollectForm({
       });
       setPhoto(null);
       setYardConfirmed(false);
-      const compressionNote = preparedPhoto.size < photo.size
+      const compressionNote = photo && preparedPhoto && preparedPhoto.size < photo.size
         ? ` · photo reduced from ${(photo.size / 1024).toFixed(0)} KB to ${(preparedPhoto.size / 1024).toFixed(0)} KB`
         : "";
       setNote(`${receiptId ? `Cash recorded · receipt ${receiptId}` : "Cash recorded successfully."}${compressionNote}`);
@@ -186,11 +185,11 @@ export default function CashCollectForm({
         className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-amber-300 bg-white text-sm font-bold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
       >
         {photo ? <ImagePlus size={16} /> : <Camera size={16} />}
-        {photo ? "Retake / change cash photo" : "Capture cash photo"}
+        {photo ? "Retake / change optional photo" : "Add optional cash photo"}
       </button>
       <button
         type="button"
-        disabled={busy || !photo || !yardConfirmed || recorded}
+        disabled={busy || !yardConfirmed || recorded}
         onClick={() => void submit()}
         className="h-10 w-full rounded-xl bg-[#0A1134] text-sm font-bold text-white disabled:opacity-60"
       >
@@ -204,7 +203,7 @@ export default function CashCollectForm({
         </div>
       ) : null}
       <p className="text-[11px] font-medium text-amber-900">
-        The signed-in staff account, cash photo, and confirmation are recorded. Pickup eligibility updates only after the server verifies the payment threshold; cash remains due to the company until reconciled on Transactions.
+        The signed-in staff account and manager confirmation are recorded. A photo is optional. Pickup eligibility updates only after the server verifies the payment threshold; cash remains due to the company until reconciled on Transactions.
       </p>
         </div>
       </details>

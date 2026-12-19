@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Check, Smartphone } from "lucide-react";
 
 import { auth } from "@/lib/firebase";
 import {
@@ -151,7 +152,7 @@ useEffect(() => {
     return;
   }
   saveRegistrationDraft({
-    step: (step === 1 || step === 2 || step === 3 || step === 4 ? step : 1) as 1 | 2 | 3 | 4,
+    step: (step >= 1 && step <= 6 ? step : 1) as 1 | 2 | 3 | 4 | 5 | 6,
     fullName,
     phone,
     email,
@@ -734,7 +735,7 @@ setSubmitted(true);
 
 // Reset registration state
 
-setStep(4);
+    setStep(6);
 
 setOtp("");
 
@@ -1055,6 +1056,11 @@ const validateStep = () => {
       return false;
     }
 
+    setAadhaar(validAadhaar);
+    setLicense(validLicense);
+  }
+
+  if (step === 4) {
     if (reference1Name.trim() && !nameRegex.test(cleanName(reference1Name))) {
       setError("Enter a valid Reference Person 1 name");
       return false;
@@ -1075,15 +1081,13 @@ const validateStep = () => {
       return false;
     }
 
-    setAadhaar(validAadhaar);
-    setLicense(validLicense);
     setReference1Name(cleanName(reference1Name));
     setReference1Phone(cleanDigits(reference1Phone));
     setReference2Name(cleanName(reference2Name));
     setReference2Phone(cleanDigits(reference2Phone));
   }
 
-  if (step === 4) {
+  if (step === 5) {
    if (!aadhaarFrontFile) {
     setError("Please upload Aadhaar Front.");
     return false;
@@ -1169,6 +1173,9 @@ if (
       return false;
     }
 
+  }
+
+  if (step === 6) {
     if (!riderAgreementAccepted || !activeRideLocationConsentAccepted) {
       setError("Read and accept both the rider responsibility agreement and active-ride location sharing disclosure to submit.");
       return false;
@@ -1417,7 +1424,7 @@ Waiting For Admin Approval
   return (
    <section
   id="rider-registration"
-  className="
+  className="evuddy-registration-shell
 pt-4
 pb-16
 lg:pt-8
@@ -1435,7 +1442,7 @@ overflow-hidden
 
           {/* ================= LEFT PREMIUM SECTION ================= */}
 
-<div className="relative block">
+<div className="relative hidden lg:block">
 
   <div
 className="
@@ -1744,11 +1751,11 @@ leading-8
 text-slate-600
 "
 >
-Complete steps 1–4. There is no timeout if you go back or close the tab — we keep this form until you submit. Staff then finish KYC on the live desk.
+Complete six short steps. You can go back one screen at a time before submitting. Staff then finish the KYC review on the live desk.
 </p>
 
             <div
-className="
+className="registration-progress-legacy
 flex
 items-center
 justify-between
@@ -1928,39 +1935,31 @@ step >= 4
 
 </div>
 
+            <div className="evuddy-glass-panel mb-8 rounded-3xl p-4 sm:p-5" aria-label={`Registration progress, step ${step} of 6`}>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-800">Step {step} of 6</p>
+                  <p className="mt-1 text-base font-bold text-slate-900">{["Personal details", "Confirm your mobile", "Identity & pickup", "Optional profile", "Upload documents", "Review & consent"][step - 1]}</p>
+                </div>
+                <span className="rounded-full bg-white/75 px-3 py-1.5 text-xs font-semibold text-slate-600">{step === 6 ? "Last step" : `${6 - step} steps left`}</span>
+              </div>
+              <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-200/80">
+                <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-green-500 to-teal-400 transition-[width] duration-500" style={{ width: `${(step / 6) * 100}%` }} />
+              </div>
+              <div className="mt-3 hidden grid-cols-6 gap-2 sm:grid">
+                {["Personal", "Mobile", "Identity", "Profile", "Documents", "Consent"].map((label, index) => (
+                  <span key={label} className={`text-center text-[11px] font-semibold ${step >= index + 1 ? "text-emerald-800" : "text-slate-400"}`}>{step > index + 1 ? <Check size={12} className="mx-auto" /> : null}{label}</span>
+                ))}
+              </div>
+            </div>
+
             {/* FORM CARD */}
 
-           <div className="
-relative
-overflow-hidden
-rounded-[40px]
-bg-white/95
-backdrop-blur-xl
- border
-border-white
-p-6
-sm:p-10
-md:p-12
-shadow-[0_35px_90px_rgba(15,23,42,0.10)]
-hover:shadow-[0_45px_120px_rgba(15,23,42,0.16)]
-transition-all
-duration-500
-before:absolute
-before:top-0
-before:left-0
-before:w-full
-before:h-1
-before:bg-gradient-to-r
-before:from-[#16A34A]
-before:via-[#22C55E]
-before:to-[#18B368]
-"
->
-
+            <div className="evuddy-glass-panel relative overflow-hidden rounded-[32px] border border-white/70 bg-white/75 p-4 shadow-[0_35px_90px_rgba(15,23,42,0.10)] backdrop-blur-2xl transition-all duration-300 sm:rounded-[40px] sm:p-8 md:p-10">
               {step === 1 && (
                 <>
                   <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#1F6B4A]">
-                    Personal · Step 1 of 4
+                    Personal · Step 1 of 6
                   </p>
                   <h3 className="font-display mt-2 text-3xl font-medium tracking-[-0.03em] text-[#1C1917] sm:text-4xl">
                     Personal Information
@@ -2090,10 +2089,19 @@ mb-8
 leading-7
 "
 >
-Step 2 of 4
+Step 2 of 6
 </p>
 
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <section className="evuddy-glass-panel flex items-center gap-4 rounded-2xl p-4" aria-label="Mobile number to verify">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800"><Smartphone size={20} /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Confirm your number</p>
+          <p className="mt-1 truncate text-base font-bold text-slate-900">+91 {phone}</p>
+          <p className="mt-1 text-xs text-slate-500">We use this number for ride updates and account access.</p>
+        </div>
+        <button type="button" onClick={() => { setStep(1); setOtp(""); setOtpSent(false); setOtpVerified(false); setConfirmationResult(null); }} className="shrink-0 rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs font-bold text-slate-700 transition hover:border-emerald-300 hover:text-emerald-800">Edit</button>
+      </section>
       <div id="recaptcha-container"></div>
 
       <input
@@ -2188,10 +2196,10 @@ Step 2 of 4
               {step === 3 && (
                 <>
                   <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#1F6B4A]">
-                    KYC · Step 3 of 4
+                    KYC · Step 3 of 6
                   </p>
                   <h3 className="font-display mt-2 mb-6 text-3xl font-medium tracking-[-0.03em] text-[#1C1917]">
-                    KYC Details
+                    Identity & pickup
                   </h3>
 
                   <div className="space-y-5">
@@ -2264,55 +2272,27 @@ Step 2 of 4
                       }}
                       placeholder="e.g. MH1420110062821"
                     />
-                    <VoiceField
-                      label="Instagram (optional)"
-                      maxLength={100}
-                      value={instagramId}
-                      onChange={(value) => setInstagramId(value.slice(0, 100))}
-                      placeholder="Instagram ID"
-                    />
-                    <VoiceField
-                      label="Facebook (optional)"
-                      maxLength={100}
-                      value={facebookId}
-                      onChange={(value) => setFacebookId(value.slice(0, 100))}
-                      placeholder="Facebook ID"
-                    />
-                    <VoiceField
-                      label="Reference 1 name (optional)"
-                      value={reference1Name}
-                      onChange={setReference1Name}
-                      placeholder="Full name"
-                    />
-                    <VoiceField
-                      label="Reference 1 phone (optional)"
-                      type="tel"
-                      numeric
-                      inputMode="numeric"
-                      value={reference1Phone}
-                      onChange={setReference1Phone}
-                      placeholder="10-digit mobile"
-                    />
-                    <VoiceField
-                      label="Reference 2 name (optional)"
-                      value={reference2Name}
-                      onChange={setReference2Name}
-                      placeholder="Full name"
-                    />
-                    <VoiceField
-                      label="Reference 2 phone (optional)"
-                      type="tel"
-                      numeric
-                      inputMode="numeric"
-                      value={reference2Phone}
-                      onChange={setReference2Phone}
-                      placeholder="10-digit mobile"
-                    />
                   </div>
                 </>
               )}
 
               {step === 4 && (
+                <>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-800">Profile · Step 4 of 6</p>
+                  <h3 className="font-display mt-2 text-3xl font-medium tracking-[-0.03em] text-slate-900 sm:text-4xl">Optional profile details</h3>
+                  <p className="mb-6 mt-3 text-sm leading-6 text-slate-600">These details are optional. Add them now or leave them blank and continue.</p>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <VoiceField label="Instagram (optional)" maxLength={100} value={instagramId} onChange={(value) => setInstagramId(value.slice(0, 100))} placeholder="Instagram ID" />
+                    <VoiceField label="Facebook (optional)" maxLength={100} value={facebookId} onChange={(value) => setFacebookId(value.slice(0, 100))} placeholder="Facebook ID" />
+                    <VoiceField label="Reference 1 name (optional)" value={reference1Name} onChange={setReference1Name} placeholder="Full name" />
+                    <VoiceField label="Reference 1 phone (optional)" type="tel" numeric inputMode="numeric" value={reference1Phone} onChange={setReference1Phone} placeholder="10-digit mobile" />
+                    <VoiceField label="Reference 2 name (optional)" value={reference2Name} onChange={setReference2Name} placeholder="Full name" />
+                    <VoiceField label="Reference 2 phone (optional)" type="tel" numeric inputMode="numeric" value={reference2Phone} onChange={setReference2Phone} placeholder="10-digit mobile" />
+                  </div>
+                </>
+              )}
+
+              {step === 5 && (
                 <>
                   <h3
 className="
@@ -2334,7 +2314,7 @@ mb-8
 leading-7
 "
 >
-Step 4 of 4
+                    Step 5 of 6
 </p>
 
                   <p className="-mt-4 mb-6 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm leading-6 text-sky-900">
@@ -2424,8 +2404,16 @@ Step 4 of 4
                       onClear={() => setProfilePhoto(null)}
                     />
                   </div>
+                </>
+              )}
+
+              {step === 6 && (
+                <>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-800">Final step · 6 of 6</p>
+                  <h3 className="font-display mt-2 text-3xl font-medium tracking-[-0.03em] text-slate-900 sm:text-4xl">Review & consent</h3>
+                  <p className="mb-6 mt-3 text-sm leading-6 text-slate-600">Read the notices and confirm your choices before sending the registration for review.</p>
                   <div className="mt-6 space-y-3">
-                    <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+                    <section className="evuddy-glass-panel rounded-2xl border-amber-200/80 bg-amber-50/60 p-4">
                       <details className="mb-3">
                         <summary className="cursor-pointer text-sm font-bold text-slate-900">Read rider responsibility agreement</summary>
                         <p className="mt-3 text-sm leading-6 text-slate-700">{RIDER_AGREEMENT_TEXT}</p>
@@ -2436,7 +2424,7 @@ Step 4 of 4
                         <span>I have read and accept the rider responsibility agreement. My name and acceptance time will be saved with my KYC record.</span>
                       </label>
                     </section>
-                    <section className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4">
+                    <section className="evuddy-glass-panel rounded-2xl border-sky-200/80 bg-sky-50/60 p-4">
                       <details className="mb-3">
                         <summary className="cursor-pointer text-sm font-bold text-slate-900">Read active-ride location sharing notice</summary>
                         <p className="mt-3 text-sm leading-6 text-slate-700">{ACTIVE_RIDE_LOCATION_CONSENT_TEXT}</p>
@@ -2461,15 +2449,15 @@ Step 4 of 4
                 {step > 1 ? (
                   <button
                     onClick={() => setStep(step - 1)}
-                    className="inline-flex min-h-12 items-center rounded-full border border-[#E6EBE7] px-6 text-[14px] font-medium text-[#1C1917]"
+                    className="inline-flex min-h-12 items-center gap-2 rounded-2xl border border-white/70 bg-white/70 px-5 text-sm font-bold text-slate-700 shadow-sm backdrop-blur transition hover:-translate-x-0.5 hover:border-emerald-300 hover:text-emerald-800"
                   >
-                    Back
+                    <ArrowLeft size={17} /> Back one step
                   </button>
                 ) : (
                   <div />
                 )}
 
-                {step < 4 ? (
+                {step < 6 ? (
                   <button
   type="button"
   disabled={isContinueDisabled}
@@ -2487,11 +2475,8 @@ Step 4 of 4
     isContinueDisabled ? "opacity-50" : ""
   }`}
 >
-  {step === 1
-    ? "Continue →"
-    : step === 2
-    ? "Continue to KYC →"
-    : "Continue to Documents →"}
+  {step === 1 ? "Continue" : step === 2 ? "Continue to identity" : step === 3 ? "Continue to profile" : step === 4 ? "Continue to documents" : "Continue to consent"}
+  <ArrowRight size={17} className="ml-2 inline" />
 </button>
                 ) : (
                   <button

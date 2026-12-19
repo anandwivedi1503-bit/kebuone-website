@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { auth } from "@/lib/firebase";
 import { onAuthStateChanged } from "firebase/auth";
 import {
+  ArrowLeft,
   Bike,
   CheckCircle2,
   CreditCard,
@@ -232,7 +233,9 @@ const [loading, setLoading] = useState(true);
   const [rentalPlanId, setRentalPlanId] = useState(
     () => rentalPlanById(loadRentalDraft()?.rentalPlanId)?.id || "lite",
   );
-  const [rentalPaymentMode, setRentalPaymentMode] = useState<RentalPaymentMode>("UPFRONT");
+  const [rentalPaymentMode, setRentalPaymentMode] = useState<RentalPaymentMode>(() =>
+    parseRentalPaymentMode(loadRentalDraft()?.rentalPaymentMode)
+  );
   const [rentalStart, setRentalStart] = useState<string | undefined>();
   const [rentalConfirmedThrough, setRentalConfirmedThrough] = useState<string | undefined>();
   const [, setScheduleClock] = useState(0);
@@ -697,12 +700,13 @@ useEffect(() => {
     selectedBike,
     rentalMode,
     rentalPlanId,
+    rentalPaymentMode,
     rentalHours: rentalMode === "Hourly" ? rentalUnits : 1,
     rentalUnits,
     bikeSearch,
     referenceBy,
   });
-}, [step, city, hub, selectedBike, rentalMode, rentalPlanId, rentalUnits, bikeSearch, referenceBy, bookingDone, rideStatus]);
+}, [step, city, hub, selectedBike, rentalMode, rentalPlanId, rentalPaymentMode, rentalUnits, bikeSearch, referenceBy, bookingDone, rideStatus]);
 
 useEffect(() => {
   if (!city) return;
@@ -1077,10 +1081,10 @@ const catalogRentalAmount = getPlanRate(currentBike, rentalMode);
 const firstDayRentalRate = selectedRentalTier.rates.Daily;
 const firstRideDiscountApplied =
   firstRideFree && !isRentToOwn && rentalMode !== "Hourly";
-const firstRidePaymentNote =
-  rentalMode === "Daily"
-    ? `First day rent is free. Deposit target: ${formatINR(COMPANY_SECURITY_DEPOSIT)}.`
-    : `First day's rent is free. The rest of the plan rent and deposit are due.`;
+const selectedDeferredMode = !isRentToOwn && rentalMode !== "Hourly" && rentalPaymentMode !== "UPFRONT";
+const firstRidePaymentNote = `${rentalMode === "Daily" ? "First day rent is free." : "First day's rent is free."} ${selectedDeferredMode
+  ? `Pay the refundable deposit (${formatINR(COMPANY_SECURITY_DEPOSIT)}) before pickup; rent follows your selected ${rentalPaymentMode === "DAILY" ? "daily" : rentalPaymentMode === "PERIOD_END" ? `${rentalMode.toLowerCase()} period-end` : "term-end"} schedule.`
+  : "The full rental balance and refundable deposit are due before pickup."}`;
 const rentalAmount = getRiderPayableRentalFare({
   catalogRate: catalogRentalAmount,
   firstRideFree: firstRideDiscountApplied,
@@ -1097,7 +1101,8 @@ const payableAmount =
   bookingTotal > 0
     ? bookingTotal
     : Number((tax.totalWithGst + selectedSecurityDeposit).toFixed(2));
-const deferredRental = bookingDone && !isRentToOwn && rentalMode !== "Hourly" && rentalPaymentMode !== "UPFRONT";
+const dueBeforePickup = selectedDeferredMode ? Math.min(payableAmount, selectedSecurityDeposit) : payableAmount;
+const deferredRental = bookingDone && selectedDeferredMode;
 const periodicRental = deferredRental && ["DAILY", "PERIOD_END"].includes(rentalPaymentMode);
 const schedule = rentalPaymentSnapshot({ rentalPaymentMode, rentalMode, rentalUnits,
   firstRideFree: firstRideDiscountApplied, actualRideStart: rentalStart, rentalConfirmedThrough,
@@ -2519,9 +2524,9 @@ step > index + 1
               event.preventDefault();
               if (step === 3 && !bookingDone) void createBooking(event);
             }}
-            className="min-w-0 overflow-x-hidden rounded-[28px] border border-white bg-white/95 p-4 pb-28 shadow-[0_40px_120px_rgba(15,23,42,.12)] backdrop-blur-xl print:hidden sm:rounded-[36px] sm:p-6 md:p-10 md:pb-10"
+            className="evuddy-glass-panel min-w-0 overflow-x-hidden rounded-[28px] border border-white/80 bg-white/75 p-4 pb-28 shadow-[0_35px_100px_rgba(15,23,42,.1)] backdrop-blur-2xl print:hidden transition-all duration-300 sm:rounded-[36px] sm:p-6 md:p-10 md:pb-10"
           >
-            <div className="mb-6 rounded-[24px] border border-[#E6EBE7] bg-white p-4">
+      <div className="evuddy-glass-panel mb-6 rounded-[24px] border border-white/80 bg-white/65 p-4">
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#6B736E]">{selectedRentalTier.name} · GST included</p>
               <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {[
@@ -2837,8 +2842,12 @@ cursor-pointer
                         </button>
                       ))}
                     </div>
-                    {rentalPaymentMode !== "UPFRONT" && <p className="mt-3 text-xs text-slate-600">
-                      {rentalPaymentMode === "TERM_END" ? "The full booked term is due before the ride end OTP." : "Started periods are charged on early return. Any outstanding balance remains due."}
+                    {rentalPaymentMode !== "UPFRONT" && <p className="mt-3 text-xs leading-5 text-slate-600">
+                      {rentalPaymentMode === "DAILY"
+                        ? "The refundable deposit is due before pickup. Rent becomes due at the end of each rental day; you pay it in the app when due. Early return still settles any started day."
+                        : rentalPaymentMode === "PERIOD_END"
+                          ? `The refundable deposit is due before pickup. Rent becomes due at the end of each ${rentalMode === "Weekly" ? "week" : "month"}; you pay it in the app when due. An early return settles the started plan period.`
+                          : "The refundable deposit is due before pickup. The booked-term rent balance is due before the ride-end OTP."}
                     </p>}
                   </section>
                 )}
@@ -3174,21 +3183,20 @@ Verify all booking details before reserving your EVUDDY scooter.
 </div>
 
                 <div
-className="
+                  className="evuddy-glass-panel
 mt-8
 rounded-[30px]
-border
-border-[#18B368]/10
+border-white/80
 bg-gradient-to-br
-from-[#F6FFF9]
-to-white
+from-white/90
+to-emerald-50/70
 p-7
 shadow-[0_15px_40px_rgba(24,179,104,.08)]
 "
 >
                   <p className="text-xs uppercase tracking-[0.14em] text-slate-500">
 
-TOTAL PAYABLE
+                    {selectedDeferredMode ? "BOOKING TOTAL · RENT + DEPOSIT" : "TOTAL DUE BEFORE PICKUP"}
 
 </p>
 
@@ -3207,17 +3215,11 @@ text-[#16A34A]
 
 </p>
 
-<p className="mt-3 text-slate-500">
-
-Includes GST in the fare (CGST 2.5% + SGST 2.5%), plus a refundable security deposit of
-
-<strong className="text-[#16A34A]">
-
-{" "}
-{formatINR(securityDeposit)}
-
-</strong>
-
+<p className="mt-3 leading-6 text-slate-600">
+  Includes GST in the rental fare and a refundable deposit of <strong className="text-emerald-800">{formatINR(securityDeposit)}</strong>.
+  {selectedDeferredMode
+    ? ` Before pickup, pay the deposit (${formatINR(dueBeforePickup)}). Rent is due ${rentalPaymentMode === "DAILY" ? "at each day end" : rentalPaymentMode === "PERIOD_END" ? `at each ${rentalMode === "Weekly" ? "week" : "month"} end` : "at the end of the booked term"}; the first ride's free day is excluded when eligible.`
+    : " The full rental and deposit amount is due before pickup."}
 </p>
                 </div>
 
@@ -3316,7 +3318,19 @@ text-[#0F172A]
     />
 
     <Summary
-      label="Total Payable"
+      label="Due before pickup"
+      value={formatINR(dueBeforePickup)}
+    />
+
+    <Summary
+      label="Rent billing"
+      value={selectedDeferredMode
+        ? rentalPaymentMode === "DAILY" ? "Daily, at day end" : rentalPaymentMode === "PERIOD_END" ? `${rentalMode} period end` : "Booked term end"
+        : "Full amount upfront"}
+    />
+
+    <Summary
+      label={selectedDeferredMode ? "Booking total · rent + deposit" : "Total due before pickup"}
       value={formatINR(payableAmount)}
       strong
     />
@@ -3327,7 +3341,7 @@ text-[#0F172A]
 
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                   <button type="button" onClick={() => setStep(2)} className={`${BOOKING_BTN_SECONDARY} sm:flex-1`}>
-                    Back
+                    <ArrowLeft size={17} className="mr-2 inline" /> Back one step
                   </button>
 
                   <button
@@ -3448,7 +3462,7 @@ text-[#0F172A]
     onClick={() => setStep(3)}
     className="mt-4 inline-flex min-h-10 items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50"
   >
-    Back to booking summary
+    <ArrowLeft size={17} className="mr-2 inline" /> Back to booking summary
   </button>
 ) : null}
 </div>
@@ -4295,7 +4309,7 @@ hover:text-[#18B368]
 hover:-translate-y-1
 "
       >
-        Back
+        <ArrowLeft size={17} className="mr-2 inline" /> Back one step
       </button>
       <button
         type="button"

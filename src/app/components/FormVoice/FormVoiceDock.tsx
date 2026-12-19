@@ -18,16 +18,16 @@ import { COMING_THROUGH_OPTIONS } from "@/lib/partnerSegments";
 import { useVoiceAssistant } from "../Assistant/useVoiceAssistant";
 
 export const PREMIUM_FIELD =
-  "h-14 w-full rounded-[22px] border border-[#E6EBE7] bg-white px-4 pr-12 text-[15px] text-[#1C1917] outline-none transition placeholder:text-[#9AA39C] focus:border-[#1F6B4A] focus:ring-4 focus:ring-[#1F6B4A]/10 disabled:bg-[#F4F6F4] disabled:text-[#8A847A]";
+  "h-14 w-full rounded-2xl border border-slate-200/90 bg-white/80 px-4 pr-12 text-[15px] text-slate-900 shadow-sm outline-none backdrop-blur transition placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:ring-4 focus:ring-emerald-600/10 disabled:bg-slate-100/80 disabled:text-slate-500";
 
 export const PREMIUM_AREA =
-  "min-h-28 w-full rounded-[22px] border border-[#E6EBE7] bg-white px-4 py-3 pr-12 text-[15px] text-[#1C1917] outline-none transition placeholder:text-[#9AA39C] focus:border-[#1F6B4A] focus:ring-4 focus:ring-[#1F6B4A]/10";
+  "min-h-28 w-full rounded-2xl border border-slate-200/90 bg-white/80 px-4 py-3 pr-12 text-[15px] text-slate-900 shadow-sm outline-none backdrop-blur transition placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:ring-4 focus:ring-emerald-600/10";
 
 export const PREMIUM_SELECT =
-  "h-14 w-full appearance-none rounded-[22px] border border-[#E6EBE7] bg-white px-4 text-[15px] text-[#1C1917] outline-none transition focus:border-[#1F6B4A] focus:ring-4 focus:ring-[#1F6B4A]/10";
+  "h-14 w-full appearance-none rounded-2xl border border-slate-200/90 bg-white/80 px-4 text-[15px] text-slate-900 shadow-sm outline-none backdrop-blur transition focus:border-emerald-600 focus:bg-white focus:ring-4 focus:ring-emerald-600/10";
 
 export const PREMIUM_BTN =
-  "inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#16A34A] to-[#15803D] px-6 text-[15px] font-semibold text-white shadow-[0_10px_24px_rgba(22,163,74,0.28)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-600 px-6 text-[15px] font-semibold text-white shadow-[0_14px_34px_rgba(16,115,71,0.22)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_42px_rgba(16,115,71,0.3)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0";
 
 export const PREMIUM_LABEL =
   "mb-2 block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#6B736E]";

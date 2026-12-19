@@ -41,51 +41,48 @@ export async function POST(req: Request) {
     const amount = Number(form.get("amount"));
     const notes = String(form.get("notes") || "").trim();
     const yardManagerConfirmed = String(form.get("yardManagerConfirmed") || "") === "true";
-    const photo = form.get("photo");
+    const photoField = form.get("photo");
+    const photo = photoField instanceof File && photoField.size > 0 ? photoField : null;
     if (!yardManagerConfirmed) {
       return NextResponse.json(
         { success: false, message: "The authorized yard manager must confirm cash was physically received before recording payment." },
         { status: 400 }
       );
     }
-    if (!(photo instanceof File) || photo.size < 1) {
-      return NextResponse.json(
-        { success: false, message: "Capture a cash evidence photo before recording payment." },
-        { status: 400 }
-      );
-    }
-    if (photo.size > MAX_CASH_EVIDENCE_BYTES) {
-      return NextResponse.json(
-        { success: false, message: "Cash evidence photo must be 5 MB or smaller." },
-        { status: 413 }
-      );
-    }
-    if (!(CASH_EVIDENCE_TYPES as readonly string[]).includes(photo.type.toLowerCase())) {
-      return NextResponse.json(
-        { success: false, message: "Use a JPEG, PNG, or WebP camera photo." },
-        { status: 400 }
-      );
-    }
-    const photoBuffer = Buffer.from(await photo.arrayBuffer());
-    if (!cashEvidenceBufferIsValid(photoBuffer)) {
-      return NextResponse.json(
-        { success: false, message: "The selected file is not a supported image." },
-        { status: 400 }
-      );
-    }
-
-    if (
-      !process.env.CLOUDINARY_CLOUD_NAME ||
-      !process.env.CLOUDINARY_API_KEY ||
-      !process.env.CLOUDINARY_API_SECRET
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Cash photo storage is not configured. No cash was recorded; ask an administrator to check storage settings.",
-        },
-        { status: 503 }
-      );
+    let photoBuffer: Buffer | null = null;
+    if (photo) {
+      if (photo.size > MAX_CASH_EVIDENCE_BYTES) {
+        return NextResponse.json(
+          { success: false, message: "Cash evidence photo must be 5 MB or smaller." },
+          { status: 413 }
+        );
+      }
+      if (!(CASH_EVIDENCE_TYPES as readonly string[]).includes(photo.type.toLowerCase())) {
+        return NextResponse.json(
+          { success: false, message: "Use a JPEG, PNG, or WebP camera photo." },
+          { status: 400 }
+        );
+      }
+      photoBuffer = Buffer.from(await photo.arrayBuffer());
+      if (!cashEvidenceBufferIsValid(photoBuffer)) {
+        return NextResponse.json(
+          { success: false, message: "The selected file is not a supported image." },
+          { status: 400 }
+        );
+      }
+      if (
+        !process.env.CLOUDINARY_CLOUD_NAME ||
+        !process.env.CLOUDINARY_API_KEY ||
+        !process.env.CLOUDINARY_API_SECRET
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Cash photo storage is not configured. Remove the optional photo or ask an administrator to check storage settings.",
+          },
+          { status: 503 }
+        );
+      }
     }
 
     failureStage = "database lookup";
@@ -97,9 +94,12 @@ export async function POST(req: Request) {
       return hubForbiddenResponse();
     }
 
-    failureStage = "cash photo upload";
-    const upload = await uploadCashEvidence(photoBuffer);
-    uploadedPublicId = upload.publicId;
+    let upload: Awaited<ReturnType<typeof uploadCashEvidence>> | null = null;
+    if (photoBuffer) {
+      failureStage = "cash photo upload";
+      upload = await uploadCashEvidence(photoBuffer);
+      uploadedPublicId = upload.publicId;
+    }
 
     failureStage = "cash transaction";
     const result = await applyStaffBookingPayment({
@@ -107,16 +107,20 @@ export async function POST(req: Request) {
       paidAmount: amount,
       collectedBy: session.username,
       notes: `Yard cash receipt confirmed by ${session.username}.${notes ? ` ${notes}` : ""}`,
-      cashHandoverPhotoPublicId: upload.publicId,
-      cashHandoverPhotoVersion: upload.version,
+      ...(upload ? {
+        cashHandoverPhotoPublicId: upload.publicId,
+        cashHandoverPhotoVersion: upload.version,
+      } : {}),
     });
 
     if (!result.ok) {
-      await cloudinary.uploader.destroy(uploadedPublicId, {
-        resource_type: "image",
-        type: "authenticated",
-      });
-      uploadedPublicId = "";
+      if (uploadedPublicId) {
+        await cloudinary.uploader.destroy(uploadedPublicId, {
+          resource_type: "image",
+          type: "authenticated",
+        });
+        uploadedPublicId = "";
+      }
       return NextResponse.json(
         { success: false, message: result.message },
         { status: result.status }
