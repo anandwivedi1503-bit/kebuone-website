@@ -1119,6 +1119,7 @@ useEffect(() => {
   return () => window.clearInterval(timer);
 }, [periodicRental, rideStatus]);
 const amountDue = bookingDone ? (deferredRental ? schedule.dueNow : pendingAmount) : payableAmount;
+const dueAtSelectedSchedule = deferredRental ? schedule.dueNow : Number(pendingAmount || amountDue);
 const pickupPaymentBounds = minRiderPaymentInr({
   paymentDue: payableAmount,
   securityDeposit: selectedSecurityDeposit,
@@ -2167,6 +2168,11 @@ referenceBy,
         totalAmount: rentalAmount,
         gstAmount: tax.gstAmount,
         rentalMode: isRentToOwn ? "Rent To Own" : rentalMode,
+        rentalPaymentMode,
+        actualRideStart: rentalStart,
+        rentalConfirmedThrough,
+        rideStatus,
+        securityDepositHeld,
         firstRideFree: firstRideDiscountApplied,
       },
       payNow,
@@ -2826,16 +2832,19 @@ cursor-pointer
                 {!isRentToOwn && rentalMode !== "Hourly" && (
                   <section className="mb-5 rounded-2xl border border-emerald-200 bg-white p-4">
                     <h3 className="font-bold text-slate-900">When would you like to pay rent?</h3>
-                    <p className="mt-1 text-xs text-slate-600">The refundable security deposit is due before pickup.</p>
+                    <p className="mt-1 text-xs text-slate-600">Pay the full booking total at booking, or pay the full refundable deposit before pickup and rent on your selected schedule.</p>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {([
-                        ["UPFRONT", "At booking", "Pay the full rental now"],
-                        ["DAILY", "At the end of each day", "Pay each day as it ends"],
-                        ...(rentalMode === "Daily" ? [] : [["PERIOD_END", `At the end of each ${rentalMode === "Weekly" ? "week" : "month"}`, "Pay for each plan period"]]),
-                        ["TERM_END", "At the end of the booked term", "Pay the remaining rent before returning"],
+                        ["UPFRONT", "Pay in full at booking", "Rental charge + full refundable deposit"],
+                        ["DAILY", "Pay rent daily", "Full refundable deposit now; rent at each day end"],
+                        ...(rentalMode === "Daily" ? [] : [["PERIOD_END", `Pay at each ${rentalMode === "Weekly" ? "week" : "month"} end`, `Full refundable deposit now; rent at each ${rentalMode === "Weekly" ? "week" : "month"} end`]]),
                       ] as [RentalPaymentMode, string, string][]).map(([value, label, detail]) => (
                         <button key={value} type="button" aria-pressed={rentalPaymentMode === value}
-                          onClick={() => setRentalPaymentMode(value)}
+                          onClick={() => {
+                            paymentAmountEditedRef.current = false;
+                            setPaymentAmount("");
+                            setRentalPaymentMode(value);
+                          }}
                           className={`rounded-xl border p-3 text-left ${rentalPaymentMode === value ? "border-emerald-600 bg-emerald-50" : "border-slate-200"}`}>
                           <span className="block text-sm font-bold text-slate-900">{label}</span>
                           <span className="mt-1 block text-xs text-slate-600">{detail}</span>
@@ -2844,10 +2853,8 @@ cursor-pointer
                     </div>
                     {rentalPaymentMode !== "UPFRONT" && <p className="mt-3 text-xs leading-5 text-slate-600">
                       {rentalPaymentMode === "DAILY"
-                        ? "The refundable deposit is due before pickup. Rent becomes due at the end of each rental day; you pay it in the app when due. Early return still settles any started day."
-                        : rentalPaymentMode === "PERIOD_END"
-                          ? `The refundable deposit is due before pickup. Rent becomes due at the end of each ${rentalMode === "Weekly" ? "week" : "month"}; you pay it in the app when due. An early return settles the started plan period.`
-                          : "The refundable deposit is due before pickup. The booked-term rent balance is due before the ride-end OTP."}
+                        ? "The full refundable deposit is collected before pickup. Rent is charged for each completed rental day; an early return settles any started day."
+                        : `The full refundable deposit is collected before pickup. Rent is charged at the end of each ${rentalMode === "Weekly" ? "week" : "month"}; an early return settles the started plan period.`}
                     </p>}
                   </section>
                 )}
@@ -3218,7 +3225,7 @@ text-[#16A34A]
 <p className="mt-3 leading-6 text-slate-600">
   Includes GST in the rental fare and a refundable deposit of <strong className="text-emerald-800">{formatINR(securityDeposit)}</strong>.
   {selectedDeferredMode
-    ? ` Before pickup, pay the deposit (${formatINR(dueBeforePickup)}). Rent is due ${rentalPaymentMode === "DAILY" ? "at each day end" : rentalPaymentMode === "PERIOD_END" ? `at each ${rentalMode === "Weekly" ? "week" : "month"} end` : "at the end of the booked term"}; the first ride's free day is excluded when eligible.`
+    ? ` Before pickup, pay the full refundable deposit (${formatINR(dueBeforePickup)}). Rent is due ${rentalPaymentMode === "DAILY" ? "at each day end" : `at each ${rentalMode === "Weekly" ? "week" : "month"} end`}; the first ride's free day is excluded when eligible.`
     : " The full rental and deposit amount is due before pickup."}
 </p>
                 </div>
@@ -3499,14 +3506,18 @@ PAYMENT AMOUNT
 </p>
 <p className="mt-2 text-sm text-slate-500">
   {deferredRental
-    ? `Due now ${formatINR(schedule.dueNow)} · contract balance ${formatINR(schedule.remaining)}. You may pay ahead.`
+    ? `Scheduled installment due now: ${formatINR(schedule.dueNow)}. Rent is collected only on your selected schedule.`
     : remainingPayLocked
     ? "Remaining amount due."
     : firstRideDiscountApplied
       ? firstRidePaymentNote
       : "Rental fare plus refundable deposit."}
 </p>
-{remainingPayLocked ? (
+{deferredRental ? (
+  <div className="mt-4 flex h-16 items-center rounded-2xl border border-emerald-200 bg-emerald-50 px-6 text-[22px] font-black text-[#16A34A]">
+    {formatINR(schedule.dueNow)}
+  </div>
+) : remainingPayLocked ? (
   <div className="mt-4 flex h-16 items-center rounded-2xl border border-slate-200 bg-slate-50 px-6 text-[22px] font-black text-[#16A34A]">
     {formatINR(pendingAmount)}
   </div>
@@ -3559,7 +3570,7 @@ focus:ring-[#18B368]/10
   />
 
   <AmountBox
-    label="Pending"
+    label={deferredRental ? "Contract balance" : "Pending"}
     value={formatINR(pendingAmount || Math.max(0, payableAmount - paidAmount))}
     tone="amber"
   />
@@ -3580,7 +3591,7 @@ focus:ring-[#18B368]/10
                     </button>
                     <button
                       type="button"
-                      disabled={paymentPreferenceBusy || paymentLoading || Number(pendingAmount || amountDue) <= 0.009}
+                      disabled={paymentPreferenceBusy || paymentLoading || dueAtSelectedSchedule <= 0.009}
                       aria-pressed={Boolean(cashAtYardRequestedAt)}
                       onClick={() => void choosePaymentPreference("CASH_AT_YARD")}
                       className={`rounded-2xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50 ${cashAtYardRequestedAt ? "border-amber-400 bg-amber-50 shadow-sm" : "border-slate-200 bg-white hover:border-amber-300"}`}
@@ -3592,7 +3603,7 @@ focus:ring-[#18B368]/10
 
                   {cashAtYardRequestedAt ? (
                     <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-950" role="status">
-                      <p className="font-extrabold">Cash collection requested · {formatINR(pendingAmount || amountDue)} due</p>
+                      <p className="font-extrabold">Cash collection requested · {formatINR(dueAtSelectedSchedule)} due now</p>
                       <p className="mt-1 leading-6">No online payment has been recorded. At the yard, the manager confirms the amount in Booking Management; adding a cash photo is optional. The server issues the pickup OTP only after the required payment amount is recorded.</p>
                     </div>
                   ) : (

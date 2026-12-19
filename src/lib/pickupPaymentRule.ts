@@ -1,6 +1,6 @@
 import { getBookingPayableAmount, money } from "@/lib/gst";
 import { isRentToOwnBooking } from "@/lib/rtoInstallmentCycle";
-import { isDeferredRental } from "@/lib/rentalPaymentSchedule";
+import { isDeferredRental, scheduledRentalDeposit } from "@/lib/rentalPaymentSchedule";
 import { COMPANY_SECURITY_DEPOSIT, MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 
 export type PickupPaymentSource = {
@@ -42,8 +42,7 @@ export function pickupPaymentThreshold(booking: PickupPaymentSource) {
   if (isRentToOwnBooking(booking)) return totalPayable;
   if (isPickupOtpTestRider(booking)) return Math.min(totalPayable, 1);
   if (isDeferredRental(booking)) {
-    const required = money(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT);
-    return Math.min(totalPayable, required, MINIMUM_SECURITY_DEPOSIT);
+    return Math.min(totalPayable, scheduledRentalDeposit(booking, totalPayable));
   }
   const requiredDeposit = money(
     booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT

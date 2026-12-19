@@ -4,7 +4,7 @@ import { isMongoTransactionUnsupported } from "@/lib/mongoTransaction";
 
 import { validateRiderPaymentAmount } from "@/lib/bookingReserveTimeout";
 import { CGST_RATE, SGST_RATE, getBookingRemainingAmount } from "@/lib/gst";
-import { gstForRentalPayment, isDeferredRental, isPeriodicRental } from "@/lib/rentalPaymentSchedule";
+import { gstForRentalPayment, isDeferredRental, isPeriodicRental, rentalPaymentSnapshot } from "@/lib/rentalPaymentSchedule";
 import { writeAudit } from "@/lib/writeAudit";
 import { notifyBookingPayment } from "@/lib/notify/bookingNotify";
 import { findBookingRider, syncBookingRiderId } from "@/lib/findBookingRider";
@@ -126,6 +126,17 @@ export async function applyStaffBookingPayment(
       ...booking.toObject(),
       userPhone: booking.userPhone || rider.phone,
     };
+    if (isDeferredRental(pickupPaymentBooking)) {
+      const scheduledDue = rentalPaymentSnapshot(pickupPaymentBooking).dueNow;
+      if (paidAmount > scheduledDue + 0.009) {
+        await rollback(session);
+        return {
+          ok: false as const,
+          status: 400,
+          message: `Only ₹${scheduledDue.toFixed(2)} is scheduled for collection now. Future rent stays on the rider’s selected payment schedule.`,
+        };
+      }
+    }
     const payCheck = validateRiderPaymentAmount(
       pickupPaymentBooking as Record<string, unknown>,
       paidAmount,

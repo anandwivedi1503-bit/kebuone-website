@@ -13,6 +13,7 @@ type PendingCashBooking = {
   vehicleNumber?: string;
   rentalMode?: string;
   pendingAmount?: number;
+  scheduledDue?: number;
   paymentStatus?: string;
   rideStatus?: string;
   currentHub?: string;
@@ -73,7 +74,7 @@ export default function YardCashCollectionsPanel() {
           <p className="text-xs font-black uppercase tracking-[0.18em] text-amber-700">Payment desk</p>
           <h2 className="mt-1 text-xl font-black text-[#0A1134]">Yard cash collections</h2>
           <p className="mt-1 max-w-3xl text-sm text-slate-600">
-            Record cash received at the yard against the booking balance. The signed-in staff member must confirm physical receipt and attach a cash photo; the ledger keeps the amount due for handover reconciliation.
+            Record the installment due now at the yard. For daily, weekly, and monthly schedules, future rent is not collected early; the signed-in staff member confirms the physical cash receipt. A cash photo is optional.
           </p>
         </div>
         <button
@@ -94,12 +95,15 @@ export default function YardCashCollectionsPanel() {
 
       {bookings.length > 0 ? (
         <div className="space-y-3">
-          {bookings.map((booking) => (
-            <article key={booking._id} className="grid gap-3 rounded-2xl border border-slate-200 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.9fr)] lg:items-start">
+          {bookings.map((booking) => {
+            const dueNow = Number(booking.scheduledDue ?? booking.pendingAmount ?? 0);
+            const contractBalance = Number(booking.pendingAmount || 0);
+            return (
+              <article key={booking._id} className="grid gap-3 rounded-2xl border border-slate-200 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.9fr)] lg:items-start">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-sm font-black text-[#0A1134]">{booking.bookingId}</span>
-                  <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">₹{Number(booking.pendingAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} due</span>
+                  <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">₹{dueNow.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} due now</span>
                   {booking.cashAtYardRequestedAt ? <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">Rider requested yard cash</span> : null}
                 </div>
                 <p className="mt-2 text-sm font-semibold text-slate-800">{booking.userName || "Rider name unavailable"}{booking.userPhone ? ` · ${booking.userPhone}` : ""}</p>
@@ -109,15 +113,17 @@ export default function YardCashCollectionsPanel() {
                   {(booking.currentHub || booking.startHub) ? ` · ${booking.currentHub || booking.startHub}` : ""}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">{booking.rideStatus || "Status unavailable"} · {booking.paymentStatus || "Payment status unavailable"}</p>
+                {contractBalance > dueNow + 0.009 ? <p className="mt-1 text-xs font-semibold text-slate-500">Full contract balance: ₹{contractBalance.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · future rent remains on the rider’s plan schedule.</p> : null}
               </div>
-              <CashCollectForm
-                key={`${booking.bookingId}:${Number(booking.pendingAmount || 0).toFixed(2)}`}
+              {dueNow > 0.009 ? <CashCollectForm
+                key={`${booking.bookingId}:${dueNow.toFixed(2)}`}
                 bookingId={booking.bookingId}
-                pendingAmount={Number(booking.pendingAmount || 0)}
+                pendingAmount={dueNow}
                 onDone={() => void fetchPendingCash()}
-              />
-            </article>
-          ))}
+              /> : <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">No installment is due now. The next scheduled rent will appear here when due.</p>}
+              </article>
+            );
+          })}
         </div>
       ) : null}
 

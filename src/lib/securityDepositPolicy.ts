@@ -1,6 +1,6 @@
 import { money } from "@/lib/gst";
 import { COMPANY_SECURITY_DEPOSIT, MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
-import { isDeferredRental } from "@/lib/rentalPaymentSchedule";
+import { isDeferredRental, isLegacyPartialRentalDeposit } from "@/lib/rentalPaymentSchedule";
 
 type DepositBooking = {
   paymentDue?: unknown;
@@ -51,10 +51,9 @@ export function getRentalChargeDue(booking: DepositBooking) {
 }
 
 /**
- * Allocate received booking money to rental first, then to the refundable
- * deposit. At least ₹1,500 of deposit must be held before pickup on any rental.
- * If actual deposit is lower than ₹2,500, the accepted due is reduced to the
- * amount held and the shortfall is tracked separately.
+ * For a new deferred rental, the full refundable deposit must be received
+ * before pickup. Preserve the partial-deposit agreement only for already-live
+ * legacy bookings that were accepted under the previous ₹1,500 threshold.
  */
 export function settleSecurityDepositAfterPayment(
   booking: DepositBooking,
@@ -71,18 +70,24 @@ export function settleSecurityDepositAfterPayment(
   const oldDue = money(booking.paymentDue);
   if (isDeferredRental(booking)) {
     const existingHeld = getHeldSecurityDeposit(booking);
-    const minimum = Math.min(required, MINIMUM_SECURITY_DEPOSIT);
-    const candidate = money(Math.min(required, received));
-    const held = existingHeld + 0.009 >= minimum ? existingHeld
-      : candidate + 0.009 >= minimum ? candidate : existingHeld;
-    const effectiveDue = existingHeld + 0.009 >= minimum ? oldDue
-      : held + 0.009 >= minimum ? money(oldDue - required + held) : oldDue;
+    if (isLegacyPartialRentalDeposit(booking)) {
+      return {
+        paymentDue: oldDue,
+        pendingAmount: money(Math.max(0, oldDue - received)),
+        securityDepositHeld: existingHeld,
+        securityDepositShortfall: money(Math.max(0, required - existingHeld)),
+        acceptedPartialDeposit: true,
+      };
+    }
+    const held = existingHeld + 0.009 >= required || received + 0.009 >= required
+      ? required
+      : existingHeld;
     return {
-      paymentDue: effectiveDue,
-      pendingAmount: money(Math.max(0, effectiveDue - received)),
+      paymentDue: oldDue,
+      pendingAmount: money(Math.max(0, oldDue - received)),
       securityDepositHeld: held,
       securityDepositShortfall: money(Math.max(0, required - held)),
-      acceptedPartialDeposit: held > 0 && held + 0.009 < required,
+      acceptedPartialDeposit: false,
     };
   }
   const rentalDue = getRentalChargeDue(booking);

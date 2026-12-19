@@ -11,6 +11,7 @@ import {
 import { connectDB } from "@/lib/mongodb";
 import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
 import { REAL_OPS_BOOKING_FILTER } from "@/lib/realOpsBookings";
+import { isDeferredRental, rentalPaymentSnapshot } from "@/lib/rentalPaymentSchedule";
 import { applyHubScope, resolveHubScope } from "@/lib/staffHubScope";
 import Booking from "@/models/Booking";
 
@@ -37,18 +38,25 @@ export async function GET(req: Request) {
 
     const rows = await Booking.find(filter)
       .select(
-        "bookingId userName userPhone vehicleId vehicleNumber rentalMode pendingAmount paymentStatus rideStatus startHub currentHub cashAtYardRequestedAt createdAt"
+        "bookingId userName userPhone vehicleId vehicleNumber rentalMode rentalUnits rentalPaymentMode firstRideFree actualRideStart rentalConfirmedThrough paymentDue securityDeposit securityDepositRequired securityDepositHeld receivedAmount pendingAmount paymentStatus rideStatus startHub currentHub cashAtYardRequestedAt createdAt"
       )
       .sort({ createdAt: -1, _id: -1 })
       .skip(cursor ? 0 : skip)
       .limit(limit + 1)
       .lean();
-    const payload = listResponseFromPage(rows, cursor ? 1 : 1, limit);
-    const last = payload.data[payload.data.length - 1] as
+    const payload = listResponseFromPage(rows, 1, limit);
+    const cashRows = payload.data.map((row) => {
+      const booking = row as Record<string, unknown>;
+      const scheduledDue = isDeferredRental(booking)
+        ? rentalPaymentSnapshot(booking).dueNow
+        : Number(booking.pendingAmount || 0);
+      return { ...booking, scheduledDue };
+    });
+    const last = cashRows[cashRows.length - 1] as
       | { createdAt?: unknown; _id?: unknown }
       | undefined;
 
-    return NextResponse.json(withNextCursor(payload, last));
+    return NextResponse.json(withNextCursor({ ...payload, data: cashRows }, last));
   } catch (error) {
     console.error("PENDING YARD CASH LOAD ERROR:", error);
     return NextResponse.json(

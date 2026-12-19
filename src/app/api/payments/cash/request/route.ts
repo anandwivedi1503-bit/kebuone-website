@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { bookingBelongsToRiderFilter } from "@/lib/findBookingRider";
 import { connectDB } from "@/lib/mongodb";
 import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
+import { isDeferredRental, rentalPaymentSnapshot } from "@/lib/rentalPaymentSchedule";
 import { firebaseUserOwnsRider, getVerifiedFirebaseUser } from "@/lib/requestAuth";
 import Booking from "@/models/Booking";
 import Rider from "@/models/Rider";
@@ -49,8 +50,12 @@ export async function POST(req: Request) {
     }
 
     if (preference === "CASH_AT_YARD") {
-      if (Number(booking.pendingAmount || 0) <= 0.009) {
-        return NextResponse.json({ success: false, message: "There is no balance due for this booking." }, { status: 409 });
+      const bookingRecord = booking.toObject() as Record<string, unknown>;
+      const scheduledDue = isDeferredRental(bookingRecord)
+        ? rentalPaymentSnapshot(bookingRecord).dueNow
+        : Number(booking.pendingAmount || 0);
+      if (scheduledDue <= 0.009) {
+        return NextResponse.json({ success: false, message: "No payment is scheduled yet. Request yard cash when your selected rent due date arrives." }, { status: 409 });
       }
       const updated = await Booking.findOneAndUpdate(
         {
@@ -73,6 +78,7 @@ export async function POST(req: Request) {
         preference,
         bookingId: updated.bookingId,
         pendingAmount: updated.pendingAmount,
+        scheduledDue,
         cashAtYardRequestedAt: updated.cashAtYardRequestedAt,
         message: "Cash at yard selected. A yard manager must record the payment before the pickup OTP can be issued.",
       });

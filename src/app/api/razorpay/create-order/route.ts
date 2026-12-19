@@ -17,7 +17,7 @@ import {
 } from "@/lib/gst";
 import { maybeSweepUnpaidBookings, runUnpaidBookingSweep } from "@/lib/jobs/releaseUnpaidBookings";
 import { openDueRtoInstallment } from "@/lib/rtoInstallmentCycle";
-import { isPeriodicRental } from "@/lib/rentalPaymentSchedule";
+import { isDeferredRental, isPeriodicRental, rentalPaymentSnapshot } from "@/lib/rentalPaymentSchedule";
 import { clientIp, rateLimitAllowed } from "@/lib/rateLimit";
 import { applyWalletBookingPayment } from "@/lib/applyWalletBookingPayment";
 import { applyCapturedRazorpayPayment } from "@/lib/razorpay/applyCapturedPayment";
@@ -289,9 +289,24 @@ export async function POST(req: Request) {
       .map((item) => item.trim());
     // New clients send the amount selected by the rider. Older app builds
     // without this capability still get the server's safe pickup minimum.
-    const amountInr = capabilities.includes("firstPaymentHalfRental")
-      ? requestedCheckoutAmount
-      : Math.max(minimumPayment, requestedCheckoutAmount);
+    const deferredRiderPayment = !isAdminRequest && isDeferredRental(bookingRecord);
+    const scheduledAmount = deferredRiderPayment
+      ? rentalPaymentSnapshot(bookingRecord).dueNow
+      : 0;
+    if (deferredRiderPayment && scheduledAmount <= 0.009) {
+      return NextResponse.json(
+        { success: false, message: "No rental payment is due yet. Pay when your selected daily or plan-period due date arrives." },
+        { status: 400 }
+      );
+    }
+    // Postpaid riders can pay only the installment currently due. The server
+    // computes it from the saved plan and ride timeline; a client cannot
+    // prepay an arbitrary amount or change the selected billing schedule.
+    const amountInr = deferredRiderPayment
+      ? Math.min(remainingAmount, scheduledAmount)
+      : capabilities.includes("firstPaymentHalfRental")
+        ? requestedCheckoutAmount
+        : Math.max(minimumPayment, requestedCheckoutAmount);
     const amountPaise = Math.round(amountInr * 100);
 
     const payCheck = validateRiderPaymentAmount(bookingRecord, amountInr, {
