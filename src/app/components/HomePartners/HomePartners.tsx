@@ -15,7 +15,7 @@ export default function HomePartners() {
           <div className="max-w-sm">
             <p className="home-section-kicker">Made for delivery shifts</p>
             <p className="mt-1 text-sm leading-6 text-[#657169]">
-              One EV for the routes, orders and everyday miles that fill your day.
+              A practical electric ride for delivery shifts and everyday city miles.
             </p>
           </div>
           <div className="home-platform-list lg:max-w-4xl lg:flex-1" aria-label="Rider delivery platforms">

@@ -17,16 +17,16 @@ export default function HomeTrustBar() {
           }`,
         }
       : { icon: Shield, label: "GST invoice on rent" },
-    { icon: BadgeCheck, label: "KYC-verified riders" },
+    { icon: BadgeCheck, label: "Rider KYC at booking" },
     { icon: KeyRound, label: "Hub OTP pickup" },
-    { icon: Smartphone, label: "Razorpay UPI & cards" },
-    { icon: Clock, label: "24×7 helpdesk" },
+    { icon: Smartphone, label: "Online checkout" },
+    { icon: Clock, label: "Booking support" },
   ];
 
   return (
     <section
       aria-label="Why riders trust EVUDDY"
-      className="border-y border-[#E4DDD2] bg-[#FBF9F5]"
+      className="home-trust-bar border-y border-[#E4DDD2] bg-[#FBF9F5]"
     >
       <div className="mx-auto grid max-w-[1440px] grid-cols-1 gap-8 px-5 py-10 min-[480px]:grid-cols-2 sm:px-8 lg:grid-cols-3 xl:grid-cols-5 xl:gap-6 xl:px-12">
         {items.map((item) => {

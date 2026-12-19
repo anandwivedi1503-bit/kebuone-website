@@ -3,9 +3,12 @@ import Navbar from "./Navbar/Navbar";
 import AnchorScroll from "./components/AnchorScroll/AnchorScroll";
 import Hero from "./components/Hero/Hero";
 import HomePartners from "./components/HomePartners/HomePartners";
+import HomeTrustBar from "./components/HomeTrustBar/HomeTrustBar";
 import HomePlans from "./components/HomePlans/HomePlans";
+import HomePlaces from "./components/HomePlaces/HomePlaces";
 import HomeHub from "./components/HomeHub/HomeHub";
 import HowItWorks from "./components/HowItWorks/HowItWorks";
+import HomeFaq from "./components/HomeFaq/HomeFaq";
 import PartnerSpotlight from "./components/PartnerSpotlight/PartnerSpotlight";
 import RiderReviews from "./components/RiderReviews/RiderReviews";
 import Footer from "./components/Footer/Footer";
@@ -19,9 +22,12 @@ export default function Home() {
       <Navbar />
       <Hero />
       <HomePartners />
+      <HomeTrustBar />
       <HomePlans />
+      <HomePlaces />
       <HomeHub />
       <HowItWorks />
+      <HomeFaq />
       <PartnerSpotlight />
       <RiderReviews />
       <Footer />
