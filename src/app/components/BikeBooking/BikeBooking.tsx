@@ -82,6 +82,7 @@ type MineBooking = {
   receivedAmount?: number;
   pendingAmount?: number;
   paymentStatus?: string;
+  cashAtYardRequestedAt?: string | Date | null;
   rideStatus?: string;
   pickupOtpTestMode?: boolean;
   pickupOTPVerified?: boolean;
@@ -251,6 +252,8 @@ const [loading, setLoading] = useState(true);
   const [paidAmount, setPaidAmount] = useState(0);
   const [pendingAmount, setPendingAmount] = useState(0);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [cashAtYardRequestedAt, setCashAtYardRequestedAt] = useState("");
+  const [paymentPreferenceBusy, setPaymentPreferenceBusy] = useState(false);
 const [pickupOtp, setPickupOtp] = useState("");
   const [rideEndOtp, setRideEndOtp] = useState("");
   const [rideStatus, setRideStatus] = useState("");
@@ -416,6 +419,10 @@ const [pickupOtp, setPickupOtp] = useState("");
       }
     }
     setBookingPaymentStatus(String(active.paymentStatus || "Pending"));
+    const cashRequestedAt = active.cashAtYardRequestedAt
+      ? String(active.cashAtYardRequestedAt)
+      : "";
+    setCashAtYardRequestedAt(cashRequestedAt);
     setPaymentSuccess((mode === "completed" && completedBalance <= 0.009) || (pending <= 0.009 && received > 0));
     setRideStatus(ride);
     setBatterySwapsUsed(Math.max(0, Number(active.batterySwapsUsed || 0)));
@@ -739,6 +746,7 @@ useEffect(() => {
       setPaidAmount(Number(active.receivedAmount || 0));
       setPendingAmount(Number(active.pendingAmount || 0));
       setBookingPaymentStatus(String(active.paymentStatus || ""));
+      setCashAtYardRequestedAt(active.cashAtYardRequestedAt ? String(active.cashAtYardRequestedAt) : "");
       setRideStatus(String(active.rideStatus || ""));
       setPickupOtpTestMode(Boolean(active.pickupOtpTestMode));
       setPickupOtpVerified(Boolean(active.pickupOTPVerified));
@@ -1436,6 +1444,7 @@ referenceBy,
       );
       setPaidAmount(Number(bookingData.data.receivedAmount || 0));
       setBookingPaymentStatus(String(bookingData.data.paymentStatus || "Pending"));
+      setCashAtYardRequestedAt(bookingData.data.cashAtYardRequestedAt ? String(bookingData.data.cashAtYardRequestedAt) : "");
       setReservedBike({
         ...(currentBike || ({} as Vehicle)),
         vehicleId: bookingData.data.vehicleId || currentBike?.vehicleId || selectedBike,
@@ -1489,6 +1498,7 @@ referenceBy,
     setPaymentMessage("");
     setPaymentLoading(false);
     setBookingPaymentStatus("");
+    setCashAtYardRequestedAt("");
     setReservedBike(null);
     setReservedHub(null);
     setSelectedBike("");
@@ -1498,6 +1508,49 @@ referenceBy,
         "Your 4-minute scooter hold expired and the scooter was released. Choose an available scooter to start again."
     );
     void loadData(city, true);
+  };
+
+  const choosePaymentPreference = async (preference: "CASH_AT_YARD" | "RAZORPAY") => {
+    if (!bookingId) {
+      setError("Reserve the scooter first, then choose how you want to pay.");
+      return;
+    }
+    const user = auth.currentUser;
+    const token = await user?.getIdToken(true);
+    if (!token) {
+      setError("Please verify your phone number before choosing a payment method.");
+      return;
+    }
+
+    setError("");
+    setPaymentMessage("");
+    setPaymentPreferenceBusy(true);
+    try {
+      const response = await fetch("/api/payments/cash/request", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ bookingId, preference }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(String(result.message || "Unable to save this payment choice."));
+      }
+      setFirebaseIdToken(token);
+      setCashAtYardRequestedAt(
+        preference === "CASH_AT_YARD"
+          ? String(result.cashAtYardRequestedAt || new Date().toISOString())
+          : "",
+      );
+      setPendingAmount(Number(result.pendingAmount ?? pendingAmount));
+      setPaymentMessage(String(result.message || "Payment choice saved."));
+    } catch (preferenceError) {
+      setError(preferenceError instanceof Error ? preferenceError.message : "Unable to save this payment choice.");
+    } finally {
+      setPaymentPreferenceBusy(false);
+    }
   };
 
   const payWithRazorpay = async () => {
@@ -3389,6 +3442,15 @@ text-[#0F172A]
             : "Rental fare and refundable deposit are due before pickup."
         : "Reserve a scooter first."}
 </p>
+{bookingDone && rideStatus !== "Completed" && rideStatus !== "Cancelled" ? (
+  <button
+    type="button"
+    onClick={() => setStep(3)}
+    className="mt-4 inline-flex min-h-10 items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50"
+  >
+    Back to booking summary
+  </button>
+) : null}
 </div>
                 ) : null}
 
@@ -3489,27 +3551,57 @@ focus:ring-[#18B368]/10
   />
 </div>
 
-                {bookingDone && rideStatus !== "Completed" && rideStatus !== "Cancelled" ? (
-                <>
-                <button
-                  type="button"
-                  disabled={(deferredRental ? Number(paymentAmount) <= 0 : amountDue <= 0) || paymentLoading}
-                  onClick={payWithRazorpay}
-                  className={`${BOOKING_BTN_PRIMARY} mt-7`}
-                >
-                  <CreditCard size={18} />
+                {bookingDone && !paymentSuccess && amountDue > 0.009 && rideStatus !== "Completed" && rideStatus !== "Cancelled" ? (
+                <section className="mt-7 space-y-4" aria-label="Choose payment method">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      disabled={paymentPreferenceBusy || paymentLoading}
+                      aria-pressed={!cashAtYardRequestedAt}
+                      onClick={() => void choosePaymentPreference("RAZORPAY")}
+                      className={`rounded-2xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/20 ${cashAtYardRequestedAt ? "border-slate-200 bg-white hover:border-slate-300" : "border-emerald-500 bg-emerald-50 shadow-sm"}`}
+                    >
+                      <span className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><CreditCard size={18} className="text-emerald-700" /> Pay online</span>
+                      <span className="mt-1 block text-xs leading-5 text-slate-600">Continue with the secure Razorpay checkout.</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={paymentPreferenceBusy || paymentLoading || Number(pendingAmount || amountDue) <= 0.009}
+                      aria-pressed={Boolean(cashAtYardRequestedAt)}
+                      onClick={() => void choosePaymentPreference("CASH_AT_YARD")}
+                      className={`rounded-2xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50 ${cashAtYardRequestedAt ? "border-amber-400 bg-amber-50 shadow-sm" : "border-slate-200 bg-white hover:border-amber-300"}`}
+                    >
+                      <span className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Wallet size={18} className="text-amber-700" /> Cash at the yard</span>
+                      <span className="mt-1 block text-xs leading-5 text-slate-600">Pay the yard manager in person; the manager records the actual receipt.</span>
+                    </button>
+                  </div>
 
-{paymentLoading
- ? "Processing..."
- : remainingPayLocked
- ? `Pay remaining ${formatINR(pendingAmount)} with Razorpay`
- : "Pay Securely with Razorpay"}
-                </button>
-
-                <p className="mt-3 text-center text-xs leading-5 text-slate-500">
-                  Ride fare is paid with Razorpay or cash at the yard. Wallet on EVUDDY is only for returned security deposit hold — not for booking payments.
-                </p>
-                </>
+                  {cashAtYardRequestedAt ? (
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-950" role="status">
+                      <p className="font-extrabold">Cash collection requested · {formatINR(pendingAmount || amountDue)} due</p>
+                      <p className="mt-1 leading-6">No online payment has been recorded. At the yard, the manager confirms the amount and receipt photo in Booking Management. The server issues the pickup OTP only after the booking’s required payment amount is confirmed.</p>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={(deferredRental ? Number(paymentAmount) <= 0 : amountDue <= 0) || paymentLoading || paymentPreferenceBusy}
+                      onClick={payWithRazorpay}
+                      className={`${BOOKING_BTN_PRIMARY} w-full`}
+                    >
+                      <CreditCard size={18} />
+                      {paymentLoading
+                        ? "Processing..."
+                        : remainingPayLocked
+                          ? `Pay remaining ${formatINR(pendingAmount)} with Razorpay`
+                          : "Pay securely with Razorpay"}
+                    </button>
+                  )}
+                  {paymentPreferenceBusy ? <p className="text-center text-xs text-slate-500" role="status">Saving your payment choice…</p> : null}
+                  {paymentMessage ? <p className="text-center text-xs leading-5 text-slate-600" role="status">{paymentMessage}</p> : null}
+                  <p className="text-center text-xs leading-5 text-slate-500">
+                    Cash is recorded only after a yard manager confirms receipt. EVUDDY wallet is reserved for returned security deposits, not booking payments.
+                  </p>
+                </section>
                 ) : null}
 
                 {bookingDone && rideStatus === "Completed" && periodicRental && schedule.dueNow > 0.009 && (

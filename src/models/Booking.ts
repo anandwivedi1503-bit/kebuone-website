@@ -606,6 +606,9 @@ dropLongitude: {
   enum: ["Cash", "UPI", "Card", "Bank Transfer", "Razorpay", "Wallet"],
   default: "Razorpay",
 },
+    // Rider-selected cash-at-yard intent. This is a payment preference only;
+    // it never marks a payment as received or creates an OTP by itself.
+    cashAtYardRequestedAt: Date,
     paymentDate: Date,
 
     razorpayOrderId: {

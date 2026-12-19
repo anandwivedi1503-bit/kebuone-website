@@ -37,7 +37,7 @@ export async function GET(req: Request) {
 
     const rows = await Booking.find(filter)
       .select(
-        "bookingId userName userPhone vehicleId vehicleNumber rentalMode pendingAmount paymentStatus rideStatus startHub currentHub createdAt"
+        "bookingId userName userPhone vehicleId vehicleNumber rentalMode pendingAmount paymentStatus rideStatus startHub currentHub cashAtYardRequestedAt createdAt"
       )
       .sort({ createdAt: -1, _id: -1 })
       .skip(cursor ? 0 : skip)

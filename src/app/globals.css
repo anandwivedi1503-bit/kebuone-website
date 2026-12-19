@@ -8,7 +8,6 @@
 :root {
   --background: #f7f4ee;
   --foreground: #1c1917;
-  --font-display: var(--font-display);
 }
 
 @theme inline {
@@ -26,7 +25,7 @@
 }
 
 .font-display {
-  font-family: var(--font-display), "Times New Roman", serif;
+  font-family: var(--font-geist-sans), var(--font-noto-deva), ui-sans-serif, system-ui, sans-serif;
 }
 
 html {
@@ -39,6 +38,18 @@ body {
   color: #1c1917;
   font-family: var(--font-geist-sans), var(--font-noto-deva), ui-sans-serif, system-ui, sans-serif;
   overflow-x: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+img,
+video {
+  max-width: 100%;
 }
 
 /* Prevent marketing stills from cropping on narrow phones */
@@ -691,7 +702,7 @@ span {
 .home-hero-title span {
   display: block;
   color: #176b45;
-  font-family: var(--font-display), Georgia, serif;
+  font-family: var(--font-geist-sans), var(--font-noto-deva), ui-sans-serif, system-ui, sans-serif;
   font-size: .97em;
   font-style: italic;
   font-weight: 500;
@@ -891,7 +902,7 @@ span {
 .home-section-title span {
   display: block;
   color: #176b45;
-  font-family: var(--font-display), Georgia, serif;
+  font-family: var(--font-geist-sans), var(--font-noto-deva), ui-sans-serif, system-ui, sans-serif;
   font-style: italic;
   font-weight: 500;
   letter-spacing: -.045em;

@@ -17,6 +17,7 @@ type PendingCashBooking = {
   rideStatus?: string;
   currentHub?: string;
   startHub?: string;
+  cashAtYardRequestedAt?: string | Date | null;
 };
 
 export default function YardCashCollectionsPanel() {
@@ -99,6 +100,7 @@ export default function YardCashCollectionsPanel() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-sm font-black text-[#0A1134]">{booking.bookingId}</span>
                   <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">₹{Number(booking.pendingAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} due</span>
+                  {booking.cashAtYardRequestedAt ? <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">Rider requested yard cash</span> : null}
                 </div>
                 <p className="mt-2 text-sm font-semibold text-slate-800">{booking.userName || "Rider name unavailable"}{booking.userPhone ? ` · ${booking.userPhone}` : ""}</p>
                 <p className="mt-1 text-xs text-slate-600">

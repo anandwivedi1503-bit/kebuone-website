@@ -260,7 +260,7 @@ export default function Footer() {
 
         <p className="text-gray-300">
 
-          Lucknow, India
+          Vishesh Khand Hub, Gomti Nagar, Lucknow
 
         </p>
 

@@ -291,7 +291,7 @@ export default function OpsAssistant({
             aria-label="Close ops command center backdrop"
             onClick={() => setOpen(false)}
           />
-          <div className="relative mb-[max(4.5rem,env(safe-area-inset-bottom))] flex max-h-[min(44rem,calc(100dvh-7.5rem))] w-full max-w-3xl flex-col overflow-hidden rounded-[28px] border border-white/20 bg-[#F4F7F5] shadow-[0_40px_120px_rgba(0,0,0,.45)] animate-[assistantPanelIn_.22s_ease] [font-family:var(--font-noto-deva),var(--font-geist-sans),sans-serif] sm:mb-0 sm:max-h-[min(44rem,calc(100dvh-5rem))]">
+          <div className="relative mb-[max(4.5rem,env(safe-area-inset-bottom))] flex max-h-[min(44rem,calc(100dvh-7.5rem))] w-full max-w-3xl flex-col overflow-hidden rounded-[28px] border border-white/20 bg-[#F4F7F5] shadow-[0_40px_120px_rgba(0,0,0,.45)] animate-[assistantPanelIn_.22s_ease] [font-family:var(--font-geist-sans),var(--font-noto-deva),sans-serif] sm:mb-0 sm:max-h-[min(44rem,calc(100dvh-5rem))]">
             <div className="shrink-0 bg-gradient-to-br from-[#0B1B16] via-[#102820] to-[#163528] px-3 py-3 text-white sm:px-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-3">
                 <div className="flex min-w-0 flex-1 items-center gap-3">

@@ -1340,7 +1340,9 @@ booking.actualRideEnd
 </td>
 
 <td className="px-6 py-5 text-center">
-{booking.paymentMode || "-"}
+{booking.cashAtYardRequestedAt && Number(booking.pendingAmount || 0) > 0.009 && booking.rideStatus !== "Cancelled"
+  ? <span className="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800">Cash at yard requested</span>
+  : booking.paymentMode || "-"}
 {booking.cashHandoverPhotoUrl || booking.cashHandoverPhotoPublicId ? (
   <a
     href={`/api/payments/cash/evidence?bookingId=${encodeURIComponent(booking.bookingId)}`}

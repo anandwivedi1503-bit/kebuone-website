@@ -52,7 +52,7 @@
 
 .evuddy-festive-mast__title {
   margin: 0;
-  font-family: var(--font-display), Georgia, serif;
+  font-family: var(--font-geist-sans), var(--font-noto-deva), ui-sans-serif, system-ui, sans-serif;
   font-size: clamp(1.35rem, 2.4vw, 1.85rem);
   font-weight: 600;
   letter-spacing: -0.03em;

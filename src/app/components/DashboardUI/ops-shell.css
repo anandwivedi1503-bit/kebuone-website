@@ -20,6 +20,27 @@
   background-attachment: fixed;
 }
 
+.ops-shell :where(button, input, select, textarea, table, h1, h2, h3, h4, p, label) {
+  font-family: inherit;
+}
+
+.ops-shell :where(button, a) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ops-shell :where(button:not(:disabled), a) {
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.ops-shell :where(input, select, textarea) {
+  max-width: 100%;
+}
+
+.ops-shell :where(img, video, canvas) {
+  max-width: 100%;
+  height: auto;
+}
+
 @keyframes ops-desk-in {
   from {
     opacity: 0;

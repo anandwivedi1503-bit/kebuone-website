@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Cormorant_Garamond, Geist, Geist_Mono, Noto_Sans_Devanagari } from "next/font/google";
+import { Geist, Geist_Mono, Noto_Sans_Devanagari } from "next/font/google";
 import { presentFestiveToday } from "@/lib/festiveCalendar";
 import "./globals.css";
 import EvuddyAssistantGate from "./components/EvuddyAssistant/EvuddyAssistantGate";
@@ -8,12 +8,6 @@ import FestiveLiveProvider from "./components/Festive/FestiveLive";
 import "./components/Festive/festive-themes.css";
 import "./components/Festive/festive-site.css";
 import "./components/Festive/festive-landing.css";
-
-const display = Cormorant_Garamond({
-  variable: "--font-display",
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-});
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -64,9 +58,9 @@ export default function RootLayout({
     <html
   lang="en"
   data-scroll-behavior="smooth"
-  className={`${display.variable} ${geistSans.variable} ${geistMono.variable} ${notoDeva.variable} h-full antialiased`}
+  className={`${geistSans.variable} ${geistMono.variable} ${notoDeva.variable} h-full antialiased`}
 >
-      <body className={`${display.variable} ${geistSans.variable} ${geistMono.variable} ${notoDeva.variable} min-h-full flex flex-col font-sans`}>
+      <body className={`${geistSans.variable} ${geistMono.variable} ${notoDeva.variable} min-h-full flex flex-col font-sans`}>
         <FestiveLiveProvider>
           {children}
           <FestiveCelebrationGate />
