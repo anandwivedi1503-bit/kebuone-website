@@ -17,7 +17,7 @@ type SpeechRecognitionLike = {
   stop: () => void;
   abort?: () => void;
   onresult: ((event: { results: SpeechResultList }) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
   onend: (() => void) | null;
 };
 
@@ -206,11 +206,24 @@ export function useVoiceAssistant(transcribeUrl = "/api/assistant/transcribe") {
           const text = mergeSpeechResults(event.results);
           if (text) backupRef.current = text;
         };
-        rec.onerror = () => {
+        rec.onerror = (event) => {
           recRef.current = null;
+          if (modeRef.current !== "browser" || resolvedRef.current) return;
+          const text = backupRef.current.trim();
+          if (text) { finishRef.current(text); return; }
+          const message = event.error === "not-allowed" || event.error === "service-not-allowed"
+            ? "Microphone access was blocked. Allow microphone access for this site and try again."
+            : event.error === "network"
+              ? "Speech recognition could not connect. Check your connection and try again."
+              : "No speech was recognised. Tap the microphone and speak again.";
+          failRef.current(message);
         };
         rec.onend = () => {
           recRef.current = null;
+          if (modeRef.current !== "browser" || resolvedRef.current) return;
+          const text = backupRef.current.trim();
+          if (text) finishRef.current(text);
+          else failRef.current("No speech was recognised. Tap the microphone and speak again.");
         };
         recRef.current = rec;
         rec.start();
@@ -355,5 +368,12 @@ export function useVoiceAssistant(transcribeUrl = "/api/assistant/transcribe") {
     window.speechSynthesis.speak(utterance);
   };
 
-  return { listening, supported, status, listen, stop: stopRecorder, speak };
+  const stop = () => {
+    if (modeRef.current !== "browser") { stopRecorder(); return; }
+    window.clearTimeout(timerRef.current);
+    const text = backupRef.current.trim();
+    if (text) finishRef.current(text);
+    else failRef.current("No speech was recognised. Tap the microphone and speak again.");
+  };
+  return { listening, supported, status, listen, stop, speak };
 }

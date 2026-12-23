@@ -1,7 +1,8 @@
 "use client";
 
 import {
-  useId,
+  useEffect,
+  useState,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
@@ -42,24 +43,39 @@ export function FieldMic({
   label?: string;
 }) {
   const voice = useVoiceAssistant();
-  const id = useId();
-  if (disabled || !voice.supported) return null;
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 7000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  if (disabled) return null;
 
   return (
+    <>
     <button
       type="button"
       aria-label={label ? `Speak ${label}` : "Speak to fill this field"}
-      onClick={() => {
+      aria-pressed={voice.listening}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        setNotice("");
+        if (!voice.supported) {
+          setNotice("Microphone input is unavailable in this browser. Use a supported browser over HTTPS or type the field.");
+          return;
+        }
         if (voice.listening) {
           voice.stop();
           return;
         }
+        const browserLanguage = (navigator.language || "en-IN").split("-")[0].toLowerCase();
+        const language = ["en", "hi", "ta", "te", "mr", "bn", "gu", "kn", "ml", "pa", "ur"].includes(browserLanguage)
+          ? browserLanguage : "en";
         void voice.listen(
-          onText,
-          "hi",
-          (message) => {
-            if (message) window.alert(message);
-          },
+          (text) => { onText(text); setNotice("Voice input added. Please review it."); },
+          language,
+          (message) => setNotice(message),
           true,
           18000
         );
@@ -69,8 +85,13 @@ export function FieldMic({
       }`}
     >
       {voice.listening ? <Square size={12} fill="currentColor" /> : <Mic size={16} />}
-      <span className="sr-only">{id}</span>
     </button>
+    {voice.listening || notice ? (
+      <span role="status" className="absolute right-0 top-full z-30 mt-1 max-w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white shadow-lg">
+        {voice.listening ? "Listening… tap again to finish." : notice}
+      </span>
+    ) : null}
+    </>
   );
 }
 
