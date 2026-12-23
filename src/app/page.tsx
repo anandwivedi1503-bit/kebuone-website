@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Navbar from "./Navbar/Navbar";
 import AnchorScroll from "./components/AnchorScroll/AnchorScroll";
 import Hero from "./components/Hero/Hero";
+import HomeExplore from "./components/HomeExplore/HomeExplore";
 import HomePartners from "./components/HomePartners/HomePartners";
 import HomeTrustBar from "./components/HomeTrustBar/HomeTrustBar";
 import HomePlans from "./components/HomePlans/HomePlans";
@@ -21,6 +22,7 @@ export default function Home() {
       <AnchorScroll />
       <Navbar />
       <Hero />
+      <HomeExplore />
       <HomePartners />
       <HomeTrustBar />
       <HomePlans />

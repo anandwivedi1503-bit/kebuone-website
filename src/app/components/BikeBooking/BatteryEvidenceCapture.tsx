@@ -9,7 +9,20 @@ type EvidenceRecord = {
   batteryPercentage?: number;
   odometerKm?: number;
   capturedAt?: string;
+  batteryPhotoUrl?: string;
+  meterPhotoUrl?: string;
 };
+
+function PhotoPreview({ file, label }: { file: File | null; label: string }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    if (!file) { setUrl(""); return; }
+    const next = URL.createObjectURL(file);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [file]);
+  return url ? <img src={url} alt={label} className="mt-2 h-28 w-full rounded-lg object-cover" /> : null;
+}
 
 export default function BatteryEvidenceCapture({
   bookingId,
@@ -118,6 +131,10 @@ export default function BatteryEvidenceCapture({
         <p className="flex items-center gap-2 font-bold"><CheckCircle2 size={18} /> {title} recorded</p>
         <p className="mt-1 text-sm">{Number(saved.batteryPercentage ?? 0)}% · {Number(saved.odometerKm ?? 0).toLocaleString("en-IN")} km{saved.capturedAt ? ` · ${new Date(saved.capturedAt).toLocaleString("en-IN")}` : ""}</p>
         <p className="mt-1 text-xs text-emerald-800">Battery and meter photos are saved with booking {bookingId}.</p>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          {saved.batteryPhotoUrl ? <a href={saved.batteryPhotoUrl} target="_blank" rel="noreferrer"><img src={saved.batteryPhotoUrl} alt="Saved battery photo" className="h-28 w-full rounded-lg object-cover" /></a> : null}
+          {saved.meterPhotoUrl ? <a href={saved.meterPhotoUrl} target="_blank" rel="noreferrer"><img src={saved.meterPhotoUrl} alt="Saved meter photo" className="h-28 w-full rounded-lg object-cover" /></a> : null}
+        </div>
       </div>
     );
   }
@@ -126,18 +143,20 @@ export default function BatteryEvidenceCapture({
     <form onSubmit={submit} className="space-y-4 rounded-2xl border border-sky-200 bg-gradient-to-br from-sky-50 to-white p-4 sm:p-5">
       <div>
         <h3 className="flex items-center gap-2 font-bold text-slate-950"><BatteryCharging size={19} className="text-emerald-700" />{title}</h3>
-        <p className="mt-1 text-sm leading-6 text-slate-600">Photograph the fitted battery label and scooter meter now. Do this immediately after starting, before recording any swaps or ending the ride.</p>
+        <p className="mt-1 text-sm leading-6 text-slate-600">{stage === "RIDE_START" ? "Photograph the fitted battery and scooter meter immediately after starting." : "After the yard accepts the scooter, photograph the fitted battery and final meter reading."}</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="rounded-xl border border-slate-200 bg-white p-3 text-sm font-semibold text-slate-800">
           <span className="flex items-center gap-2"><Camera size={16} /> Battery photo *</span>
           <input className="mt-2 block w-full text-xs" type="file" accept="image/*" capture="environment" required onChange={(e) => setBatteryPhoto(e.target.files?.[0] || null)} />
           {batteryPhoto ? <span className="mt-1 block truncate text-xs font-normal text-emerald-800">{batteryPhoto.name}</span> : null}
+          <PhotoPreview file={batteryPhoto} label="Battery photo preview" />
         </label>
         <label className="rounded-xl border border-slate-200 bg-white p-3 text-sm font-semibold text-slate-800">
           <span className="flex items-center gap-2"><Gauge size={16} /> Scooter meter photo *</span>
           <input className="mt-2 block w-full text-xs" type="file" accept="image/*" capture="environment" required onChange={(e) => setMeterPhoto(e.target.files?.[0] || null)} />
           {meterPhoto ? <span className="mt-1 block truncate text-xs font-normal text-emerald-800">{meterPhoto.name}</span> : null}
+          <PhotoPreview file={meterPhoto} label="Meter photo preview" />
         </label>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">

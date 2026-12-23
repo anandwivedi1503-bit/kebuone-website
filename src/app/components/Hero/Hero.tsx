@@ -6,12 +6,13 @@ import Link from "next/link";
 import { ArrowDown, ArrowRight, BatteryCharging, MapPin, Sparkles } from "lucide-react";
 import { BRAND } from "@/lib/brandMedia";
 import { useHomeCatalog } from "../HomeCatalog/useHomeCatalog";
-import FestiveHomeMast from "../Festive/FestiveHomeMast";
+import { useFestiveLive } from "../Festive/FestiveLive";
 
 export default function Hero() {
   const frameRef = useRef<HTMLDivElement>(null);
   const [playVideo, setPlayVideo] = useState(false);
   const { catalog, loaded } = useHomeCatalog();
+  const { campaign } = useFestiveLive();
   const city = catalog.cities.find((item) => item.cityName.toLowerCase() === "lucknow")?.cityName || "Lucknow";
   const availableCount = Number(catalog.product.availableCount || 0);
 
@@ -35,9 +36,13 @@ export default function Hero() {
       <div className="home-hero-glow home-hero-glow-one" aria-hidden="true" />
       <div className="home-hero-glow home-hero-glow-two" aria-hidden="true" />
       <div className="page-under-nav relative z-10">
-        <FestiveHomeMast />
         <div className="home-hero-layout mx-auto grid max-w-[1440px] items-center gap-9 px-5 pb-10 pt-8 sm:px-8 sm:pb-14 sm:pt-12 lg:min-h-[calc(100svh-5.25rem)] lg:grid-cols-[0.88fr_1.12fr] lg:gap-12 lg:px-12 lg:py-12">
           <div className="home-hero-copy max-w-2xl">
+            {campaign ? (
+              <div className="home-campaign-label" role="status">
+                <Sparkles size={16} aria-hidden="true" /> {campaign.welcomeTitle}
+              </div>
+            ) : null}
             <p className="home-eyebrow">
               <span className="home-eyebrow-mark" aria-hidden="true" />
               {loaded ? "Electric rides · " + city : "Electric scooter rentals"}
@@ -83,7 +88,10 @@ export default function Hero() {
 
           <div ref={frameRef} className="home-hero-visual-wrap">
             <div className="home-hero-visual">
-              {playVideo ? (
+              {campaign?.heroImage ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={campaign.heroImage} alt={`${campaign.welcomeTitle} EVUDDY campaign`} className="home-hero-video absolute inset-0 h-full w-full object-cover" />
+              ) : playVideo ? (
                 <video
                   key="evuddy-hero-video"
                   src={BRAND.film}
@@ -116,7 +124,7 @@ export default function Hero() {
                   Built around your workday
                 </p>
                 <p className="mt-2 max-w-md font-display text-3xl font-medium leading-tight tracking-[-0.03em] text-white sm:text-4xl">
-                  More city. More possibilities.
+                  {campaign?.heroImage ? campaign.welcomeTitle : "More city. More possibilities."}
                 </p>
               </div>
               <div className="home-hero-float-card" aria-hidden="true">
