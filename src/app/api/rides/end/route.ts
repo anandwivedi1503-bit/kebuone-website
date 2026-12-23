@@ -17,7 +17,7 @@ import { queueDepositRefundIfEligible } from "@/lib/queueDepositRefund";
 import { releaseSecurityDepositHoldOnce } from "@/lib/securityDepositHold";
 import { isRentToOwnBooking } from "@/lib/rtoInstallmentCycle";
 import { isPeriodicRental, periodicRentalReturnPatch } from "@/lib/rentalPaymentSchedule";
-import { rideReturnTiming } from "@/lib/rideReturnTiming";
+import { effectiveRideReturnAt, rideReturnTiming } from "@/lib/rideReturnTiming";
 import {
   hubForbiddenResponse,
   staffCanAccessBooking,
@@ -319,14 +319,15 @@ export async function POST(req: Request) {
     }
 
     booking.actualRideEnd = actualRideEnd;
-    Object.assign(booking, periodicRentalReturnPatch(booking, actualRideEnd));
-    const returnTiming = rideReturnTiming(booking, actualRideEnd);
+    const returnedAt = effectiveRideReturnAt(booking, actualRideEnd);
+    Object.assign(booking, periodicRentalReturnPatch(booking, returnedAt));
+    const returnTiming = rideReturnTiming(booking, returnedAt);
     booking.lateReturnMinutes = returnTiming.lateReturnMinutes;
     booking.lateReturnReviewRequired = returnTiming.lateReturnReviewRequired;
     booking.completedAt = actualRideEnd;
     if (booking.actualRideStart) {
       booking.totalRideMinutes = Math.round(
-        (actualRideEnd.getTime() - new Date(booking.actualRideStart).getTime()) /
+        (returnedAt.getTime() - new Date(booking.actualRideStart).getTime()) /
           60000
       );
     }

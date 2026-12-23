@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { effectiveRideReturnAt, rideReturnTiming } from "../src/lib/rideReturnTiming";
+import { periodicRentalReturnPatch, rentalPaymentSnapshot } from "../src/lib/rentalPaymentSchedule";
 
 import {
   bookingPaymentApplyFilter,
@@ -593,5 +595,29 @@ assert.equal(
   }, reserveNow),
   false
 );
+
+// Yard processing after the rider declares return must not add another day.
+const rideStart = new Date("2026-12-01T10:00:00Z");
+const declaredReturn = new Date("2026-12-02T09:55:00Z");
+const processedReturn = new Date("2026-12-02T10:15:00Z");
+const returnAt = effectiveRideReturnAt({ actualRideStart: rideStart, riderReturnedAt: declaredReturn }, processedReturn);
+assert.equal(returnAt.getTime(), declaredReturn.getTime());
+assert.equal(rideReturnTiming({ expectedReturnDate: new Date("2026-12-02T10:00:00Z") }, returnAt).lateReturnMinutes, 0);
+assert.equal(effectiveRideReturnAt({ actualRideStart: rideStart, riderReturnedAt: new Date("2026-12-03T10:00:00Z") }, processedReturn).getTime(), processedReturn.getTime());
+assert.equal(rideReturnTiming({ expectedReturnDate: declaredReturn }, processedReturn).lateReturnMinutes, 20);
+const dailyReturn = periodicRentalReturnPatch({ rentalMode: "Daily", rentalPaymentMode: "DAILY", rentalUnits: 3,
+  actualRideStart: rideStart, paymentDue: 3100, securityDepositRequired: 2500, securityDepositHeld: 2500,
+  receivedAmount: 2500 }, returnAt);
+assert.equal(dailyReturn.paymentDue, 2700);
+
+const weeklySchedule = { rentalMode: "Weekly", rentalUnits: 1, rideStatus: "In Ride",
+  actualRideStart: rideStart, paymentDue: 3893, securityDepositRequired: 2500,
+  securityDepositHeld: 2500, receivedAmount: 2500 };
+const dayMs = 86_400_000;
+assert.equal(rentalPaymentSnapshot({ ...weeklySchedule, rentalPaymentMode: "UPFRONT" }, rideStart.getTime()).dueNow, 1393);
+assert.equal(rentalPaymentSnapshot({ ...weeklySchedule, rentalPaymentMode: "DAILY" }, rideStart.getTime() + dayMs).dueNow, 199);
+assert.equal(rentalPaymentSnapshot({ ...weeklySchedule, rentalPaymentMode: "PERIOD_END" }, rideStart.getTime() + dayMs).dueNow, 0);
+assert.equal(rentalPaymentSnapshot({ ...weeklySchedule, rentalPaymentMode: "TERM_END" }, rideStart.getTime() + 7 * dayMs).dueNow, 1393);
+assert.equal(rentalPaymentSnapshot({ ...weeklySchedule, rentalPaymentMode: "DAILY", firstRideFree: true }, rideStart.getTime() + dayMs).dueNow, 0);
 
 console.log("money-rules self-test ok");
