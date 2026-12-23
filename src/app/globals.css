@@ -2000,6 +2000,9 @@ html[data-evuddy-festive] .evuddy-home #home {
   letter-spacing: -.065em;
   line-height: 1.04;
 }
+html[data-evuddy-festive] .evuddy-home #home .home-hero-title span {
+  color: #176b45 !important;
+}
 .evuddy-home #home .home-hero-copy > p:not(.home-eyebrow) {
   color: #35483c !important;
   font-size: clamp(1rem, 1.3vw, 1.17rem);
