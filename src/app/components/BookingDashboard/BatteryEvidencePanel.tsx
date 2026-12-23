@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BatteryCharging, Gauge, Image as ImageIcon, RefreshCw } from "lucide-react";
 
 type Evidence = {
+  _id?: string;
   evidenceId: string;
   stage: string;
   batteryId?: string;
@@ -30,18 +31,29 @@ export default function BatteryEvidencePanel({ bookingId }: { bookingId: string 
   const [message, setMessage] = useState("");
   const [lastUpdatedAt, setLastUpdatedAt] = useState("");
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const olderLoaded = useRef(false);
 
   useEffect(() => {
     let current = true;
     let firstLoad = true;
+    olderLoaded.current = false;
+    setRows([]);
     const load = async () => {
       if (firstLoad && current) setLoading(true);
       try {
-        const res = await fetch(`/api/battery-evidence?bookingId=${encodeURIComponent(bookingId)}`, { cache: "no-store" });
+        const res = await fetch(`/api/battery-evidence?bookingId=${encodeURIComponent(bookingId)}&view=recent`, { cache: "no-store" });
         const data = await res.json();
         if (!res.ok || !data.success) throw new Error(data.message || "Could not load battery evidence.");
         if (current) {
-          setRows(Array.isArray(data.data) ? data.data as Evidence[] : []);
+          const recent = Array.isArray(data.data) ? data.data as Evidence[] : [];
+          setRows((previous) => {
+            if (!olderLoaded.current) return recent;
+            const ids = new Set(recent.map((row) => row.evidenceId));
+            return [...recent, ...previous.filter((row) => !ids.has(row.evidenceId))];
+          });
+          if (!olderLoaded.current) setHasMore(Boolean(data.hasMore));
           setLastUpdatedAt(new Date().toISOString());
           setMessage("");
         }
@@ -56,6 +68,29 @@ export default function BatteryEvidencePanel({ bookingId }: { bookingId: string 
     const timer = window.setInterval(() => void load(), 15_000);
     return () => { current = false; window.clearInterval(timer); };
   }, [bookingId, refreshVersion]);
+
+  const loadOlder = async () => {
+    const last = rows[rows.length - 1];
+    if (!last?.capturedAt || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const query = new URLSearchParams({ bookingId, view: "recent", before: last.capturedAt });
+      if (last._id) query.set("beforeId", last._id);
+      const res = await fetch(`/api/battery-evidence?${query}`, { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || "Could not load older photos.");
+      const next: Evidence[] = Array.isArray(data.data) ? data.data : [];
+      olderLoaded.current = true;
+      setRows((previous) => {
+        const ids = new Set(previous.map((row) => row.evidenceId));
+        return [...previous, ...next.filter((row) => !ids.has(row.evidenceId))];
+      });
+      setHasMore(Boolean(data.hasMore));
+      setMessage("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not load older photos.");
+    } finally { setLoadingOlder(false); }
+  };
 
   return (
     <section className="mt-4 rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4 sm:p-5">
@@ -112,6 +147,7 @@ export default function BatteryEvidencePanel({ bookingId }: { bookingId: string 
           </article>
         ))}
       </div>
+      {hasMore && rows.length > 0 ? <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mt-3 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-900 disabled:opacity-60">{loadingOlder ? "Loading…" : "Load older photos"}</button> : null}
     </section>
   );
 }

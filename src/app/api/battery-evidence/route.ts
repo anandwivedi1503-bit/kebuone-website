@@ -81,11 +81,26 @@ export async function GET(req: Request) {
     const filter: Record<string, unknown> = { bookingId, isDeleted: { $ne: true } };
     if (stage && stages.has(stage)) filter.stage = stage;
     if (stage === "YARD_RETURN" && completedAt) filter.capturedAt = { $gte: completedAt };
+    const recent = url.searchParams.get("view") === "recent";
+    const before = url.searchParams.get("before");
+    if (recent && before) {
+      const date = new Date(before);
+      if (!Number.isFinite(date.getTime())) {
+        return NextResponse.json({ success: false, message: "Invalid timeline date." }, { status: 400 });
+      }
+      const id = url.searchParams.get("beforeId");
+      if (id && /^[a-f\d]{24}$/i.test(id)) {
+        const { Types } = await import("mongoose");
+        filter.$or = [{ capturedAt: { $lt: date } }, { capturedAt: date, _id: { $lt: new Types.ObjectId(id) } }];
+      } else {
+        filter.capturedAt = { $lt: date };
+      }
+    }
     const records = await BatteryEvidence.find(filter)
-      .sort({ capturedAt: 1, _id: 1 })
-      .limit(100)
+      .sort(recent ? { capturedAt: -1, _id: -1 } : { capturedAt: 1, _id: 1 })
+      .limit(recent ? 101 : 100)
       .lean();
-    return NextResponse.json({ success: true, data: records });
+    return NextResponse.json({ success: true, data: recent ? records.slice(0, 100) : records, hasMore: recent && records.length > 100 });
   } catch {
     return NextResponse.json({ success: false, message: "Unable to load battery evidence." }, { status: 500 });
   }
