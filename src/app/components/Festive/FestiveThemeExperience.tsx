@@ -7,6 +7,7 @@ import { X } from "lucide-react";
 import type { FestiveCampaign } from "@/lib/festiveCalendar";
 import "../Diwali/diwali.css";
 import "./festive-themes.css";
+import HolidayWelcomePoster from "./HolidayWelcomePoster";
 
 function WelcomePoster({
   campaign,
@@ -103,5 +104,8 @@ export default function FestiveThemeExperience({ campaign }: { campaign: Festive
     setWelcomeOpen(false);
   };
 
+  if (welcomeOpen && (campaign.theme === "christmas" || campaign.theme === "newyear")) {
+    return <HolidayWelcomePoster campaign={campaign} onClose={closeWelcome} />;
+  }
   return <WelcomePoster campaign={campaign} open={welcomeOpen} onClose={closeWelcome} />;
 }

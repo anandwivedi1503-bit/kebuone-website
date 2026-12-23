@@ -354,8 +354,8 @@ export function getActiveFestiveCampaign(now = new Date()): FestiveCampaign | nu
 
 const FESTIVE_HERO: Partial<Record<FestiveCampaign["theme"], string>> = {
   chhath: "/brand/chhath-sunrise-ghat.jpg",
-  christmas: "/brand/christmas-campaign.webp",
-  newyear: "/brand/newyear-campaign.webp",
+  christmas: "/brand/christmas-poster-v2.webp",
+  newyear: "/brand/newyear-poster-v2.webp",
 };
 
 export function defaultFestiveHero(theme: FestiveCampaign["theme"]) {
