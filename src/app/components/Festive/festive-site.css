@@ -43,6 +43,17 @@ html[data-evuddy-festive="independence"] {
   --festive-surface: #fff7ed;
 }
 
+/* Christmas stays a small seasonal accent; the EVUDDY brand remains the page's visual system. */
+html[data-evuddy-festive="christmas"] {
+  --festive-accent: #18b368;
+  --festive-accent-2: #0a1134;
+  --festive-surface: #f8faf9;
+}
+
+html[data-evuddy-festive="christmas"] body {
+  background: #f8faf9;
+}
+
 html[data-evuddy-festive] body {
   background:
     radial-gradient(ellipse 90% 50% at 50% -10%, color-mix(in srgb, var(--festive-accent) 12%, transparent), transparent 55%),

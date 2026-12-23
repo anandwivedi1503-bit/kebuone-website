@@ -41,6 +41,19 @@ type Rider = {
   phone: string;
 
   email?: string;
+  currentAddress?: string;
+  instagramId?: string;
+  facebookId?: string;
+  reference1Name?: string;
+  reference1Phone?: string;
+  reference1Address?: string;
+  reference1DocumentUrl?: string;
+  reference2Name?: string;
+  reference2Phone?: string;
+  reference2Address?: string;
+  reference2DocumentUrl?: string;
+  referenceDataConsentAccepted?: boolean;
+  referenceDataConsentAcceptedAt?: string;
 
   aadhaarNumber?: string;
   riderAgreementAccepted?: boolean;
@@ -157,6 +170,20 @@ function normalizeRider(
     email: value?.email
       ? String(value.email)
       : "",
+
+    currentAddress: String(value?.currentAddress ?? ""),
+    instagramId: String(value?.instagramId ?? ""),
+    facebookId: String(value?.facebookId ?? ""),
+    reference1Name: String(value?.reference1Name ?? ""),
+    reference1Phone: String(value?.reference1Phone ?? ""),
+    reference1Address: String(value?.reference1Address ?? ""),
+    reference1DocumentUrl: String(value?.reference1DocumentUrl ?? ""),
+    reference2Name: String(value?.reference2Name ?? ""),
+    reference2Phone: String(value?.reference2Phone ?? ""),
+    reference2Address: String(value?.reference2Address ?? ""),
+    reference2DocumentUrl: String(value?.reference2DocumentUrl ?? ""),
+    referenceDataConsentAccepted: value?.referenceDataConsentAccepted === true,
+    referenceDataConsentAcceptedAt: value?.referenceDataConsentAcceptedAt ? String(value.referenceDataConsentAcceptedAt) : "",
 
     pickupCityAck: value?.pickupCityAck ? String(value.pickupCityAck) : "",
 
@@ -1066,7 +1093,19 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
                     <div><dt className="text-slate-500">License front</dt><dd className="mt-1"><DocumentLink url={rider.licenseFrontUrl} /></dd></div>
                     <div><dt className="text-slate-500">License back</dt><dd className="mt-1"><DocumentLink url={rider.licenseBackUrl} /></dd></div>
                     <div><dt className="text-slate-500">Profile photo</dt><dd className="mt-1"><DocumentLink url={rider.profilePhotoUrl} /></dd></div>
+                    <div><dt className="text-slate-500">Reference 1 document</dt><dd className="mt-1"><DocumentLink url={rider.reference1DocumentUrl} /></dd></div>
+                    <div><dt className="text-slate-500">Reference 2 document</dt><dd className="mt-1"><DocumentLink url={rider.reference2DocumentUrl} /></dd></div>
                   </dl>
+                  <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3 text-xs leading-5 text-slate-700">
+                    <p className="font-bold text-slate-900">Addresses, references & social details</p>
+                    <p className="mt-2"><strong>Current address:</strong> {rider.currentAddress || "Not recorded"}</p>
+                    <p><strong>Instagram:</strong> {rider.instagramId || "Not recorded"} · <strong>Facebook:</strong> {rider.facebookId || "Not recorded"}</p>
+                    <p className="mt-2"><strong>Reference 1:</strong> {rider.reference1Name || "Not recorded"} · {rider.reference1Phone || "No phone"}</p>
+                    <p><strong>Home address:</strong> {rider.reference1Address || "Not recorded"}</p>
+                    <p className="mt-2"><strong>Reference 2:</strong> {rider.reference2Name || "Not recorded"} · {rider.reference2Phone || "No phone"}</p>
+                    <p><strong>Home address:</strong> {rider.reference2Address || "Not recorded"}</p>
+                    <p className="mt-2 font-semibold">Reference sharing permission: {rider.referenceDataConsentAccepted ? `Confirmed${rider.referenceDataConsentAcceptedAt ? ` · ${new Date(rider.referenceDataConsentAcceptedAt).toLocaleString("en-IN")}` : ""}` : "Not recorded"}</p>
+                  </div>
                   <details className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
                     <summary className="cursor-pointer font-semibold text-slate-800">Rider responsibility agreement · {rider.riderAgreementAccepted ? "accepted" : "not recorded"}</summary>
                     {rider.riderAgreementAccepted ? (
@@ -1113,7 +1152,7 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
         </div>
 
         <div className="hidden overflow-x-auto rounded-3xl lg:block">
-          <table className="min-w-[1540px] w-full">
+          <table className="min-w-[1740px] w-full">
             <thead>
               <tr className="border-b border-pink-100 bg-pink-50">
                 <th className="px-6 py-5 text-left font-bold text-[#0A1134]">
@@ -1157,6 +1196,14 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
                 </th>
 
                 <th className="px-6 py-5 text-center font-bold text-[#0A1134]">
+                  Reference 1 doc
+                </th>
+
+                <th className="px-6 py-5 text-center font-bold text-[#0A1134]">
+                  Reference 2 doc
+                </th>
+
+                <th className="px-6 py-5 text-center font-bold text-[#0A1134]">
                   Submitted On
                 </th>
 
@@ -1187,7 +1234,7 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
                 0 && (
                 <tr>
                   <td
-                    colSpan={15}
+                    colSpan={17}
                     className="py-12 text-center text-gray-500"
                   >
                     No KYC applications found.
@@ -1332,6 +1379,13 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
                             rider.profilePhotoUrl
                           }
                         />
+                        <div className="mt-2 max-w-[230px] text-left text-[11px] leading-4 text-slate-600">
+                          <p><strong>Current:</strong> {rider.currentAddress || "Not recorded"}</p>
+                          <p className="mt-1"><strong>Ref 1:</strong> {rider.reference1Name || "—"} · {rider.reference1Phone || "—"}</p>
+                          <p>{rider.reference1Address || "Address not recorded"}</p>
+                          <p className="mt-1"><strong>Ref 2:</strong> {rider.reference2Name || "—"} · {rider.reference2Phone || "—"}</p>
+                          <p>{rider.reference2Address || "Address not recorded"}</p>
+                        </div>
                         <details className="mx-auto mt-2 max-w-[230px] text-left text-xs">
                           <summary className="cursor-pointer font-semibold text-violet-700">Consent record</summary>
                           <div className="mt-2 rounded-lg bg-slate-50 p-2 leading-5">
@@ -1342,9 +1396,15 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
                             {rider.riderAgreementAccepted ? <p>{rider.riderAgreementAcceptedName || rider.fullName} · {rider.riderAgreementAcceptedAt ? new Date(rider.riderAgreementAcceptedAt).toLocaleString("en-IN") : "time unavailable"}<br />{rider.riderAgreementText}</p> : null}
                             <p className="mt-2 font-bold">Location notice: {rider.activeRideLocationConsentAccepted ? "Accepted" : "Not recorded"}</p>
                             {rider.activeRideLocationConsentAccepted ? <p>{rider.activeRideLocationConsentAcceptedName || rider.fullName} · {rider.activeRideLocationConsentAcceptedAt ? new Date(rider.activeRideLocationConsentAcceptedAt).toLocaleString("en-IN") : "time unavailable"}<br />{rider.activeRideLocationConsentText}</p> : null}
+                            <p className="mt-2 font-bold">Reference data permission: {rider.referenceDataConsentAccepted ? "Confirmed" : "Not recorded"}</p>
+                            {rider.referenceDataConsentAcceptedAt ? <p>{new Date(rider.referenceDataConsentAcceptedAt).toLocaleString("en-IN")}</p> : null}
+                            <p className="mt-2">Instagram: {rider.instagramId || "Not recorded"} · Facebook: {rider.facebookId || "Not recorded"}</p>
                           </div>
                         </details>
                       </td>
+
+                      <td className="px-6 py-5 text-center"><DocumentLink url={rider.reference1DocumentUrl} /></td>
+                      <td className="px-6 py-5 text-center"><DocumentLink url={rider.reference2DocumentUrl} /></td>
 
                       {/* ================================
                           CREATED AT

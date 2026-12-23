@@ -336,6 +336,9 @@ export async function GET(req: Request) {
             pickupOtpTestMode: isPickupOtpTestRider(paymentBooking),
             pickupPaymentMinimumMet: hasPickupPaymentMinimum(paymentBooking),
             pickupPaymentTopUp: pickupPaymentTopUp(paymentBooking),
+            scheduledDue: rentalPaymentSnapshot(
+              paymentBooking as Parameters<typeof rentalPaymentSnapshot>[0]
+            ).dueNow,
           };
         }),
         cursor ? 1 : page,

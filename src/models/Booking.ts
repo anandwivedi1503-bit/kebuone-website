@@ -374,6 +374,22 @@ actualRideEnd: Date,
 
 riderReturnedAt: Date,
 
+rideEndRequestedAt: Date,
+
+lateReturnMinutes: { type: Number, default: 0, min: 0 },
+
+lateReturnReviewRequired: { type: Boolean, default: false },
+
+lateReturnReviewedAt: Date,
+
+lateReturnReviewedBy: { type: String, trim: true, maxlength: 100, default: "" },
+
+lateReturnReviewNote: { type: String, trim: true, maxlength: 500, default: "" },
+
+rideStartEvidenceMissingAtReturn: { type: Boolean, default: false },
+
+rideStartEvidenceMissingNotedAt: Date,
+
 completedAt: Date,
 
 expectedReturnDate: Date,

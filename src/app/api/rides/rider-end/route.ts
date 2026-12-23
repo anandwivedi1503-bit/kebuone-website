@@ -7,6 +7,8 @@ import { isRentToOwnBooking } from "@/lib/rtoInstallmentCycle";
 import { getOwnedActiveBooking } from "@/lib/ownedActiveBooking";
 import { writeAudit } from "@/lib/writeAudit";
 import { isPeriodicRental } from "@/lib/rentalPaymentSchedule";
+import { rideReturnTiming } from "@/lib/rideReturnTiming";
+import BatteryEvidence from "@/models/BatteryEvidence";
 
 export const runtime = "nodejs";
 
@@ -57,11 +59,28 @@ export async function POST(req: Request) {
     const existing = String(booking.rideEndOTP || "").trim();
     const expired = isOtpExpired(booking.rideEndOTPExpiry);
     const rideEndOTP = !expired && existing ? existing : generateSixDigitOtp();
+    const requestedAt = new Date();
+    const recordedReturnAt = booking.rideEndRequestedAt
+      ? new Date(booking.rideEndRequestedAt)
+      : booking.riderReturnedAt
+        ? new Date(booking.riderReturnedAt)
+        : requestedAt;
+    const returnTiming = rideReturnTiming(booking, recordedReturnAt);
+    const hasRideStartEvidence = await BatteryEvidence.exists({
+      bookingId: String(booking.bookingId || "").toUpperCase(),
+      stage: "RIDE_START",
+      isDeleted: { $ne: true },
+    });
     booking.rideEndOTP = rideEndOTP;
     booking.rideEndOTPExpiry =
       !expired && booking.rideEndOTPExpiry ? booking.rideEndOTPExpiry : rideEndOtpExpiry();
     booking.rideEndOTPVerified = false;
-    booking.riderReturnedAt = booking.riderReturnedAt || new Date();
+    booking.rideEndRequestedAt = recordedReturnAt;
+    booking.riderReturnedAt = recordedReturnAt;
+    booking.lateReturnMinutes = returnTiming.lateReturnMinutes;
+    booking.lateReturnReviewRequired = returnTiming.lateReturnReviewRequired;
+    booking.rideStartEvidenceMissingAtReturn = !hasRideStartEvidence;
+    booking.rideStartEvidenceMissingNotedAt = !hasRideStartEvidence ? requestedAt : undefined;
     await booking.save();
 
     void writeAudit({
@@ -71,7 +90,7 @@ export async function POST(req: Request) {
       entityId: booking.bookingId,
       riderId: rider.riderId,
       bookingId: booking.bookingId,
-      detail: "Rider swiped Ride end. Ride end OTP issued for the yard.",
+      detail: `Rider first swiped Ride end at ${recordedReturnAt.toISOString()}. ${returnTiming.lateReturnReviewRequired ? `${returnTiming.lateReturnMinutes} minutes after the expected return; staff review required, no fee auto-applied.` : "No recorded schedule overrun."} ${hasRideStartEvidence ? "Start evidence is present." : "Start battery photos are missing; yard return evidence must be recorded."} Ride end OTP issued for the yard.`,
     });
 
     try {

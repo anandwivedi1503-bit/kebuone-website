@@ -10,6 +10,7 @@ type BookingLite = {
   userPhone?: string;
   vehicleStickerCode?: string;
   pendingAmount?: number;
+  scheduledDue?: number;
   paymentStatus?: string;
   rideStatus?: string;
   pickupOTPGenerated?: boolean;
@@ -210,7 +211,12 @@ export default function VehicleRideOtpCell({
         </p>
       ) : null}
       {pending > 0.009 ? (
-        <CashCollectForm bookingId={bookingId} pendingAmount={pending} onDone={onDone} />
+        <CashCollectForm
+          bookingId={bookingId}
+          pendingAmount={pending}
+          dueNowAmount={Number(booking?.scheduledDue ?? pending)}
+          onDone={onDone}
+        />
       ) : null}
       {needsPickupPreparation ? (
         <div className="space-y-1.5">

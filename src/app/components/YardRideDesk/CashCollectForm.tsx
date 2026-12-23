@@ -7,14 +7,18 @@ import { optimizeCashPhoto } from "@/lib/optimizeCashPhoto";
 export default function CashCollectForm({
   bookingId,
   pendingAmount,
+  dueNowAmount,
   onDone,
 }: {
   bookingId: string;
   pendingAmount: number;
+  dueNowAmount?: number;
   onDone?: () => void;
 }) {
   const [amount, setAmount] = useState(
-    pendingAmount > 0 ? String(Number(pendingAmount.toFixed(2))) : ""
+    Math.min(pendingAmount, dueNowAmount ?? pendingAmount) > 0
+      ? String(Number(Math.min(pendingAmount, dueNowAmount ?? pendingAmount).toFixed(2)))
+      : ""
   );
   const [notes, setNotes] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
@@ -26,6 +30,8 @@ export default function CashCollectForm({
     transactionId: string;
     amount: number;
     pendingAmount: number;
+    pickupOTP: string;
+    paymentStatus: string;
   } | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
 
@@ -40,8 +46,9 @@ export default function CashCollectForm({
   }, [photo]);
 
   const pending = Number(pendingAmount || 0);
+  const dueNow = Math.max(0, Math.min(pending, Number(dueNowAmount ?? pending)));
   const recorded = Boolean(receipt && Math.abs(pending - receipt.pendingAmount) < 0.01);
-  if (!bookingId || pending <= 0.009) return null;
+  if (!bookingId || pending <= 0.009 || dueNow <= 0.009) return null;
 
   const submit = async () => {
     const paid = Number(amount);
@@ -49,8 +56,8 @@ export default function CashCollectForm({
       setNote("Enter at least ₹1.");
       return;
     }
-    if (paid > pending + 0.009) {
-      setNote(`Cash cannot exceed the current remaining amount of ₹${pending.toFixed(2)}.`);
+    if (paid > dueNow + 0.009) {
+      setNote(`Only ₹${dueNow.toFixed(2)} is scheduled for collection now. Future rent remains on the rider’s selected schedule.`);
       return;
     }
     if (!yardConfirmed) {
@@ -93,6 +100,8 @@ export default function CashCollectForm({
         transactionId: receiptId,
         amount: Number(payment.paidAmount || paid),
         pendingAmount: Number(payment.pendingAmount || 0),
+        pickupOTP: String(payment.pickupOTP || "").trim(),
+        paymentStatus: String(payment.paymentStatus || "Partial"),
       });
       setPhoto(null);
       setYardConfirmed(false);
@@ -121,12 +130,12 @@ export default function CashCollectForm({
         type="number"
         min={1}
         step="0.01"
-        max={pending}
+        max={dueNow}
         value={amount}
         disabled={recorded}
         onChange={(e) => setAmount(e.target.value)}
         className="h-10 w-full rounded-xl border bg-white px-3 text-sm"
-        placeholder="Amount received"
+        placeholder={`Due now · max ₹${dueNow.toFixed(2)}`}
       />
       <input
         value={notes}
@@ -178,6 +187,11 @@ export default function CashCollectForm({
         />
         <span>I am the authorized yard manager/staff member recording this collection, and I confirm this amount was physically received.</span>
       </label>
+      {dueNow + 0.009 < pending ? (
+        <p className="rounded-lg bg-white px-3 py-2 text-xs leading-5 text-slate-700">
+          <strong>Due now:</strong> ₹{dueNow.toFixed(2)} · <strong>contract balance:</strong> ₹{pending.toFixed(2)}. Future rent is not collected early.
+        </p>
+      ) : null}
       <button
         type="button"
         disabled={busy || recorded}
@@ -200,6 +214,15 @@ export default function CashCollectForm({
           <p className="font-black">Latest cash receipt</p>
           <p>Receipt: {receipt.transactionId || "created"}</p>
           <p>Collected: ₹{receipt.amount.toFixed(2)} · Remaining: ₹{receipt.pendingAmount.toFixed(2)}</p>
+          <p>Payment status: {receipt.paymentStatus}</p>
+          {receipt.pickupOTP ? (
+            <div className="mt-2 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-center">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Pickup OTP · give to the rider</p>
+              <p className="mt-1 font-mono text-xl font-black tracking-[0.25em] text-slate-950">{receipt.pickupOTP}</p>
+            </div>
+          ) : (
+            <p className="mt-1 text-amber-800">Pickup OTP was not issued yet. The deposit or pickup minimum is still short; collect the remaining required amount to unlock pickup.</p>
+          )}
         </div>
       ) : null}
       <p className="text-[11px] font-medium text-amber-900">

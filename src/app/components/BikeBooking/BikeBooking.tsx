@@ -3794,8 +3794,10 @@ focus:ring-[#18B368]/10
                       <div className="space-y-3">
                         <RideSwipeControl
                           label="Slide to end ride"
-                          hint={startBatteryEvidenceSaved ? "At the yard, slide to generate your ride-end OTP. After the yard accepts the scooter, record the final battery and meter photos on the ride-complete screen." : "Complete the starting battery and meter check before ending the ride."}
-                          disabled={!startBatteryEvidenceSaved}
+                          hint={startBatteryEvidenceSaved
+                            ? "At the yard, slide to generate your ride-end OTP. After the yard accepts the scooter, record the final battery and meter photos on the ride-complete screen."
+                            : "Starting battery photos are missing. You can still return the scooter; the yard must record final return evidence and the missing start check will be flagged for review."}
+                          disabled={false}
                           busy={rideSwipeBusy}
                           onConfirm={() => swipeRide("/api/rides/rider-end")}
                         />

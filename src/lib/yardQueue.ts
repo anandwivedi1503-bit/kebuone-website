@@ -15,6 +15,7 @@ import {
   isPickupOtpTestRider,
   pickupPaymentTopUp,
 } from "@/lib/pickupPaymentRule";
+import { isDeferredRental, rentalPaymentSnapshot } from "@/lib/rentalPaymentSchedule";
 import Booking from "@/models/Booking";
 import Refund from "@/models/Refund";
 import Rider from "@/models/Rider";
@@ -49,7 +50,7 @@ export async function getYardQueue(session: AdminSessionInfo) {
         })
       )
         .select(
-          "bookingId vehicleId vehicleStickerCode chassisNumber riderId userName userPhone rideStatus paymentStatus receivedAmount pendingAmount paymentDue rateApplied totalAmount gstAmount securityDeposit rentalMode currentHub startHub currentBookingId createdAt pickupOTP pickupOTPExpiry pickupOTPVerified rideEndOTP riderReturnedAt"
+          "bookingId vehicleId vehicleStickerCode chassisNumber riderId userName userPhone rideStatus paymentStatus receivedAmount pendingAmount paymentDue rateApplied totalAmount gstAmount securityDeposit securityDepositRequired securityDepositHeld rentalMode rentalUnits rentalPaymentMode firstRideFree actualRideStart rentalConfirmedThrough currentHub startHub currentBookingId createdAt pickupOTP pickupOTPExpiry pickupOTPVerified rideEndOTP riderReturnedAt"
         )
         .sort({ updatedAt: -1 })
         .limit(120)
@@ -125,6 +126,13 @@ export async function getYardQueue(session: AdminSessionInfo) {
         pickupOtpTestMode,
         pickupPaymentMinimumMet: hasPickupPaymentMinimum(paymentMinimumBooking),
         pickupPaymentTopUp: pickupPaymentTopUp(paymentMinimumBooking),
+        scheduledDue: isDeferredRental(
+          paymentMinimumBooking as Parameters<typeof isDeferredRental>[0]
+        )
+          ? rentalPaymentSnapshot(
+              paymentMinimumBooking as Parameters<typeof rentalPaymentSnapshot>[0]
+            ).dueNow
+          : Number(booking.pendingAmount || 0),
       };
     }),
   };

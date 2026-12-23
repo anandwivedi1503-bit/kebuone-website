@@ -82,11 +82,17 @@ const [profilePhoto, setProfilePhoto] = useState<File | null>(null);
 const [instagramId, setInstagramId] = useState("");
 const [facebookId, setFacebookId] = useState("");
 
+const [currentAddress, setCurrentAddress] = useState("");
 const [reference1Name, setReference1Name] = useState("");
 const [reference1Phone, setReference1Phone] = useState("");
+const [reference1Address, setReference1Address] = useState("");
 
 const [reference2Name, setReference2Name] = useState("");
 const [reference2Phone, setReference2Phone] = useState("");
+const [reference2Address, setReference2Address] = useState("");
+const [reference1Document, setReference1Document] = useState<File | null>(null);
+const [reference2Document, setReference2Document] = useState<File | null>(null);
+const [referenceDataConsentAccepted, setReferenceDataConsentAccepted] = useState(false);
 
 
 const [error, setError] = useState("");
@@ -494,9 +500,10 @@ const refreshRegistrationToken = async () => {
 
 const uploadFile = async (
   file: File,
-  token: string
+  token: string,
+  purpose = "kyc-document"
 ) => {
-  const cacheKey = fileCacheKey(file);
+  const cacheKey = `${purpose}:${fileCacheKey(file)}`;
   const cached = uploadedFileUrls.current.get(cacheKey);
   if (cached) {
     return cached;
@@ -506,6 +513,7 @@ const uploadFile = async (
   const form = new FormData();
   form.append("file", prepared);
   form.append("firebaseIdToken", token);
+  form.append("purpose", purpose);
 
   const response = await fetch("/api/upload", {
     method: "POST",
@@ -514,13 +522,16 @@ const uploadFile = async (
 
   const data = await readResponseJson(response);
 
-  if (!data.success || !data.url) {
+  const uploadedValue = purpose === "reference-document"
+    ? data.referenceDocumentPublicId
+    : data.url;
+  if (!data.success || !uploadedValue) {
     throw new Error(
       String(data.error || data.message || "File upload failed")
     );
   }
 
-  const url = String(data.url);
+  const url = String(uploadedValue);
   uploadedFileUrls.current.set(cacheKey, url);
   return url;
 };
@@ -585,6 +596,17 @@ if (profilePhoto) {
     );
 }
 
+let reference1DocumentPublicId = "";
+let reference2DocumentPublicId = "";
+if (reference1Document) {
+  showOtpMessage("Uploading Reference 1 document securely...");
+  reference1DocumentPublicId = await uploadFile(reference1Document, await refreshRegistrationToken(), "reference-document");
+}
+if (reference2Document) {
+  showOtpMessage("Uploading Reference 2 document securely...");
+  reference2DocumentPublicId = await uploadFile(reference2Document, await refreshRegistrationToken(), "reference-document");
+}
+
     showOtpMessage("Creating your rider account...");
     activeFirebaseIdToken = await refreshRegistrationToken();
     setFirebaseIdToken(activeFirebaseIdToken);
@@ -628,9 +650,15 @@ profilePhotoUrl: profileUrl,
 
         reference1Name,
         reference1Phone,
+        reference1Address,
+        reference1DocumentPublicId,
 
         reference2Name,
         reference2Phone,
+        reference2Address,
+        reference2DocumentPublicId,
+        currentAddress,
+        referenceDataConsentAccepted,
       }),
     });
 
@@ -1081,6 +1109,15 @@ const validateStep = () => {
       return false;
     }
 
+    const hasReferenceDetails = Boolean(
+      reference1Name.trim() || reference1Phone.trim() || reference1Address.trim() ||
+      reference2Name.trim() || reference2Phone.trim() || reference2Address.trim()
+    );
+    if (hasReferenceDetails && !referenceDataConsentAccepted) {
+      setError("Confirm that your references agreed to share these details for EVUDDY verification.");
+      return false;
+    }
+
     setReference1Name(cleanName(reference1Name));
     setReference1Phone(cleanDigits(reference1Phone));
     setReference2Name(cleanName(reference2Name));
@@ -1088,6 +1125,10 @@ const validateStep = () => {
   }
 
   if (step === 5) {
+   if ((reference1Document || reference2Document) && !referenceDataConsentAccepted) {
+    setError("Confirm that your references agreed to share these documents for EVUDDY verification.");
+    return false;
+   }
    if (!aadhaarFrontFile) {
     setError("Please upload Aadhaar Front.");
     return false;
@@ -2256,11 +2297,18 @@ Enter the 6-digit code sent to your mobile. It may appear automatically above yo
                   <div className="grid gap-4 sm:grid-cols-2">
                     <VoiceField label="Instagram (optional)" maxLength={100} value={instagramId} onChange={(value) => setInstagramId(value.slice(0, 100))} placeholder="Instagram ID" />
                     <VoiceField label="Facebook (optional)" maxLength={100} value={facebookId} onChange={(value) => setFacebookId(value.slice(0, 100))} placeholder="Facebook ID" />
+                    <VoiceField label="Current address (optional)" maxLength={500} value={currentAddress} onChange={(value) => setCurrentAddress(value.slice(0, 500))} placeholder="Where you currently live" />
                     <VoiceField label="Reference 1 name (optional)" value={reference1Name} onChange={setReference1Name} placeholder="Full name" />
                     <VoiceField label="Reference 1 phone (optional)" type="tel" numeric inputMode="numeric" value={reference1Phone} onChange={setReference1Phone} placeholder="10-digit mobile" />
+                    <VoiceField label="Reference 1 home address (optional)" maxLength={500} value={reference1Address} onChange={(value) => setReference1Address(value.slice(0, 500))} placeholder="Reference 1 address" />
                     <VoiceField label="Reference 2 name (optional)" value={reference2Name} onChange={setReference2Name} placeholder="Full name" />
                     <VoiceField label="Reference 2 phone (optional)" type="tel" numeric inputMode="numeric" value={reference2Phone} onChange={setReference2Phone} placeholder="10-digit mobile" />
+                    <VoiceField label="Reference 2 home address (optional)" maxLength={500} value={reference2Address} onChange={(value) => setReference2Address(value.slice(0, 500))} placeholder="Reference 2 address" />
                   </div>
+                  <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-sm leading-6 text-slate-700">
+                    <input type="checkbox" className="mt-1 h-4 w-4 accent-emerald-600" checked={referenceDataConsentAccepted} onChange={(event) => setReferenceDataConsentAccepted(event.target.checked)} />
+                    <span>If I provide reference details or documents, I have their permission to share them with EVUDDY for rider verification. EVUDDY will limit reference document access to authorized KYC staff.</span>
+                  </label>
                 </>
               )}
 
@@ -2292,6 +2340,8 @@ leading-7
                   <p className="-mt-4 mb-6 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm leading-6 text-sky-900">
                     Helpdesk compares the name and Aadhaar number you entered with these uploaded documents before KYC approval. This is a manual document check, not an automated UIDAI verification.
                   </p>
+
+                  <p className="mb-5 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-950">Reference documents are optional. Uploaded reference images are stored as authenticated files and can be opened only through the authorized KYC dashboard.</p>
 
                   <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-6">
                     <RegistrationDocumentPicker
@@ -2374,6 +2424,24 @@ leading-7
                         )
                       }
                       onClear={() => setProfilePhoto(null)}
+                    />
+                    <RegistrationDocumentPicker
+                      title="Reference 1 document"
+                      icon="🗂️"
+                      optional
+                      photoOnly
+                      file={reference1Document}
+                      onSelect={(file) => selectValidatedFile(file, setReference1Document, allowedPhotoTypes, "Reference 1 document")}
+                      onClear={() => setReference1Document(null)}
+                    />
+                    <RegistrationDocumentPicker
+                      title="Reference 2 document"
+                      icon="🗂️"
+                      optional
+                      photoOnly
+                      file={reference2Document}
+                      onSelect={(file) => selectValidatedFile(file, setReference2Document, allowedPhotoTypes, "Reference 2 document")}
+                      onClear={() => setReference2Document(null)}
                     />
                   </div>
                 </>

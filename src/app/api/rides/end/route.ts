@@ -17,6 +17,7 @@ import { queueDepositRefundIfEligible } from "@/lib/queueDepositRefund";
 import { releaseSecurityDepositHoldOnce } from "@/lib/securityDepositHold";
 import { isRentToOwnBooking } from "@/lib/rtoInstallmentCycle";
 import { isPeriodicRental, periodicRentalReturnPatch } from "@/lib/rentalPaymentSchedule";
+import { rideReturnTiming } from "@/lib/rideReturnTiming";
 import {
   hubForbiddenResponse,
   staffCanAccessBooking,
@@ -319,6 +320,9 @@ export async function POST(req: Request) {
 
     booking.actualRideEnd = actualRideEnd;
     Object.assign(booking, periodicRentalReturnPatch(booking, actualRideEnd));
+    const returnTiming = rideReturnTiming(booking, actualRideEnd);
+    booking.lateReturnMinutes = returnTiming.lateReturnMinutes;
+    booking.lateReturnReviewRequired = returnTiming.lateReturnReviewRequired;
     booking.completedAt = actualRideEnd;
     if (booking.actualRideStart) {
       booking.totalRideMinutes = Math.round(
@@ -421,6 +425,12 @@ export async function POST(req: Request) {
         "Scooter received. Thank you for riding with EVUDDY — we hope to see you again soon.",
       pendingAmount: pending,
       paymentStatus: booking.paymentStatus,
+      expectedReturnAt: returnTiming.expectedReturnAt,
+      lateReturnMinutes: returnTiming.lateReturnMinutes,
+      lateReturnReviewRequired: returnTiming.lateReturnReviewRequired,
+      lateReturnMessage: returnTiming.lateReturnReviewRequired
+        ? "Return was after the expected time and is queued for staff review. No late fee was automatically added."
+        : "Return was within the recorded plan duration.",
       data: booking,
     });
   } catch (error) {

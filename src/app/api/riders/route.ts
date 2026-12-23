@@ -146,6 +146,19 @@ type AdminRiderRecord = {
   licenseBackUrl?: string;
 
   profilePhotoUrl?: string;
+  currentAddress?: string;
+  reference1Name?: string;
+  reference1Phone?: string;
+  reference1Address?: string;
+  reference2Name?: string;
+  reference2Phone?: string;
+  reference2Address?: string;
+  reference1DocumentPublicId?: string;
+  reference2DocumentPublicId?: string;
+  referenceDataConsentAccepted?: boolean;
+  referenceDataConsentAcceptedAt?: Date;
+  instagramId?: string;
+  facebookId?: string;
 
   comingThrough?: string;
   pickupCityAck?: string;
@@ -426,6 +439,18 @@ export async function POST(req: Request) {
         body.reference2Phone
       );
 
+    const currentAddress = optionalString(body.currentAddress)?.slice(0, 500) || "";
+    const reference1Address = optionalString(body.reference1Address)?.slice(0, 500) || "";
+    const reference2Address = optionalString(body.reference2Address)?.slice(0, 500) || "";
+    const reference1DocumentPublicId = clean(body.reference1DocumentPublicId).slice(0, 255);
+    const reference2DocumentPublicId = clean(body.reference2DocumentPublicId).slice(0, 255);
+    const referenceDataConsentAccepted = body.referenceDataConsentAccepted === true;
+
+    const hasReferenceData = Boolean(
+      reference1Name || reference1Phone || reference1Address || reference1DocumentPublicId ||
+      reference2Name || reference2Phone || reference2Address || reference2DocumentPublicId
+    );
+
     const instagramId =
       optionalString(
         body.instagramId
@@ -473,6 +498,16 @@ export async function POST(req: Request) {
     ===================================================== */
 
     const errors: string[] = [];
+
+    if (reference1DocumentPublicId && !reference1DocumentPublicId.startsWith("kebuone/kyc/reference-documents/")) {
+      errors.push("Reference 1 document upload is invalid. Please upload it again.");
+    }
+    if (reference2DocumentPublicId && !reference2DocumentPublicId.startsWith("kebuone/kyc/reference-documents/")) {
+      errors.push("Reference 2 document upload is invalid. Please upload it again.");
+    }
+    if (hasReferenceData && !referenceDataConsentAccepted) {
+      errors.push("Confirm that both references agreed to share these details for EVUDDY verification.");
+    }
 
     if (!firebaseIdToken) {
       errors.push(
@@ -1212,9 +1247,17 @@ if (drivingLicense) {
 
           reference1Phone,
 
+          currentAddress,
+          reference1Address,
+          reference1DocumentPublicId,
+
           reference2Name,
 
           reference2Phone,
+          reference2Address,
+          reference2DocumentPublicId,
+          referenceDataConsentAccepted,
+          referenceDataConsentAcceptedAt: referenceDataConsentAccepted ? new Date() : undefined,
 
           /* ==============================
              SOCIAL
@@ -1921,6 +1964,19 @@ export async function GET(req: Request) {
             "licenseFrontUrl",
             "licenseBackUrl",
             "profilePhotoUrl",
+            "currentAddress",
+            "reference1Name",
+            "reference1Phone",
+            "reference1Address",
+            "reference1DocumentPublicId",
+            "reference2Name",
+            "reference2Phone",
+            "reference2Address",
+            "reference2DocumentPublicId",
+            "referenceDataConsentAccepted",
+            "referenceDataConsentAcceptedAt",
+            "instagramId",
+            "facebookId",
             "comingThrough",
             "pickupCityAck",
             "aadhaarNumber",
@@ -2095,8 +2151,20 @@ export async function GET(req: Request) {
             : Number(activeBooking?.securityDepositHeld || 0);
           const collected = Number(activeBooking?.securityDepositCollected ?? activeBooking?.securityDepositHeld ?? 0);
 
+          const {
+            reference1DocumentPublicId,
+            reference2DocumentPublicId,
+            ...safeRider
+          } = rider;
+
           return {
-            ...rider,
+            ...safeRider,
+            reference1DocumentUrl: reference1DocumentPublicId
+              ? `/api/riders/reference-document?riderId=${encodeURIComponent(rider.riderId)}&slot=1`
+              : "",
+            reference2DocumentUrl: reference2DocumentPublicId
+              ? `/api/riders/reference-document?riderId=${encodeURIComponent(rider.riderId)}&slot=2`
+              : "",
 
             walletBalance:
               wallet?.balance ??

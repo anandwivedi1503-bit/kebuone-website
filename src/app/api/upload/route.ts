@@ -111,11 +111,13 @@ export async function POST(req: Request) {
 
     const contentType = req.headers.get("content-type") || "";
     let firebaseIdToken = "";
+    let purpose = "kyc-document";
     let buffer: Buffer | null = null;
 
     if (contentType.includes("multipart/form-data")) {
       const form = await req.formData();
       firebaseIdToken = String(form.get("firebaseIdToken") || "").trim();
+      purpose = String(form.get("purpose") || "kyc-document").trim();
       const uploaded = form.get("file");
 
       if (!(uploaded instanceof File) || uploaded.size < 1) {
@@ -136,6 +138,7 @@ export async function POST(req: Request) {
     } else {
       const body = await req.json();
       firebaseIdToken = String(body.firebaseIdToken || "").trim();
+      purpose = String(body.purpose || "kyc-document").trim();
       const file = body.file;
 
       if (
@@ -221,8 +224,16 @@ export async function POST(req: Request) {
     }
 
     const finalMime = detectedMimeType;
-    const folder =
-      finalMime === "application/pdf"
+    const isReferenceDocument = purpose === "reference-document";
+    if (isReferenceDocument && finalMime === "application/pdf") {
+      return NextResponse.json(
+        { success: false, error: "Upload a clear image of the reference document (JPG, PNG, WebP, or HEIC)." },
+        { status: 400 }
+      );
+    }
+    const folder = isReferenceDocument
+      ? "kebuone/kyc/reference-documents"
+      : finalMime === "application/pdf"
         ? "kebuone/kyc/documents"
         : "kebuone/kyc/images";
 
@@ -234,6 +245,7 @@ export async function POST(req: Request) {
         {
           folder,
           resource_type: finalMime === "application/pdf" ? "raw" : "image",
+          ...(isReferenceDocument ? { type: "authenticated" } : {}),
           overwrite: false,
           unique_filename: true,
           use_filename: false,
@@ -250,11 +262,13 @@ export async function POST(req: Request) {
     });
 
     return NextResponse.json(
-      {
-        success: true,
-        url: upload.secure_url,
-        publicId: upload.public_id,
-      },
+      isReferenceDocument
+        ? { success: true, referenceDocumentPublicId: upload.public_id }
+        : {
+            success: true,
+            url: upload.secure_url,
+            publicId: upload.public_id,
+          },
       { status: 201 }
     );
   } catch (error: unknown) {

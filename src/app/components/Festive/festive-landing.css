@@ -83,6 +83,46 @@
   }
 }
 
+html[data-evuddy-festive="christmas"] .evuddy-festive-mast {
+  width: min(calc(100% - 2rem), 1360px);
+  margin: 0.75rem auto 0.25rem;
+  padding: 0.8rem 1rem;
+  color: #0a1134;
+  background: linear-gradient(105deg, #ffffff 0%, #f1faf5 68%, #fff9f5 100%);
+  border: 1px solid rgba(24, 179, 104, 0.22);
+  border-radius: 1.1rem;
+  box-shadow: 0 12px 34px rgba(10, 17, 52, 0.07);
+}
+
+html[data-evuddy-festive="christmas"] .evuddy-festive-mast__sun {
+  width: 0.72rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #18b368 0%, #18b368 72%, #ff165e 72%, #ff165e 100%);
+  box-shadow: 0 4px 12px rgba(24, 179, 104, 0.18);
+}
+
+html[data-evuddy-festive="christmas"] .evuddy-festive-mast__title {
+  color: #0a1134;
+  font-size: clamp(1rem, 1.6vw, 1.25rem);
+  font-weight: 750;
+}
+
+html[data-evuddy-festive="christmas"] .evuddy-festive-mast__line {
+  color: #526057;
+  font-size: 0.76rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+html[data-evuddy-festive="christmas"] .evuddy-festive-mast__poster {
+  width: clamp(6rem, 14vw, 9rem);
+  height: 4.4rem;
+  border-radius: 0.8rem;
+  object-fit: cover;
+  box-shadow: 0 6px 18px rgba(10, 17, 52, 0.1);
+}
+
 html[data-evuddy-festive] .evuddy-home #home,
 html[data-evuddy-festive] .evuddy-home #services,
 html[data-evuddy-festive] .evuddy-home #plans,

@@ -1363,6 +1363,7 @@ booking.actualRideEnd
   <CashCollectForm
     bookingId={booking.bookingId}
     pendingAmount={Number(booking.pendingAmount || 0)}
+    dueNowAmount={Number(booking.scheduledDue ?? booking.pendingAmount ?? 0)}
     onDone={() => void fetchBookings("poll")}
   />
 ) : null}
@@ -2055,6 +2056,23 @@ OTP Details
   {selectedBooking.actualRideEnd
     ? new Date(selectedBooking.actualRideEnd).toLocaleString("en-IN")
     : "-"}
+</p>
+
+<p>
+  <b>Expected return :</b>{" "}
+  {selectedBooking.expectedReturnDate
+    ? new Date(selectedBooking.expectedReturnDate).toLocaleString("en-IN")
+    : "Not recorded"}
+</p>
+<p>
+  <b>Late by :</b>{" "}
+  {Number(selectedBooking.lateReturnMinutes || 0) > 0
+    ? `${Math.floor(Number(selectedBooking.lateReturnMinutes) / 60)}h ${Number(selectedBooking.lateReturnMinutes) % 60}m · staff review ${selectedBooking.lateReturnReviewRequired ? "required" : "complete"} · no automatic fine`
+    : "No overrun recorded"}
+</p>
+<p>
+  <b>Start photos missing at return :</b>{" "}
+  {selectedBooking.rideStartEvidenceMissingAtReturn ? "Yes · yard return evidence required" : "No / not flagged"}
 </p>
 
 <hr className="my-3" />

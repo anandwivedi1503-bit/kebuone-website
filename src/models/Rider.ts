@@ -110,6 +110,15 @@ profilePhotoUrl: {
   default: "",
 },
 
+    // Reference and current addresses are collected for authorized KYC review.
+    currentAddress: { type: String, trim: true, maxlength: 500, default: "" },
+    reference1Address: { type: String, trim: true, maxlength: 500, default: "" },
+    reference2Address: { type: String, trim: true, maxlength: 500, default: "" },
+    reference1DocumentPublicId: { type: String, trim: true, maxlength: 255, default: "" },
+    reference2DocumentPublicId: { type: String, trim: true, maxlength: 255, default: "" },
+    referenceDataConsentAccepted: { type: Boolean, default: false },
+    referenceDataConsentAcceptedAt: Date,
+
     kycStatus: {
       type: String,
       enum: [
