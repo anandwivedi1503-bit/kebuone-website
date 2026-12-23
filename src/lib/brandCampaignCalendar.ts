@@ -2,6 +2,7 @@ import BrandCampaign, { type IBrandCampaign } from "@/models/BrandCampaign";
 import { connectDB } from "@/lib/mongodb";
 import {
   istDateKey,
+  defaultFestiveHero,
   presentFestiveToday,
   type FestivePresentation,
 } from "@/lib/festiveCalendar";
@@ -22,7 +23,7 @@ function presentManagedCampaign(
     welcomeTitle: campaign.welcomeTitle,
     welcomeBody: campaign.welcomeBody,
     logoAccent: campaign.logoAccent,
-    heroImage: campaign.heroImage,
+    heroImage: campaign.heroImage || defaultFestiveHero(campaign.theme),
     date,
     sessionKey: `${campaign.id}:${date}`,
   };

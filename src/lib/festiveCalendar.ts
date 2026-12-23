@@ -354,7 +354,13 @@ export function getActiveFestiveCampaign(now = new Date()): FestiveCampaign | nu
 
 const FESTIVE_HERO: Partial<Record<FestiveCampaign["theme"], string>> = {
   chhath: "/brand/chhath-sunrise-ghat.jpg",
+  christmas: "/brand/christmas-campaign.webp",
+  newyear: "/brand/newyear-campaign.webp",
 };
+
+export function defaultFestiveHero(theme: FestiveCampaign["theme"]) {
+  return FESTIVE_HERO[theme] ?? "";
+}
 
 export type FestivePresentation = Omit<FestiveCampaign, "dayThemes"> & {
   date: string;
@@ -378,7 +384,7 @@ export function presentFestiveToday(now = new Date()): FestivePresentation | nul
     ...rest,
     date,
     sessionKey: `${view.sessionKey}:${date}`,
-    heroImage: FESTIVE_HERO[view.theme] ?? "",
+    heroImage: defaultFestiveHero(view.theme),
   };
 }
 

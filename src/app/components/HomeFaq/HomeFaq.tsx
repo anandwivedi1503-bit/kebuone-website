@@ -1,3 +1,4 @@
+import HolidaySectionNote from "../Festive/HolidaySectionNote";
 import Link from "next/link";
 import { ArrowRight, ChevronDown } from "lucide-react";
 
@@ -34,7 +35,8 @@ export default function HomeFaq() {
     <section className="home-faq-section scroll-mt-28" aria-labelledby="home-faq-title">
       <div className="mx-auto grid max-w-[1280px] gap-10 px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-[.72fr_1.28fr] lg:gap-16 lg:px-12">
         <div>
-          <p className="home-section-kicker">Good to know</p>
+          <HolidaySectionNote section="faq" />
+            <p className="home-section-kicker">Good to know</p>
           <h2 id="home-faq-title" className="home-section-title mt-3">
             A few clear answers<span>before you book.</span>
           </h2>

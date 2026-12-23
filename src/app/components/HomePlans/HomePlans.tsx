@@ -1,5 +1,7 @@
 "use client";
 
+import HolidaySectionNote from "../Festive/HolidaySectionNote";
+
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, BatteryCharging, Check, Clock3, Wrench, Zap } from "lucide-react";
@@ -44,6 +46,7 @@ export default function HomePlans() {
       <div className="mx-auto max-w-[1440px] px-5 py-16 sm:px-8 sm:py-24 lg:px-12">
         <div className="flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
+            <HolidaySectionNote section="plans" />
             <p className="home-section-kicker">Choose your pace</p>
             <h2 className="home-section-title mt-3">Four plans.<span>One easy ride.</span></h2>
             <p className="mt-4 max-w-xl text-[15px] leading-7 text-[#5A665E]">

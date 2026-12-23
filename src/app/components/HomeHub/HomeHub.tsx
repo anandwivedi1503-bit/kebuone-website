@@ -1,5 +1,7 @@
 "use client";
 
+import HolidaySectionNote from "../Festive/HolidaySectionNote";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -36,6 +38,7 @@ export default function HomeHub() {
       <div className="mx-auto max-w-[1440px] px-5 py-16 sm:px-8 sm:py-24 lg:px-12">
         <div className="home-hub-heading">
           <div className="max-w-2xl">
+            <HolidaySectionNote section="hub" />
             <p className="home-section-kicker">Pickup, made clear</p>
             <h2 className="home-section-title mt-3">A real hub.<span>A confident start.</span></h2>
             <p className="mt-4 text-[15px] leading-7 text-[#657169]">

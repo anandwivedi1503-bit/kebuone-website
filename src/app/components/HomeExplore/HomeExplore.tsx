@@ -1,3 +1,4 @@
+import HolidaySectionNote from "../Festive/HolidaySectionNote";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
@@ -14,7 +15,8 @@ export default function HomeExplore() {
       <div className="home-explore-inner">
         <div className="home-explore-heading">
           <p className="home-section-kicker">Explore EVUDDY</p>
-          <h2>What would you like to do?</h2>
+          <HolidaySectionNote section="explore" />
+            <h2>What would you like to do?</h2>
         </div>
         <div className="home-explore-grid">
           {destinations.map((item) => (

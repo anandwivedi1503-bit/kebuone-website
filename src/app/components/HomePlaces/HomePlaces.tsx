@@ -1,3 +1,4 @@
+import HolidaySectionNote from "../Festive/HolidaySectionNote";
 import { BRAND, SCOOTER_FRAME, SCOOTER_IMG } from "@/lib/brandMedia";
 import HomeImg from "../HomeMedia/HomeImg";
 
@@ -32,7 +33,8 @@ export default function HomePlaces() {
   return (
     <section className="home-places-section bg-[#1C1917]">
       <div className="mx-auto max-w-[1440px] px-5 py-16 sm:px-8 sm:py-20 lg:px-12">
-        <p className="home-places-kicker text-[11px] font-medium uppercase tracking-[0.22em] text-white/65">
+        <HolidaySectionNote section="places" />
+            <p className="home-places-kicker text-[11px] font-medium uppercase tracking-[0.22em] text-white/65">
           Made for the miles in between
         </p>
         <h2 className="font-display mt-3 max-w-xl text-3xl font-medium text-white sm:text-4xl">

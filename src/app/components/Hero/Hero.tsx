@@ -7,6 +7,7 @@ import { ArrowDown, ArrowRight, BatteryCharging, MapPin, Sparkles } from "lucide
 import { BRAND } from "@/lib/brandMedia";
 import { useHomeCatalog } from "../HomeCatalog/useHomeCatalog";
 import { useFestiveLive } from "../Festive/FestiveLive";
+import HolidayHero from "./HolidayHero";
 
 export default function Hero() {
   const frameRef = useRef<HTMLDivElement>(null);
@@ -30,6 +31,10 @@ export default function Hero() {
     observer.observe(frame);
     return () => observer.disconnect();
   }, []);
+
+  if (campaign?.heroImage && (campaign.theme === "christmas" || campaign.theme === "newyear")) {
+    return <HolidayHero campaign={campaign} />;
+  }
 
   return (
     <section id="home" className="home-hero relative overflow-hidden scroll-mt-24">

@@ -1,3 +1,4 @@
+import HolidaySectionNote from "../Festive/HolidaySectionNote";
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, CalendarDays, KeyRound, Smartphone } from "lucide-react";
 
@@ -14,6 +15,7 @@ export default function HowItWorks() {
       <div className="mx-auto max-w-[1440px] px-5 py-16 sm:px-8 sm:py-24 lg:px-12">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="max-w-2xl">
+            <HolidaySectionNote section="steps" />
             <p className="home-section-kicker">Simple from the start</p>
             <h2 className="home-section-title mt-3">Your next ride,<span>in four clear steps.</span></h2>
           </div>
