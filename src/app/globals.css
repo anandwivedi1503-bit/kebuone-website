@@ -1949,3 +1949,29 @@ span {
   .home-hero-visual-wrap { animation: none; }
   .home-hero-visual { transition: none; }
 }
+
+/* Keep the headline readable across seasonal palettes and narrow screens. */
+.home-hero .home-hero-title {
+  color: #f7fbf8;
+  max-width: 13ch;
+  line-height: 1.04;
+  letter-spacing: -.055em;
+  overflow-wrap: normal;
+}
+.home-hero .home-hero-title span {
+  color: #d9ff62;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -.05em;
+}
+.home-hero .home-hero-copy > p:not(.home-eyebrow) { color: #d5e5da !important; }
+html[data-evuddy-festive] .home-hero {
+  background: radial-gradient(ellipse at 85% 10%, color-mix(in srgb, var(--evuddy-festive-accent) 25%, transparent), transparent 42%), linear-gradient(135deg, #07130f, #10281e);
+}
+html[data-evuddy-festive] .evuddy-festive-mast {
+  border-color: color-mix(in srgb, var(--evuddy-festive-accent) 45%, transparent);
+}
+@media (max-width: 639px) {
+  .home-hero .home-hero-title { max-width: 13ch; font-size: clamp(2.65rem, 10vw, 4rem); }
+}

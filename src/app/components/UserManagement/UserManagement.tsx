@@ -9,6 +9,7 @@ import DashboardHeader from "../DashboardUI/DashboardHeader";
 import KPIGrid from "../DashboardUI/KPIGrid";
 import KPICard from "../DashboardUI/KPICard";
 import DashboardCard from "../DashboardUI/DashboardCard";
+import PhoneBookingLeadsPanel from "../AdminDashboard/PhoneBookingLeadsPanel";
 import DashboardActions from "../DashboardUI/DashboardActions";
 import SectionHeader from "../DashboardUI/SectionHeader";
 import StatusBadge from "../DashboardUI/StatusBadge";
@@ -820,6 +821,7 @@ export default function UserManagement() {
           DIRECTORY HEADER
       =================================================== */}
 
+      <PhoneBookingLeadsPanel />
       <SectionHeader
         title="Rider Directory"
         subtitle="Search and manage rider accounts."

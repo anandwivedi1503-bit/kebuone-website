@@ -13,7 +13,6 @@ import DashboardActions from "../DashboardUI/DashboardActions";
 import SectionHeader from "../DashboardUI/SectionHeader";
 import OpsMoneyStrip from "../DashboardUI/OpsMoneyStrip";
 import RiderSafetyBoard from "./RiderSafetyBoard";
-import PhoneBookingLeadsPanel from "./PhoneBookingLeadsPanel";
 import DataSharingPanel from "./DataSharingPanel";
 
 type CommandCenterCounts = {
@@ -280,8 +279,6 @@ export default function AdminDashboard({ setActiveDashboard }: AdminDashboardPro
         rows={riderSafety}
         onOpenIot={() => openDashboard("iot")}
       />
-
-      <PhoneBookingLeadsPanel />
 
       <SectionHeader
         title="Find a record"

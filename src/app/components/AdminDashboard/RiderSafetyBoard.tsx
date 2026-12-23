@@ -22,7 +22,8 @@ function formatCountdown(minutes: number) {
 }
 
 export default function RiderSafetyBoard({ rows, onOpenIot }: Props) {
-  if (!rows.length) {
+  const activeRows = rows.filter((row) => row.rideStatus === "In Ride");
+  if (!activeRows.length) {
     return (
       <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-6 text-sm text-slate-600">
         No active rider trips with a rental end time. When riders start rides in the app, countdown and phone GPS appear here for ops.
@@ -32,7 +33,7 @@ export default function RiderSafetyBoard({ rows, onOpenIot }: Props) {
 
   return (
     <div className="space-y-3">
-      {rows.slice(0, 12).map((row) => {
+      {activeRows.slice(0, 12).map((row) => {
         const siren = row.alertLevel === "siren";
         const overdue = row.alertLevel === "overdue";
         const warn = row.alertLevel === "warning";
