@@ -24,14 +24,14 @@ export default function HolidayWelcomePoster({
         <div className="holiday-welcome-art">
           {/* Decorative campaign image with live, accessible typography. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={christmas ? "/brand/christmas-poster-v2.webp" : "/brand/newyear-poster-v2.webp"} alt="" />
+          <img src={christmas ? "/brand/christmas-poster-red.webp" : "/brand/newyear-poster-v2.webp"} alt="" />
           <div className="holiday-welcome-title">
             <p>EVUDDY · FESTIVE EDITION</p>
             <h2 id="holiday-welcome-title">{campaign.welcomeTitle}</h2>
           </div>
         </div>
         <div className="holiday-welcome-bottom">
-          <p>{christmas ? "Celebrate the season, ride electric." : "A fresh year of electric rides."}</p>
+          <p>{campaign.welcomeBody}</p>
           <div className="holiday-welcome-actions">
             <Link href="/ride-options" onClick={onClose}>Explore rides <ArrowRight size={16} aria-hidden="true" /></Link>
             <button type="button" onClick={onClose}>Continue to site</button>

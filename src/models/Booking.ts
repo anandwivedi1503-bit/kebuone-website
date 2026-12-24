@@ -669,6 +669,10 @@ razorpayPaymentId: {
 },
 
     
+  returnRequestedAt: { type: Date },
+  returnRequestedBy: { type: String, trim: true, maxlength: 100 },
+  returnRequestReason: { type: String, trim: true, maxlength: 500 },
+
   cancellationReason: {
   type: String,
   trim: true,

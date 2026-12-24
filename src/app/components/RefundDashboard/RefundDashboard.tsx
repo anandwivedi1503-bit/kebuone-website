@@ -34,6 +34,23 @@ const [razorpayModal, setRazorpayModal] = useState<any | null>(null);
 const [razorpayModalMsg, setRazorpayModalMsg] = useState("");
 const [notifyRiderOnRefund, setNotifyRiderOnRefund] = useState(true);
 const [loading, setLoading] = useState(true);
+const [historical, setHistorical] = useState<any[]>([]);
+const [historicalPage, setHistoricalPage] = useState(0);
+const [historicalMore, setHistoricalMore] = useState(false);
+const [historicalLoading, setHistoricalLoading] = useState(false);
+const [historicalError, setHistoricalError] = useState("");
+
+const loadHistorical = async (page: number) => {
+  setHistoricalLoading(true);
+  try {
+    const response = await fetch(`/api/refunds?historical=1&limit=100&page=${page}`, { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok || !data.success) throw new Error("Could not load historical deposit records.");
+    setHistorical(current => page === 1 ? data.data : [...current, ...data.data]);
+    setHistoricalPage(page); setHistoricalMore(Boolean(data.hasMore)); setHistoricalError("");
+  } catch { setHistoricalError("Could not load historical deposit records."); }
+  finally { setHistoricalLoading(false); }
+};
 
 const loadRazorpayScript = () =>
   new Promise<boolean>((resolve) => {
@@ -113,6 +130,7 @@ const fetchRefunds = async (loadOlder = false) => {
 useEffect(() => {
 
   fetchRefunds();
+  void loadHistorical(1);
 
   return startOpsPoll(fetchRefunds);
 
@@ -394,6 +412,19 @@ color="yellow"
 
 
 </KPIGrid>
+
+{(historical.length > 0 || historicalError) && <DashboardCard>
+  <SectionHeader title="Historical security deposit refunds" subtitle="Completed refunds recorded on bookings before a refund record was created." />
+  {historicalError && <p role="alert">{historicalError}</p>}
+  <div className="space-y-2">{historical.map(row => <div key={row.bookingId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm">
+    <span>{row.bookingId} · {row.userName || row.riderId || "Rider"} · ₹{Number(row.amount).toLocaleString("en-IN")}</span>
+    <button type="button" className="font-semibold text-emerald-800 underline" onClick={() => downloadRefundReceipt({
+      refundId: `BOOKING-${row.bookingId}`, bookingId: row.bookingId, riderId: row.riderId,
+      userName: row.userName, amount: Number(row.amount), paymentGateway: "Historical booking record",
+    })}>Download slip</button>
+  </div>)}</div>
+  {historicalMore && <button type="button" disabled={historicalLoading} onClick={() => void loadHistorical(historicalPage + 1)}>Load older records</button>}
+</DashboardCard>}
 
 <SectionHeader
 

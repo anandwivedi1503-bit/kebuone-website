@@ -17,13 +17,14 @@ import {
   hasPickupPaymentMinimum,
   pickupPaymentTopUp as calculatePickupPaymentTopUp,
 } from "@/lib/pickupPaymentRule";
-import { bookingRentalCollected } from "@/lib/opsRevenue";
+import { bookingPaymentBreakdown, bookingRentalCollected } from "@/lib/opsRevenue";
 import { downloadHtmlFile } from "@/lib/dashboardExport";
 import { optimizeCashPhoto } from "@/lib/optimizeCashPhoto";
 import OpsMoneyStrip from "../DashboardUI/OpsMoneyStrip";
 import YardQueueStrip from "../DashboardUI/YardQueueStrip";
 import BatteryEvidencePanel from "./BatteryEvidencePanel";
 import CashCollectForm from "../YardRideDesk/CashCollectForm";
+import KotakConfirmForm from "./KotakConfirmForm";
 import CashHandoverPanel from "../TransactionDashboard/CashHandoverPanel";
 import OpsContactRail from "../DashboardUI/OpsContactRail";
 import { maskOtpDigits } from "@/lib/maskOtp";
@@ -67,6 +68,18 @@ function batteryReadingLabel(snapshot: BatteryRideSnapshotView | null | undefine
 }
 
 export default function BookingDashboard() {
+
+const requestRideReturn = async (bookingId: string) => {
+  const reason = window.prompt("Reason for requesting the scooter return?");
+  if (!reason?.trim()) return;
+  try {
+    const response = await fetch("/api/bookings/request-return", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookingId, reason }) });
+    const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(data.message || "Could not request return.");
+    alert(data.message);
+    void fetchBookings("poll");
+  } catch (error) { alert(error instanceof Error ? error.message : "Could not request return."); }
+};
 
 const [bookings,setBookings]=useState<any[]>([]);
 const [bookingSummary,setBookingSummary]=useState<Record<string, number>>({});
@@ -1360,12 +1373,12 @@ booking.actualRideEnd
 <div className="flex flex-col gap-2">
 
 {Number(booking.pendingAmount || 0) > 0.009 && booking.rideStatus !== "Cancelled" ? (
-  <CashCollectForm
+  <><CashCollectForm
     bookingId={booking.bookingId}
     pendingAmount={Number(booking.pendingAmount || 0)}
     dueNowAmount={Number(booking.scheduledDue ?? booking.pendingAmount ?? 0)}
     onDone={() => void fetchBookings("poll")}
-  />
+  /><KotakConfirmForm bookingId={booking.bookingId} dueNow={Number(booking.scheduledDue ?? booking.pendingAmount ?? 0)} onDone={() => void fetchBookings("poll")} /></>
 ) : null}
 
 {booking.rideStatus === "Booked" && (
@@ -1525,6 +1538,12 @@ className="rounded-lg bg-blue-600 px-3 py-2 text-white font-semibold"
 >
 View
 </button>
+
+{booking.returnRequestedAt ? (
+  <p className="rounded-lg bg-amber-50 p-2 text-xs font-semibold text-amber-900">Return requested · {booking.returnRequestReason}</p>
+) : (
+  <button type="button" onClick={() => void requestRideReturn(booking.bookingId)} className="rounded-lg bg-red-700 px-3 py-2 font-semibold text-white">Cancel / request return</button>
+)}
 
 {Number(booking.pendingAmount || 0) > 0.009 && !["DAILY", "PERIOD_END"].includes(booking.rentalPaymentMode) ? (
   <div className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs font-semibold text-amber-900">
@@ -1864,6 +1883,20 @@ Booking Details
 Payment Details
 </h3>
 
+{(() => {
+  const b = bookingPaymentBreakdown(selectedBooking);
+  return <div className="mb-4 grid gap-3 sm:grid-cols-2">
+    {([
+      ["Security deposit", b.depositRequired, b.depositPaid, b.depositPending],
+      ["Rental including GST", b.rentTotal, b.rentPaid, b.rentPending],
+    ] as const).map(([label, total, paid, pending]) => <div key={label} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+      <p className="font-bold text-slate-900">{label}</p>
+      <p>Total · {rupees(total)}</p><p>Paid · {rupees(paid)}</p>
+      <p className="font-semibold text-amber-800">Pending · {rupees(pending)}</p>
+    </div>)}
+  </div>;
+})()}
+
 <p>
 <b>Rental Amount :</b>
 ₹{money(selectedBooking.rateApplied || selectedBooking.totalAmount).toLocaleString("en-IN")}
@@ -2110,8 +2143,6 @@ OTP Details
     ))}
   </div>
 ) : null}
-
-<BatteryEvidencePanel bookingId={String(selectedBooking.bookingId || "")} />
 
 </div>
 

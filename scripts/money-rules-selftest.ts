@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { effectiveRideReturnAt, rideReturnTiming } from "../src/lib/rideReturnTiming";
 import { periodicRentalReturnPatch, rentalPaymentSnapshot } from "../src/lib/rentalPaymentSchedule";
+import { bookingPaymentBreakdown, bookingRentalCollected } from "../src/lib/opsRevenue";
 
 import {
   bookingPaymentApplyFilter,
@@ -619,5 +620,12 @@ assert.equal(rentalPaymentSnapshot({ ...weeklySchedule, rentalPaymentMode: "DAIL
 assert.equal(rentalPaymentSnapshot({ ...weeklySchedule, rentalPaymentMode: "PERIOD_END" }, rideStart.getTime() + dayMs).dueNow, 0);
 assert.equal(rentalPaymentSnapshot({ ...weeklySchedule, rentalPaymentMode: "TERM_END" }, rideStart.getTime() + 7 * dayMs).dueNow, 1393);
 assert.equal(rentalPaymentSnapshot({ ...weeklySchedule, rentalPaymentMode: "DAILY", firstRideFree: true }, rideStart.getTime() + dayMs).dueNow, 0);
+assert.deepEqual(bookingPaymentBreakdown({ ...weeklySchedule, rateApplied: 1393, rentalPaymentMode: "DAILY" }), {
+  rentTotal: 1393, rentPaid: 0, rentPending: 1393, depositRequired: 2500, depositPaid: 2500, depositPending: 0,
+});
+assert.equal(bookingRentalCollected({ ...weeklySchedule, rateApplied: 1393, rentalPaymentMode: "DAILY" }), 0);
+assert.equal(bookingPaymentBreakdown({ ...weeklySchedule, rateApplied: 1393, receivedAmount: 3000, rentalPaymentMode: "DAILY" }).rentPaid, 500);
+assert.equal(bookingPaymentBreakdown({ paymentDue: 2800, rateApplied: 300, securityDepositRequired: 2500,
+  receivedAmount: 1000, rentalPaymentMode: "UPFRONT" }).depositPaid, 700);
 
 console.log("money-rules self-test ok");

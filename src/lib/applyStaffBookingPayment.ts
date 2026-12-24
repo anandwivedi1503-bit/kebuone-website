@@ -50,6 +50,8 @@ export async function applyStaffBookingPayment(
     bookingId: string;
     paidAmount: number;
     collectedBy: string;
+    paymentChannel?: "Cash" | "UPI";
+    bankReference?: string;
     notes?: string;
     cashHandoverPhotoUrl?: string;
     cashHandoverPhotoPublicId?: string;
@@ -60,6 +62,11 @@ export async function applyStaffBookingPayment(
   const bookingId = String(input.bookingId || "").trim().toUpperCase();
   const paidAmount = Number(Number(input.paidAmount).toFixed(2));
   const collectedBy = String(input.collectedBy || "yard").trim().slice(0, 80) || "yard";
+  const channel = input.paymentChannel || "Cash";
+  const bankReference = String(input.bankReference || "").trim().toUpperCase();
+  if (channel === "UPI" && !/^[A-Z0-9]{8,40}$/.test(bankReference)) {
+    return { ok: false as const, status: 400, message: "Enter the bank transaction reference (8–40 letters or digits)." };
+  }
   const notes = String(input.notes || "").trim().slice(0, 200);
   const cashHandoverPhotoUrl = String(input.cashHandoverPhotoUrl || "").trim();
   const cashHandoverPhotoPublicId = String(input.cashHandoverPhotoPublicId || "").trim();
@@ -70,7 +77,7 @@ export async function applyStaffBookingPayment(
     return { ok: false as const, status: 400, message: "Booking ID is required." };
   }
   if (!Number.isFinite(paidAmount) || paidAmount < 1) {
-    return { ok: false as const, status: 400, message: "Cash amount must be at least ₹1." };
+    return { ok: false as const, status: 400, message: "Payment amount must be at least ₹1." };
   }
 
   try {
@@ -118,7 +125,7 @@ export async function applyStaffBookingPayment(
       return {
         ok: false as const,
         status: 400,
-        message: `Cash cannot exceed remaining ₹${remainingAmount.toFixed(2)}.`,
+        message: `Payment cannot exceed remaining ₹${remainingAmount.toFixed(2)}.`,
       };
     }
 
@@ -178,8 +185,8 @@ export async function applyStaffBookingPayment(
       pendingAmount
     );
     const { paymentStatus, pickupOTP } = progress;
-    const transactionId = generateCashTransactionId();
-    const invoiceNumber = `INV-${new Date().getFullYear()}-${booking.bookingId}-CASH-${transactionId.slice(-8)}`;
+    const transactionId = channel === "UPI" ? `UPI-${bankReference}` : generateCashTransactionId();
+    const invoiceNumber = `INV-${new Date().getFullYear()}-${booking.bookingId}-${channel}-${transactionId.slice(-8)}`;
     const collectedAt = new Date();
     const taxOnPayment = isRentToOwnBooking(booking)
       ? gstOnRtoDailyPayment(paidAmount)
@@ -196,7 +203,7 @@ export async function applyStaffBookingPayment(
       sgstAmount: taxOnPayment.sgstAmount,
       cgstRate: CGST_RATE,
       sgstRate: SGST_RATE,
-      paymentMethod: "Cash",
+      paymentMethod: channel,
       cashHandoverPhotoUrl,
       cashHandoverPhotoPublicId,
       cashHandoverPhotoVersion,
@@ -213,7 +220,7 @@ export async function applyStaffBookingPayment(
       ).slice(0, 500),
       collectedBy,
       collectedAt,
-      cashHandoverStatus: "DueToCompany",
+      ...(channel === "Cash" ? { cashHandoverStatus: "DueToCompany" } : { gatewayResponseCode: bankReference }),
       updatedBy: collectedBy,
     };
     if (session) {
@@ -248,10 +255,10 @@ export async function applyStaffBookingPayment(
           userName: booking.userName,
           amount: depositSettlement.securityDepositHeld,
           transactionType: "Security Deposit Hold",
-          paymentMethod: "Cash",
+          paymentMethod: channel,
           bookingId: booking.bookingId,
           balanceAfter: Number(wallet.balance || 0),
-          remarks: "Security deposit held after cash collection.",
+          remarks: `Security deposit held after ${channel} collection.`,
           status: "Success",
         };
         if (session) {
@@ -275,7 +282,7 @@ export async function applyStaffBookingPayment(
           securityDepositHeld: depositSettlement.securityDepositHeld,
           securityDepositCollected: Math.max(Number(booking.securityDepositCollected || 0), depositSettlement.securityDepositHeld),
           securityDepositShortfall: depositSettlement.securityDepositShortfall,
-          paymentMode: "Cash",
+          paymentMode: channel,
           paymentDate: new Date(),
           paymentVerifiedAt: new Date(),
           invoiceNumber,
@@ -368,12 +375,12 @@ export async function applyStaffBookingPayment(
 
     void writeAudit({
       actor: collectedBy,
-      action: "CASH_PAYMENT",
+      action: channel === "Cash" ? "CASH_PAYMENT" : "UPI_PAYMENT",
       entity: "Booking",
       entityId: booking.bookingId,
       riderId: booking.riderId,
       bookingId: booking.bookingId,
-      detail: `INR ${paidAmount} · ${paymentStatus} · due to company`,
+      detail: `INR ${paidAmount} · ${paymentStatus} · ${channel}`,
     });
 
     try {
@@ -386,7 +393,7 @@ export async function applyStaffBookingPayment(
         pendingAmount: nextPending,
         paymentStatus: nextPaymentStatus,
         pickupOTP: issuedPickupOtp,
-        paymentMethod: "Cash",
+        paymentMethod: channel,
         rideEndOTP: undefined,
         invoiceNumber,
         receiptDay: Number(updatedBooking.rtoInstallmentsPaid || 0) || undefined,
@@ -407,9 +414,9 @@ export async function applyStaffBookingPayment(
       receivedAmount: Number(updatedBooking.receivedAmount || 0),
       pendingAmount: nextPending,
       paymentStatus: nextPaymentStatus,
-      cashHandoverStatus: "DueToCompany" as const,
+      cashHandoverStatus: channel === "Cash" ? "DueToCompany" as const : undefined,
       pickupOTP: issuedPickupOtp,
-      message:
+      message: channel === "UPI" ? "Bank payment recorded. Pickup eligibility has been updated." :
         isRentToOwnBooking(updatedBooking)
           ? `Rent to Own daily receipt recorded. Yard must handover this cash to the company.`
           : nextPaymentStatus === "Paid"
@@ -426,7 +433,10 @@ export async function applyStaffBookingPayment(
           "Payments need a Mongo replica set. No money was taken. Enable replica set, then retry.",
       };
     }
-    console.error("CASH BOOKING PAYMENT ERROR:", error);
-    return { ok: false as const, status: 500, message: "Cash payment failed." };
+    if (channel === "UPI" && typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
+      return { ok: false as const, status: 409, message: "This bank reference is already recorded. Check Transactions." };
+    }
+    console.error("STAFF BOOKING PAYMENT ERROR:", error);
+    return { ok: false as const, status: 500, message: "Payment could not be recorded. Check Transactions before retrying." };
   }
 }

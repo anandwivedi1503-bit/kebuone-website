@@ -221,6 +221,24 @@ export async function GET(req: Request) {
         })
       : [];
     const reportBookingIds = visibleBookingIds.length ? visibleBookingIds : ["__none__"];
+    // Some older completed deposits were recorded on the booking before a
+    // refund row was created. Include those records once in reporting.
+    const recordedDepositIds = await Refund.distinct("bookingId", {
+      bookingId: { $in: reportBookingIds }, refundStatus: "REFUNDED",
+      $or: [{ refundSource: "Security Deposit" }, { remarks: /security deposit/i }],
+    });
+    const historicalFilter = { $and: [visibleBookings, {
+      securityDepositRefunded: true, bookingId: { $nin: recordedDepositIds },
+    }] };
+    if (new URL(req.url).searchParams.get("historical") === "1") {
+      const rows = await Booking.find(historicalFilter)
+        .select("bookingId riderId userName refundAmount securityDepositCollected securityDeposit updatedAt")
+        .sort({ updatedAt: -1, _id: -1 }).skip(skip).limit(limit + 1).lean();
+      return NextResponse.json({ success: true, hasMore: rows.length > limit, data: rows.slice(0, limit).map(row => ({
+        bookingId: row.bookingId, riderId: row.riderId, userName: row.userName,
+        amount: Number(row.refundAmount || row.securityDepositCollected || row.securityDeposit || 0),
+      })) });
+    }
     const reportTicketIds = visibleTicketIds.length ? visibleTicketIds : ["__none__"];
     const filter: Record<string, unknown> = {
       $and: [
@@ -247,6 +265,15 @@ export async function GET(req: Request) {
     }
 
     if (new URL(req.url).searchParams.get("summary") === "1") {
+      const historical = await Booking.aggregate([{ $match: historicalFilter }, { $group: {
+        _id: null, count: { $sum: 1 }, amount: { $sum: { $cond: [
+          { $gt: ["$refundAmount", 0] }, "$refundAmount", { $cond: [
+            { $gt: ["$securityDepositCollected", 0] }, "$securityDepositCollected", { $ifNull: ["$securityDeposit", 0] },
+          ] },
+        ] } },
+      } }]);
+      const historicalCount = Number(historical[0]?.count || 0);
+      const historicalAmount = Number(historical[0]?.amount || 0);
       const rows = await Refund.aggregate([
         { $match: filter },
         {
@@ -274,12 +301,12 @@ export async function GET(req: Request) {
           pendingCount: countFor("PROCESSING", "PENDING"),
           processing: countFor("PROCESSING", "PENDING"),
           approved: countFor("APPROVED"),
-          refunded: countFor("REFUNDED"),
+          refunded: countFor("REFUNDED") + historicalCount,
           rejected: countFor("REJECTED"),
-          total: rows.reduce((sum, row) => sum + Number(row.count || 0), 0),
+          total: rows.reduce((sum, row) => sum + Number(row.count || 0), 0) + historicalCount,
           pendingAmount: amountFor("PROCESSING", "PENDING"),
-          refundedCount: countFor("REFUNDED"),
-          refundedAmount: amountFor("REFUNDED"),
+          refundedCount: countFor("REFUNDED") + historicalCount,
+          refundedAmount: Math.round((amountFor("REFUNDED") + historicalAmount) * 100) / 100,
         },
       });
     }

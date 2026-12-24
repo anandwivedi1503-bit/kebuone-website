@@ -12,7 +12,7 @@ export type BookingNotifyInput = {
   paymentStatus: string;
   pickupOTP?: string;
   rideEndOTP?: string;
-  paymentMethod: "Razorpay" | "Wallet" | "Cash";
+  paymentMethod: "Razorpay" | "Wallet" | "Cash" | "UPI";
   invoiceNumber?: string;
   receiptDay?: number;
   rentalMode?: string;

@@ -3578,6 +3578,15 @@ focus:ring-[#18B368]/10
 
                 {bookingDone && !paymentSuccess && amountDue > 0.009 && rideStatus !== "Completed" && rideStatus !== "Cancelled" ? (
                 <section className="mt-7 space-y-4" aria-label="Choose payment method">
+                  <details className="rounded-2xl border border-red-200 bg-red-50 p-4">
+                    <summary className="cursor-pointer font-extrabold text-red-900">Pay by Kotak UPI QR</summary>
+                    <div className="mt-3 space-y-2 text-sm text-slate-800">
+                      <p>Pay {formatINR(deferredRental ? dueAtSelectedSchedule : amountDue)} to SHUBHRAX MOBILITY LIMITED. Enter the amount in your UPI app and retain the bank reference.</p>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src="/brand/kotak-upi-qr.jpg" alt="Kotak UPI QR for SHUBHRAX MOBILITY LIMITED" className="mx-auto w-full max-w-[280px] rounded-xl" />
+                      <p>Booking {bookingId}. The team must confirm receipt in the company bank account before pickup OTP eligibility updates. You can refresh after confirmation.</p>
+                    </div>
+                  </details>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <button
                       type="button"

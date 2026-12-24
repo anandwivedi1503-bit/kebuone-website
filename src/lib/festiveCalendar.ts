@@ -245,9 +245,9 @@ const CAMPAIGNS: FestiveCampaign[] = [
     theme: "christmas",
     start: "2026-12-20",
     end: "2026-12-27",
-    ribbon: "✦ Merry Christmas · Warm wishes from EVUDDY ✦",
-    welcomeTitle: "Merry Christmas",
-    welcomeBody: "Holiday errands and celebrations — your electric scooter is a tap away.",
+    ribbon: "✦ Christmas rides · Warm wishes from EVUDDY ✦",
+    welcomeTitle: "Merry Christmas from EVUDDY",
+    welcomeBody: "Celebrate the season on electric wheels. Explore rental plans and book your next EVUDDY ride.",
     logoAccent: "#DC2626",
     sessionKey: "evuddy-festive-christmas-2026",
   },
@@ -354,7 +354,7 @@ export function getActiveFestiveCampaign(now = new Date()): FestiveCampaign | nu
 
 const FESTIVE_HERO: Partial<Record<FestiveCampaign["theme"], string>> = {
   chhath: "/brand/chhath-sunrise-ghat.jpg",
-  christmas: "/brand/christmas-poster-v2.webp",
+  christmas: "/brand/christmas-poster-red.webp",
   newyear: "/brand/newyear-poster-v2.webp",
 };
 

@@ -21,22 +21,40 @@ export function revenueGst(row: { gstAmount?: unknown }) {
   return Math.max(0, Number(row.gstAmount || 0));
 }
 
-/** Rent + GST already collected. Security deposit is held, not revenue. */
-export function bookingRentalCollected(booking: {
+type BookingMoney = {
   receivedAmount?: unknown;
   securityDeposit?: unknown;
   securityDepositHeld?: unknown;
+  securityDepositRequired?: unknown;
   gstAmount?: unknown;
   rateApplied?: unknown;
+  totalAmount?: unknown;
+  paymentDue?: unknown;
+  rentalPaymentMode?: unknown;
   rideStatus?: unknown;
-}) {
+};
+
+/** Allocate receipts in the same order as the booking payment rules. */
+export function bookingPaymentBreakdown(booking: BookingMoney) {
+  const amount = (value: unknown) => {
+    const n = Number(value || 0);
+    return Number.isFinite(n) ? Math.max(0, Math.round(n * 100) / 100) : 0;
+  };
+  const received = amount(booking.receivedAmount);
+  const depositRequired = amount(booking.securityDepositRequired ?? booking.securityDeposit);
+  const explicitRent = (amount(booking.rateApplied) || amount(booking.totalAmount)) + amount(booking.gstAmount);
+  const rentTotal = amount(explicitRent || Math.max(0, amount(booking.paymentDue) - depositRequired));
+  const deferred = ["DAILY", "PERIOD_END", "TERM_END"].includes(String(booking.rentalPaymentMode || "UPFRONT").toUpperCase());
+  const recordedHeld = amount(booking.securityDepositHeld);
+  const depositPaid = amount(Math.min(depositRequired, received,
+    deferred ? received : Math.max(recordedHeld, received - rentTotal)));
+  const rentPaid = amount(Math.min(rentTotal, Math.max(0, received - depositPaid)));
+  return { rentTotal, rentPaid, rentPending: amount(rentTotal - rentPaid), depositRequired,
+    depositPaid, depositPending: amount(depositRequired - depositPaid) };
+}
+
+/** Rent + GST already collected. Security deposit is held, not revenue. */
+export function bookingRentalCollected(booking: BookingMoney) {
   if (String(booking.rideStatus || "") === "Cancelled") return 0;
-  const received = Math.max(0, Number(booking.receivedAmount || 0));
-  const deposit = Math.max(0, Number(booking.securityDepositHeld ?? booking.securityDeposit ?? 0));
-  const rentalWithGst =
-    Math.max(0, Number(booking.rateApplied || 0)) + Math.max(0, Number(booking.gstAmount || 0));
-  if (rentalWithGst > 0) {
-    return Math.min(received, rentalWithGst);
-  }
-  return Math.max(0, received - deposit);
+  return bookingPaymentBreakdown(booking).rentPaid;
 }
