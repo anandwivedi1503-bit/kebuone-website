@@ -24,6 +24,7 @@ type BookingDoc = {
   pendingAmount?: number;
   securityDeposit?: number;
   securityDepositHeld?: number;
+  securityDepositCarried?: number;
   refundAmount?: number;
   securityDepositRefunded?: boolean;
   securityDepositRefundRequestId?: string;
@@ -34,7 +35,8 @@ export async function queueDepositRefundIfEligible(
   booking: BookingDoc,
   session?: mongoose.ClientSession | null
 ) {
-  if (String(booking.rideStatus || "") !== "Completed") {
+  const cancelledCarry = booking.rideStatus === "Cancelled" && Number(booking.securityDepositCarried || 0) > 0;
+  if (String(booking.rideStatus || "") !== "Completed" && !cancelledCarry) {
     return false;
   }
   if (String((booking as { rentalMode?: string }).rentalMode || "") === "Rent To Own") {
@@ -43,7 +45,7 @@ export async function queueDepositRefundIfEligible(
   if ((booking as { ownershipTransferred?: boolean }).ownershipTransferred) {
     return false;
   }
-  if (Number(booking.pendingAmount || 0) > 0) {
+  if (Number(booking.pendingAmount || 0) > 0 && !cancelledCarry) {
     return false;
   }
   const refundableAmount = getHeldSecurityDeposit(booking);

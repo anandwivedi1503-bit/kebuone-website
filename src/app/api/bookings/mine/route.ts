@@ -37,7 +37,7 @@ function riderBookingPayload(value: Record<string, unknown>) {
   const heldBeforeRefund = Number(value.securityDepositHeld || 0);
   const required = Number(value.securityDepositRequired || value.securityDeposit || 0);
   const refunded = value.securityDepositRefunded === true;
-  const collected = Number(value.securityDepositCollected ?? heldBeforeRefund);
+  const collected = Math.max(Number(value.securityDepositCollected ?? heldBeforeRefund), Number(value.securityDepositCarried || 0));
   const held = refunded ? 0 : heldBeforeRefund;
   value.securityDeposit = required;
   value.securityDepositRequired = required;

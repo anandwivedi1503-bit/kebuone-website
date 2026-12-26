@@ -340,7 +340,7 @@ export async function applyWalletBookingPayment(
           paymentDue: depositSettlement.paymentDue,
           securityDepositRequired: Number(booking.securityDepositRequired || booking.securityDeposit || 2500),
           securityDepositHeld: depositSettlement.securityDepositHeld,
-          securityDepositCollected: Math.max(Number(booking.securityDepositCollected || 0), depositSettlement.securityDepositHeld),
+          securityDepositCollected: Number(booking.securityDepositCarried || 0) > 0 ? Number(booking.securityDepositCollected || 0) : Math.max(Number(booking.securityDepositCollected || 0), depositSettlement.securityDepositHeld),
           securityDepositShortfall: depositSettlement.securityDepositShortfall,
           paymentMode: "Wallet",
           paymentDate: new Date(),

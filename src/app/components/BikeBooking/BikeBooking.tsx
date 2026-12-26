@@ -99,6 +99,7 @@ type MineBooking = {
   securityDepositRequired?: number;
   securityDepositHeld?: number;
   securityDepositCollected?: number;
+  securityDepositCarried?: number;
   securityDepositPending?: number;
   securityDepositRefunded?: boolean;
   rateApplied?: number;
@@ -249,6 +250,7 @@ const [loading, setLoading] = useState(true);
   const [bookingId, setBookingId] = useState("");
   const [bookingMongoId, setBookingMongoId] = useState("");
   const [bookingDone, setBookingDone] = useState(false);
+  const [carriedDeposit, setCarriedDeposit] = useState(0);
 
   const [paymentAmount, setPaymentAmount] = useState("");
   const paymentAmountEditedRef = useRef(false);
@@ -382,10 +384,11 @@ const [pickupOtp, setPickupOtp] = useState("");
     const requiredDeposit = Number(active.securityDepositRequired || active.securityDeposit || COMPANY_SECURITY_DEPOSIT);
     const heldDeposit = Number(active.securityDepositHeld || 0);
     const collectedDeposit = Number(active.securityDepositCollected ?? heldDeposit);
+    setCarriedDeposit(Number(active.securityDepositCarried || 0));
     setRiderDepositAmount(requiredDeposit);
     setSecurityDepositHeld(heldDeposit);
-    setSecurityDepositCollected(collectedDeposit);
-    setSecurityDepositPending(Number(active.securityDepositPending ?? Math.max(0, requiredDeposit - collectedDeposit)));
+    setSecurityDepositCollected(Math.max(collectedDeposit, Number(active.securityDepositCarried || 0)));
+    setSecurityDepositPending(Number(active.securityDepositPending ?? Math.max(0, requiredDeposit - Math.max(collectedDeposit, Number(active.securityDepositCarried || 0)))));
     const testMode = Boolean(active.pickupOtpTestMode);
     setPickupOtpTestMode(testMode);
     const due = Number(active.paymentDue || 0);
@@ -1130,11 +1133,11 @@ const pickupPaymentBounds = minRiderPaymentInr({
   gstAmount: tax.gstAmount,
   firstRideFree: firstRideDiscountApplied,
   rentalMode: isRentToOwn ? "Rent To Own" : rentalMode,
-  rentalPaymentMode, actualRideStart: rentalStart, rentalConfirmedThrough, rideStatus, securityDepositHeld,
+  rentalPaymentMode, actualRideStart: rentalStart, rentalConfirmedThrough, rideStatus, securityDepositHeld, securityDepositCarried: carriedDeposit,
 }, { pickupOtpTestMode });
 const pickupPaymentMet = !pickupPaymentBounds.firstPayment;
 const remainingPayLocked =
-  bookingDone && !deferredRental && (isRentToOwn || pickupPaymentMet);
+  bookingDone && !deferredRental && carriedDeposit <= 0 && (isRentToOwn || pickupPaymentMet);
 const riderPayBounds = remainingPayLocked
   ? {
       min: Number(pendingAmount || 0),
@@ -1587,7 +1590,7 @@ referenceBy,
         totalAmount: rentalAmount,
         gstAmount: tax.gstAmount,
         rentalMode: isRentToOwn ? "Rent To Own" : rentalMode,
-        rentalPaymentMode, rideStatus, actualRideStart: rentalStart, rentalConfirmedThrough, securityDepositHeld,
+        rentalPaymentMode, rideStatus, actualRideStart: rentalStart, rentalConfirmedThrough, securityDepositHeld, securityDepositCarried: carriedDeposit,
         firstRideFree: firstRideDiscountApplied,
       },
       payNow,
@@ -1853,7 +1856,7 @@ referenceBy,
       totalAmount: rentalAmount,
       gstAmount: tax.gstAmount,
       rentalMode: isRentToOwn ? "Rent To Own" : rentalMode,
-      rentalPaymentMode, rideStatus, actualRideStart: rentalStart, rentalConfirmedThrough, securityDepositHeld,
+      rentalPaymentMode, rideStatus, actualRideStart: rentalStart, rentalConfirmedThrough, securityDepositHeld, securityDepositCarried: carriedDeposit,
       firstRideFree:
         typeof bookingRecord.firstRideFree === "boolean"
           ? bookingRecord.firstRideFree

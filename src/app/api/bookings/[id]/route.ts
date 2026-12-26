@@ -25,6 +25,7 @@ import {
 } from "@/lib/pickupPaymentRule";
 import { releaseSecurityDepositHoldOnce } from "@/lib/securityDepositHold";
 import { queueCancellationRefundIfPaid } from "@/lib/queueCancellationRefund";
+import { queueDepositRefundIfEligible } from "@/lib/queueDepositRefund";
 import { restoreReferralReservation } from "@/lib/referrals";
 import {
   hubForbiddenResponse,
@@ -877,6 +878,7 @@ export async function PATCH(
       booking.completedAt = undefined;
 
       await queueCancellationRefundIfPaid(booking, session);
+      await queueDepositRefundIfEligible(booking, session);
     } else if (rideStatus !== undefined) {
       booking.rideStatus = requestedRideStatus;
 

@@ -104,6 +104,11 @@ export async function PATCH(
       .select("bookingId")
       .lean()) as { bookingId?: string } | null;
     if (earlyRefund) {
+      const transferred = await Booking.exists({ bookingId: earlyRefund.bookingId, depositTransferredToBookingId: { $nin: ["", null] } }).session(session);
+      if (transferred) {
+        await session.abortTransaction(); session.endSession();
+        return NextResponse.json({ success: false, message: "This deposit was carried to a later booking." }, { status: 409 });
+      }
       const hubBlock = await denyIfBookingOutOfHub(
         gate.session,
         String(earlyRefund.bookingId || "")
@@ -360,7 +365,10 @@ if (!rider) {
 }
 
 let sendToRazorpay = body.sendToRazorpay !== false;
-const paymentId = String(booking.razorpayPaymentId || "");
+const depositOrigin = isDepositRefund && booking.depositOriginBookingId
+  ? await Booking.findOne({ bookingId: booking.depositOriginBookingId }).session(session)
+  : booking;
+const paymentId = String(depositOrigin?.razorpayPaymentId || "");
 let gatewayId = String(refund.razorpayRefundId || "").trim();
 type ExistingGatewayRefund = {
   id?: unknown;
@@ -390,7 +398,7 @@ if (
   );
 }
 const captureIds = await listBookingRazorpayPaymentIds(
-  String(refund.bookingId),
+  String(depositOrigin?.bookingId || refund.bookingId),
   paymentId
 );
 let walletFallbackReason = "";

@@ -12,6 +12,7 @@ type DepositBooking = {
   securityDeposit?: unknown;
   securityDepositRequired?: unknown;
   securityDepositHeld?: unknown;
+  securityDepositCarried?: unknown;
   rentalMode?: unknown;
   rentalPaymentMode?: unknown;
   firstRideFree?: unknown;
@@ -68,6 +69,11 @@ export function settleSecurityDepositAfterPayment(
   const received = money(receivedAmount);
   const required = getRequiredSecurityDeposit(booking);
   const oldDue = money(booking.paymentDue);
+  if (money(booking.securityDepositCarried) > 0) {
+    const held = money(booking.securityDepositCarried);
+    return { paymentDue: oldDue, pendingAmount: money(Math.max(0, oldDue - received)),
+      securityDepositHeld: held, securityDepositShortfall: 0, acceptedPartialDeposit: false };
+  }
   if (isDeferredRental(booking)) {
     const existingHeld = getHeldSecurityDeposit(booking);
     if (isLegacyPartialRentalDeposit(booking)) {

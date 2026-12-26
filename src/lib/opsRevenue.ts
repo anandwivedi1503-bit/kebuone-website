@@ -26,6 +26,7 @@ type BookingMoney = {
   securityDeposit?: unknown;
   securityDepositHeld?: unknown;
   securityDepositRequired?: unknown;
+  securityDepositCarried?: unknown;
   gstAmount?: unknown;
   rateApplied?: unknown;
   totalAmount?: unknown;
@@ -46,9 +47,10 @@ export function bookingPaymentBreakdown(booking: BookingMoney) {
   const rentTotal = amount(explicitRent || Math.max(0, amount(booking.paymentDue) - depositRequired));
   const deferred = ["DAILY", "PERIOD_END", "TERM_END"].includes(String(booking.rentalPaymentMode || "UPFRONT").toUpperCase());
   const recordedHeld = amount(booking.securityDepositHeld);
-  const depositPaid = amount(Math.min(depositRequired, received,
+  const carried = amount(booking.securityDepositCarried);
+  const depositPaid = carried > 0 ? Math.min(depositRequired, carried) : amount(Math.min(depositRequired, received,
     deferred ? received : Math.max(recordedHeld, received - rentTotal)));
-  const rentPaid = amount(Math.min(rentTotal, Math.max(0, received - depositPaid)));
+  const rentPaid = amount(Math.min(rentTotal, Math.max(0, received - (carried > 0 ? 0 : depositPaid))));
   return { rentTotal, rentPaid, rentPending: amount(rentTotal - rentPaid), depositRequired,
     depositPaid, depositPending: amount(depositRequired - depositPaid) };
 }

@@ -15,6 +15,7 @@ export type PickupPaymentSource = {
   securityDeposit?: unknown;
   securityDepositRequired?: unknown;
   securityDepositHeld?: unknown;
+  securityDepositCarried?: unknown;
   firstRideFree?: unknown;
   userPhone?: unknown;
   pickupOtpTestMode?: boolean;
@@ -38,6 +39,10 @@ export function isPickupOtpTestRider(booking: PickupPaymentSource) {
 export function pickupPaymentThreshold(booking: PickupPaymentSource) {
   const totalPayable = getBookingPayableAmount(booking);
   if (totalPayable <= 0.009) return 0;
+
+  // A renewed rental already holds the original deposit. Any positive rental
+  // payment can unlock pickup; the remaining rent stays due.
+  if (Number(booking.securityDepositCarried || 0) > 0) return Math.min(totalPayable, 1);
 
   if (isRentToOwnBooking(booking)) return totalPayable;
   if (isPickupOtpTestRider(booking)) return Math.min(totalPayable, 1);

@@ -509,6 +509,12 @@ dropLongitude: {
       min: 0,
     },
 
+    // A renewal moves an existing deposit; it is not a new receipt.
+    securityDepositCarried: { type: Number, min: 0, default: 0 },
+    depositOriginBookingId: { type: String, trim: true, default: "" },
+    depositTransferredToBookingId: { type: String, trim: true, default: "" },
+    renewedFromBookingId: { type: String, trim: true, default: "" },
+
     /** Admin-only difference between the advertised amount and actual held amount. */
     securityDepositShortfall: {
       type: Number,
