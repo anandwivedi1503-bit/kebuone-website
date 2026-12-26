@@ -143,12 +143,12 @@ export default function BatterySwapCapture({
           <h3 className="flex items-center gap-2 font-bold text-slate-950"><BatteryCharging size={19} className="text-emerald-700" />Battery swap record</h3>
           <p className="mt-1 text-sm leading-6 text-slate-600">
             {unlimited
-              ? `${planName || "Your plan"} includes unlimited swaps. Record each station visit.`
+              ? `${planName || "Your plan"} allows up to 4 swaps per day. Record each station visit.`
               : payPerUse
                 ? `${planName || "Your plan"} is pay-per-swap. Record every station visit; applicable charges are handled separately.`
-                : `${planName || "Your plan"}: ${usedCount} of ${included} included swaps used.`}
+                : `${planName || "Your plan"}: ${usedCount} of ${included} allowed swaps used today. The limit resets at midnight India time.`}
           </p>
-          {!unlimited && !payPerUse ? <p className="mt-1 text-xs font-semibold text-emerald-800">{Math.max(0, included - usedCount)} included {included - usedCount === 1 ? "swap" : "swaps"} remaining</p> : null}
+          {!unlimited && !payPerUse ? <p className="mt-1 text-xs font-semibold text-emerald-800">{Math.max(0, included - usedCount)} swaps remaining today</p> : null}
         </div>
         <span className="rounded-full border border-emerald-200 bg-white px-3 py-1 text-xs font-bold text-emerald-800">
           {unlimited ? "Unlimited" : payPerUse ? `${usedCount} recorded` : `${usedCount}/${included}`}

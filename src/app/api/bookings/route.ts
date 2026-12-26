@@ -41,6 +41,7 @@ import { maybeSweepUnpaidBookings } from "@/lib/jobs/releaseUnpaidBookings";
 import { getVehicleStickerCode } from "@/lib/vehicleStickerCode";
 import { riderQualifiesForFirstRideFree } from "@/lib/firstRide";
 import { rentalUnitLimit } from "@/lib/rentalSchedule";
+import { batterySwapDayKey } from "@/lib/batterySwapEntitlement";
 import { RENTAL_PAYMENT_MODES, rentalPaymentMode, rentalPaymentSnapshot } from "@/lib/rentalPaymentSchedule";
 import { cancelUnpaidPrePaymentReserveInSession } from "@/lib/cancelUnpaidPrePaymentReserve";
 import { isUnpaidPrePaymentReserve } from "@/lib/unpaidPrePaymentReserve";
@@ -121,6 +122,7 @@ function bookingClientPayload(booking: {
   batterySwapsUsed?: number;
   batterySwapsIncluded?: number;
   batterySwapsUnlimited?: boolean;
+  batterySwapUsageDay?: string;
   userPhone?: string;
 }) {
   return {
@@ -167,9 +169,13 @@ function bookingClientPayload(booking: {
     batteryEndSnapshot: booking.batteryEndSnapshot,
     batteryDropPercentagePoints: booking.batteryDropPercentagePoints,
     batteryRapidDropAlerts: booking.batteryRapidDropAlerts,
-    batterySwapsUsed: booking.batterySwapsUsed,
-    batterySwapsIncluded: booking.batterySwapsIncluded,
-    batterySwapsUnlimited: booking.batterySwapsUnlimited,
+    batterySwapsUsed: booking.batterySwapUsageDay === batterySwapDayKey()
+      ? booking.batterySwapsUsed
+      : 0,
+    batterySwapUsageDay: booking.batterySwapUsageDay || "",
+    batterySwapsIncluded: ({ lite: 2, plus: 3, pro: 4 } as Record<string, number>)[String(booking.rentalPlanId || "").trim().toLowerCase()]
+      ?? booking.batterySwapsIncluded,
+    batterySwapsUnlimited: false,
     pickupOtpTestMode: isPickupOtpTestRider({ userPhone: booking.userPhone }),
   };
 }

@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
-import { batterySwapEntitlement, batterySwapUsageCount } from "@/lib/batterySwapEntitlement";
+import {
+  batterySwapDayRange,
+  batterySwapDayRecordFilter,
+  batterySwapEntitlement,
+  batterySwapUsageCount,
+} from "@/lib/batterySwapEntitlement";
 import { connectDB } from "@/lib/mongodb";
 import {
   abortOptionalTransaction,
@@ -30,6 +35,8 @@ export async function POST(req: Request) {
   let reservedBookingId = "";
   let reservedFrom = -1;
   let reservedTo = -1;
+  let reservedDayFrom = "";
+  let reservedDayKey = "";
   let createdSwapId = "";
   try {
     if (!(await rateLimitAllowed(`rider-battery-swap:${clientIp(req)}`, 6, 10 * 60 * 1000))) {
@@ -64,11 +71,15 @@ export async function POST(req: Request) {
       if (String(existingSwap.bookingId || "").toUpperCase() !== bookingId || String(existingSwap.riderId || "").toUpperCase() !== String(rider.riderId || "").toUpperCase()) {
         return NextResponse.json({ success: false, message: "This swap reference is already used." }, { status: 409 });
       }
+      const duplicateAt = new Date();
+      const { dayKey } = batterySwapDayRange(duplicateAt);
+      const recordedToday = await BatterySwap.countDocuments(batterySwapDayRecordFilter(bookingId, duplicateAt));
+      const usedToday = batterySwapUsageCount(booking, recordedToday, dayKey);
       return NextResponse.json({
         success: true,
         duplicate: true,
         message: "This swap was already saved.",
-        usage: batterySwapEntitlement(booking, Number(booking.batterySwapsUsed || 0)),
+        usage: batterySwapEntitlement(booking, usedToday, dayKey),
         data: existingSwap,
       });
     }
@@ -99,17 +110,27 @@ export async function POST(req: Request) {
 
     // Reject an exhausted allowance before sending large photos to Cloudinary.
     // The same check is repeated against a fresh booking below to handle races.
-    const preflightCount = await BatterySwap.countDocuments({
-      bookingId,
-      status: { $nin: ["CANCELLED", "FAILED"] },
-    });
-    const preflightUsage = batterySwapUsageCount(booking, preflightCount);
-    const preflightEntitlement = batterySwapEntitlement(booking, preflightUsage);
+    const preflightAt = new Date();
+    const { dayKey: preflightDayKey } = batterySwapDayRange(preflightAt);
+    const preflightCount = await BatterySwap.countDocuments(
+      batterySwapDayRecordFilter(bookingId, preflightAt)
+    );
+    const preflightUsage = batterySwapUsageCount(booking, preflightCount, preflightDayKey);
+    const preflightEntitlement = batterySwapEntitlement(booking, preflightUsage, preflightDayKey);
     if (!preflightEntitlement.allowed) {
+      await writeAudit({
+        actor: "Rider",
+        action: "BATTERY_SWAP_QUOTA_DENIED",
+        entity: "BatterySwap",
+        entityId: bookingId,
+        riderId: rider.riderId,
+        bookingId,
+        detail: `${preflightEntitlement.planName || "Rental plan"} daily limit reached: ${preflightUsage}/${preflightEntitlement.included} on ${preflightDayKey}.`,
+      });
       return NextResponse.json({
         success: false,
         code: "SWAP_ALLOWANCE_EXHAUSTED",
-        message: `Your ${preflightEntitlement.planName || "rental plan"} includes ${preflightEntitlement.included} battery swaps, and all included swaps have been used. Contact EVUDDY support before another swap.`,
+        message: `Today's ${preflightEntitlement.included} battery swaps for ${preflightEntitlement.planName || "this rental plan"} have been used. Try again tomorrow or contact EVUDDY support for review.`,
         usage: preflightEntitlement,
       }, { status: 409 });
     }
@@ -120,6 +141,7 @@ export async function POST(req: Request) {
       uploadBatteryEvidenceImage(form.get("meterPhoto")),
     ]);
     const now = new Date();
+    const { dayKey } = batterySwapDayRange(now);
 
     session = await startOptionalTransaction();
     const freshBookingQuery = Booking.findOne({
@@ -137,37 +159,45 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, message: "This ride is no longer active. Refresh your booking before recording a swap." }, { status: 409 });
     }
 
-    const countQuery = BatterySwap.countDocuments({
-      bookingId,
-      status: { $nin: ["CANCELLED", "FAILED"] },
-    });
+    const countQuery = BatterySwap.countDocuments(batterySwapDayRecordFilter(bookingId, now));
     if (session) countQuery.session(session);
     const recordedCount = await countQuery;
-    const used = batterySwapUsageCount(freshBooking, recordedCount);
-    const entitlement = batterySwapEntitlement(freshBooking, used);
+    const used = batterySwapUsageCount(freshBooking, recordedCount, dayKey);
+    const entitlement = batterySwapEntitlement(freshBooking, used, dayKey);
     if (!entitlement.allowed) {
       await abortOptionalTransaction(session);
       session = null;
+      await writeAudit({
+        actor: "Rider",
+        action: "BATTERY_SWAP_QUOTA_DENIED",
+        entity: "BatterySwap",
+        entityId: bookingId,
+        riderId: rider.riderId,
+        bookingId,
+        detail: `${entitlement.planName || "Rental plan"} daily limit reached: ${used}/${entitlement.included} on ${dayKey}.`,
+      });
       return NextResponse.json({
         success: false,
         code: "SWAP_ALLOWANCE_EXHAUSTED",
-        message: `Your ${entitlement.planName || "rental plan"} includes ${entitlement.included} battery swaps, and all included swaps have been used. Contact EVUDDY support before another swap.`,
+        message: `Today's ${entitlement.included} battery swaps for ${entitlement.planName || "this rental plan"} have been used. Try again tomorrow or contact EVUDDY support for review.`,
         usage: entitlement,
       }, { status: 409 });
     }
 
+    reservedDayFrom = String(freshBooking.batterySwapUsageDay || "");
+    reservedDayKey = dayKey;
     const reservationFilter = {
       _id: freshBooking._id,
       rideStatus: "In Ride",
       pickupOTPVerified: true,
       $or: [
-        { batterySwapsUsed: { $lte: used } },
-        { batterySwapsUsed: { $exists: false } },
+        { batterySwapUsageDay: { $ne: dayKey } },
+        { batterySwapUsageDay: dayKey, batterySwapsUsed: { $lte: used } },
       ],
     };
     const reserveQuery = Booking.findOneAndUpdate(
       reservationFilter,
-      { $set: { batterySwapsUsed: used + 1, batteryPercentage: batteryInPercentage } },
+      { $set: { batterySwapsUsed: used + 1, batterySwapUsageDay: dayKey, batteryPercentage: batteryInPercentage } },
       { new: true, ...sessionOpts(session) }
     );
     const reserved = await reserveQuery;
@@ -177,7 +207,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, message: "The swap count changed while saving. Refresh the page and check your plan allowance." }, { status: 409 });
     }
     reservedBookingId = bookingId;
-    reservedFrom = used;
+    reservedFrom = Math.floor(Number(freshBooking.batterySwapsUsed || 0) || 0);
     reservedTo = used + 1;
     createdSwapId = swapId;
 
@@ -256,7 +286,7 @@ export async function POST(req: Request) {
       detail: `${batteryOutId} ${batteryOutPercentage}% → ${batteryInId} ${batteryInPercentage}% · ${odometerKm} km · pending verification`,
     });
 
-    const nextUsage = batterySwapEntitlement(reserved, used + 1);
+    const nextUsage = batterySwapEntitlement(reserved, used + 1, dayKey);
     return NextResponse.json({
       success: true,
       message: entitlement.payPerUse
@@ -272,8 +302,8 @@ export async function POST(req: Request) {
         BatteryEvidence.deleteMany({ bookingId: reservedBookingId, swapId: createdSwapId }),
         BatterySwap.deleteOne({ bookingId: reservedBookingId, swapId: createdSwapId, status: "PENDING" }),
         Booking.updateOne(
-          { bookingId: reservedBookingId, batterySwapsUsed: reservedTo },
-          { $set: { batterySwapsUsed: reservedFrom } }
+          { bookingId: reservedBookingId, batterySwapsUsed: reservedTo, batterySwapUsageDay: reservedDayKey },
+          { $set: { batterySwapsUsed: reservedFrom, batterySwapUsageDay: reservedDayFrom } }
         ),
       ]);
     }

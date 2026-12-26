@@ -27,12 +27,16 @@ import { restoreReferralReservation } from "@/lib/referrals";
 import Rider from "@/models/Rider";
 import Vehicle from "@/models/Vehicle";
 import { getVehicleStickerCode } from "@/lib/vehicleStickerCode";
+import { batterySwapDayKey } from "@/lib/batterySwapEntitlement";
 
 export const runtime = "nodejs";
 
 const BOOKING_PUBLIC_SELECT = "-rideStartOTP -securityDepositShortfall";
 
 function riderBookingPayload(value: Record<string, unknown>) {
+  if (String(value.batterySwapUsageDay || "") !== batterySwapDayKey()) {
+    value.batterySwapsUsed = 0;
+  }
   value.vehicleStickerCode = getVehicleStickerCode(value);
   const heldBeforeRefund = Number(value.securityDepositHeld || 0);
   const required = Number(value.securityDepositRequired || value.securityDeposit || 0);
