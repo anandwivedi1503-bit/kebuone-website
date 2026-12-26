@@ -20,6 +20,7 @@ const vehicleStatuses = [
   "Ready For Pickup",
   "In Ride",
   "Maintenance",
+  "Damaged",
   "Low Battery",
 ];
 

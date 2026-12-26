@@ -75,11 +75,9 @@ export async function PATCH(
         const now = new Date();
         await Battery.updateOne({ _id: batteryOut._id }, { $set: { status: "CHARGING", vehicleId: "", chargePercentage: swap.batteryOutPercentage, chargeReadingAt: now, chargeReadingSource: "RIDER_PHOTO", lastSwappedAt: now } }, sessionOpts(session));
         await Battery.updateOne({ _id: batteryIn._id }, { $set: { status: "IN-VEHICLE", vehicleId: vehicle.vehicleId, chargePercentage: swap.batteryInPercentage, chargeReadingAt: now, chargeReadingSource: "RIDER_PHOTO", lastSwappedAt: now }, $inc: { cycleCount: 1 } }, sessionOpts(session));
-        const nextVehicleStatus = vehicle.vehicleStatus === "In Ride"
-          ? "In Ride"
-          : Number(swap.batteryInPercentage || 0) < 20
-            ? "Low Battery"
-            : "Available";
+        const nextVehicleStatus = ["In Ride", "Maintenance", "Damaged"].includes(String(vehicle.vehicleStatus || ""))
+          ? vehicle.vehicleStatus
+          : "Available";
         await Vehicle.updateOne({ _id: vehicle._id }, { $set: { currentBatteryId: swap.batteryInId, batteryPercentage: swap.batteryInPercentage, batteryReadingAt: now, batteryReadingSource: "RIDER_PHOTO", lastBatterySwapAt: now, vehicleStatus: nextVehicleStatus } }, sessionOpts(session));
         if (booking) {
           booking.batteryPercentage = Number(swap.batteryInPercentage || 0);

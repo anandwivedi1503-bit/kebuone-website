@@ -95,6 +95,11 @@ const maintenanceVehicles = Number(fleetSummary.maintenance ?? vehicles.filter(
 vehicle.vehicleStatus === "Maintenance"
 ).length);
 
+const damagedVehicles = Number(fleetSummary.damaged ?? vehicles.filter(
+(vehicle) =>
+vehicle.vehicleStatus === "Damaged"
+).length);
+
 const lowBatteryVehicles = Number(fleetSummary.lowBattery ?? vehicles.filter(
 (vehicle) =>
 hasFreshBattery(vehicle) && Number(vehicle.batteryPercentage) < 20
@@ -243,6 +248,16 @@ onClick={() => setStatusFilter("Maintenance")}
 />
 
 <KPICard
+title="Damaged"
+value={damagedVehicles}
+subtitle="Held from booking"
+icon="⚠️"
+color="red"
+selected={statusFilter === "Damaged"}
+onClick={() => setStatusFilter("Damaged")}
+/>
+
+<KPICard
 title="Low Battery"
 value={lowBatteryVehicles}
 subtitle="Needs Charging"
@@ -315,6 +330,8 @@ Ready For Pickup
 <option value="In Ride">In Ride</option>
 
 <option value="Maintenance">Maintenance</option>
+
+<option value="Damaged">Damaged</option>
 
 <option value="Low Battery">Low Battery</option>
   </select>
@@ -466,6 +483,10 @@ filteredVehicles.map((vehicle) => (
 
 {vehicle.vehicleStatus === "Maintenance" && (
   <StatusBadge status="warning" />
+)}
+
+{vehicle.vehicleStatus === "Damaged" && (
+  <StatusBadge status="danger" />
 )}
 
 {vehicle.vehicleStatus === "Low Battery" && (
@@ -630,6 +651,8 @@ className="w-full h-14 rounded-2xl border border-pink-100 px-5 focus:outline-non
 <option>In Ride</option>
 
 <option>Maintenance</option>
+
+<option>Damaged</option>
 
 <option>Low Battery</option>
 

@@ -482,11 +482,16 @@ export async function POST(req: Request) {
       }
     }
 
-    const nextStatus =
-      vehicle?.currentBookingId &&
-      (vehicleStatus === "Available" || vehicleStatus === "Low Battery")
-        ? String(vehicle.vehicleStatus || vehicleStatus)
-        : vehicleStatus;
+    const currentVehicleStatus = String(vehicle?.vehicleStatus || "");
+    const yardHold = currentVehicleStatus === "Maintenance" || currentVehicleStatus === "Damaged";
+    const assignedRide = Boolean(vehicle?.currentBookingId);
+    const nextStatus = yardHold
+      ? currentVehicleStatus
+      : assignedRide && (vehicleStatus === "Available" || vehicleStatus === "Low Battery")
+        ? currentVehicleStatus
+        : vehicleStatus === "Low Battery"
+          ? "Available"
+          : vehicleStatus;
 
     await Vehicle.findOneAndUpdate(
   { vehicleId },

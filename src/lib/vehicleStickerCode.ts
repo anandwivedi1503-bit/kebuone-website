@@ -27,6 +27,19 @@ const CURRENT_FLEET_STICKER_CODES: Record<string, string> = {
   R6VA003COTL186461: "461",
   R6VA003COTL177956: "956",
   R6VA003COTL181295: "295",
+  // New supplier batch from the Dec 2026 chassis register.
+  R6VA003COTL185057: "057",
+  R6VA003COTL181337: "337",
+  R6VA003COTL186180: "180",
+  R6VA003COTL180252: "252",
+  R6VA003COTL180249: "249",
+  R6VA003COTL181385: "385",
+  R6VA003COTL185179: "179",
+  R6VA003COTL180258: "258",
+  R6VA003COTL185058: "058",
+  R6VA013COTL177835: "835",
+  R6VA003COTL185093: "093",
+  SSAPZL2606CH0149: "149",
 };
 
 function normalizedChassis(value: unknown) {
@@ -70,7 +83,7 @@ export function withVehicleStickerCodes<T>(rows: T[]) {
     }
   });
 
-  // Keep the supplied 12-scooter list stable, including its duplicate 169 suffix.
+  // Keep known chassis assignments stable, including the original duplicate 169 suffix.
   sources.forEach((row, index) => {
     if (assigned.has(index)) return;
     const known = CURRENT_FLEET_STICKER_CODES[normalizedChassis(row.chassisNumber)];

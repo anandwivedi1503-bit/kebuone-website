@@ -486,14 +486,10 @@ export async function POST(req: Request) {
       sessionOpts(session)
     );
 
-    const keepRideStatus = ["Booked", "Ready For Pickup", "In Ride"].includes(
+    const keepRideStatus = ["Booked", "Ready For Pickup", "In Ride", "Maintenance", "Damaged"].includes(
       String(vehicle.vehicleStatus || "")
     );
-    const nextVehicleStatus = keepRideStatus
-      ? vehicle.vehicleStatus
-      : chargeIn < 20
-        ? "Low Battery"
-        : "Available";
+    const nextVehicleStatus = keepRideStatus ? vehicle.vehicleStatus : "Available";
 
     await Vehicle.findOneAndUpdate(
       { vehicleId },

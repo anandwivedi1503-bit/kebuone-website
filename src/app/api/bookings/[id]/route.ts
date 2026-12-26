@@ -774,10 +774,7 @@ export async function PATCH(
       /* RELEASE VEHICLE                                                      */
       /* -------------------------------------------------------------------- */
 
-      const nextVehicleStatus =
-        Number(vehicle.batteryPercentage || 0) < 20
-          ? "Low Battery"
-          : "Available";
+      const nextVehicleStatus = "Available";
 
       await Vehicle.updateOne(
         {
@@ -891,8 +888,7 @@ export async function PATCH(
         vehiclePatch.vehicleStatus = "In Ride";
         vehiclePatch.currentBookingId = booking.bookingId;
       } else if (requestedRideStatus === "Completed") {
-        vehiclePatch.vehicleStatus =
-          Number(vehicle.batteryPercentage || 0) < 20 ? "Low Battery" : "Available";
+        vehiclePatch.vehicleStatus = "Available";
         vehiclePatch.currentBookingId = "";
         vehiclePatch.assignedRider = "";
         vehiclePatch.currentRiderId = "";
@@ -1109,10 +1105,7 @@ export async function DELETE(
       vehicle &&
       vehicle.currentBookingId === booking.bookingId
     ) {
-      const nextVehicleStatus =
-        Number(vehicle.batteryPercentage || 0) < 20
-          ? "Low Battery"
-          : "Available";
+      const nextVehicleStatus = "Available";
 
       await Vehicle.updateOne(
         {

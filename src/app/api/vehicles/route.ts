@@ -609,6 +609,7 @@ export async function GET(req: Request) {
               available: { $sum: { $cond: [{ $eq: ["$vehicleStatus", "Available"] }, 1, 0] } },
               inRide: { $sum: { $cond: [{ $eq: ["$vehicleStatus", "In Ride"] }, 1, 0] } },
               maintenance: { $sum: { $cond: [{ $eq: ["$vehicleStatus", "Maintenance"] }, 1, 0] } },
+              damaged: { $sum: { $cond: [{ $eq: ["$vehicleStatus", "Damaged"] }, 1, 0] } },
               lowBattery: { $sum: { $cond: [{ $and: [{ $gte: ["$batteryReadingAt", freshSince] }, { $lt: ["$batteryPercentage", 20] }] }, 1, 0] } },
               rto: { $sum: { $cond: [{ $eq: ["$registrationType", "RTO"] }, 1, 0] } },
               online: { $sum: { $cond: [{ $and: [{ $gte: ["$lastPingTime", freshSince] }, { $eq: [{ $toUpper: { $ifNull: ["$gpsStatus", ""] } }, "ONLINE"] }] }, 1, 0] } },

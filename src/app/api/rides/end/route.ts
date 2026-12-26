@@ -369,19 +369,13 @@ export async function POST(req: Request) {
       }
     }
 
-    const batteryPercentage = observedReturnBattery;
-    const hasFreshBatteryReading = true;
-
     await Vehicle.findOneAndUpdate(
       { vehicleId: booking.vehicleId },
       {
-        // Do not infer an empty battery from a missing/offline reading. If a
-        // fresh provider reading confirms a critical level, keep the scooter
-        // out of booking until the yard checks it.
-        vehicleStatus:
-          hasFreshBatteryReading && batteryPercentage < 20
-            ? "Low Battery"
-            : "Available",
+        // Ride-end handover releases the scooter back to the yard inventory.
+        // Yard staff can explicitly hold it as Damaged or Maintenance after
+        // inspection; battery percentage alone must not strand it as Low Battery.
+        vehicleStatus: "Available",
         currentHub: endHub || booking.startHub,
         currentBookingId: "",
         currentRiderId: "",
