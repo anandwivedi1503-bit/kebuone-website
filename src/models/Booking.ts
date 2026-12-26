@@ -199,6 +199,7 @@ chassisNumber: {
       min: 0,
     },
     batterySwapsUsed: { type: Number, default: 0, min: 0 },
+    batterySwapUsageDay: { type: String, trim: true, default: "", maxlength: 10 },
     batterySwapsUnlimited: {
       type: Boolean,
       default: false,

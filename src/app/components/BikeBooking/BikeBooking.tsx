@@ -1403,7 +1403,7 @@ referenceBy,
       const selectedRentalPlan = rentalPlanById(rentalPlanId);
       setBatterySwapsUsed(Math.max(0, Number(bookingData.data.batterySwapsUsed || 0)));
       setBatterySwapsIncluded(Math.max(0, Number(bookingData.data.batterySwapsIncluded ?? selectedRentalPlan?.includedBatterySwaps ?? 0)));
-      setBatterySwapsUnlimited(bookingData.data.batterySwapsUnlimited === true || selectedRentalPlan?.unlimitedBatterySwaps === true);
+      setBatterySwapsUnlimited(false);
       setBookingRentalPlanName(String(bookingData.data.rentalPlanName || selectedRentalPlan?.name || ""));
       bookingIdRef.current = createdId;
       bookingMongoIdRef.current = String(bookingData.data?._id || "");
@@ -3417,7 +3417,7 @@ text-[#0F172A]
                             planName={bookingRentalPlanName || rentalPlanById(rentalPlanId)?.name || "Rental plan"}
                             used={batterySwapsUsed}
                             included={batterySwapsIncluded || rentalPlanById(rentalPlanId)?.includedBatterySwaps || 0}
-                            unlimited={batterySwapsUnlimited || rentalPlanById(rentalPlanId)?.unlimitedBatterySwaps === true}
+                            unlimited={false}
                             payPerUse={rentalPlanId === "prime" || bookingRentalPlanName.toLowerCase() === "prime"}
                             onSaved={setBatterySwapsUsed}
                           />

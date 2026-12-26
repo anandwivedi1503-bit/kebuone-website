@@ -1846,9 +1846,9 @@ Booking Details
   <>
     <p><b>Rental plan :</b> {selectedBooking.rentalPlanName}</p>
     <p><b>Battery swaps :</b> {selectedBooking.batterySwapsUnlimited
-      ? "Unlimited"
+      ? "Up to 4 per day"
       : selectedBooking.batterySwapsIncluded > 0
-        ? `${selectedBooking.batterySwapsIncluded} included`
+        ? `Up to ${selectedBooking.batterySwapsIncluded} per day`
         : "Charged as used"}</p>
     <p><b>Service :</b> {selectedBooking.rentalServiceLevel || "-"}</p>
   </>
@@ -2124,12 +2124,12 @@ OTP Details
     : "Not recorded"}
 </p>
 <p>
-  <b>Battery swaps on this booking:</b>{" "}
+  <b>Battery swaps used today:</b>{" "}
   {Number(selectedBooking.batterySwapsUsed || 0)} used
   {selectedBooking.batterySwapsUnlimited
-    ? " · unlimited plan"
+    ? " of 4 allowed today"
     : selectedBooking.batterySwapsIncluded != null
-      ? ` of ${Number(selectedBooking.batterySwapsIncluded)} included`
+      ? ` of ${Number(selectedBooking.batterySwapsIncluded)} allowed today`
       : " · plan allowance not recorded"}
 </p>
 {Array.isArray(selectedBooking.batteryRapidDropAlerts) && selectedBooking.batteryRapidDropAlerts.length > 0 ? (

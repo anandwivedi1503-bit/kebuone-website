@@ -4,7 +4,12 @@ import { NextResponse } from "next/server";
 import { requireAdminDashboards, unauthorizedResponse } from "@/lib/adminAuth";
 import { API_DASHBOARDS } from "@/lib/adminCan";
 import { connectDB } from "@/lib/mongodb";
-import { batterySwapEntitlement, batterySwapUsageCount } from "@/lib/batterySwapEntitlement";
+import {
+  batterySwapDayRange,
+  batterySwapDayRecordFilter,
+  batterySwapEntitlement,
+  batterySwapUsageCount,
+} from "@/lib/batterySwapEntitlement";
 import {
   abortOptionalTransaction,
   commitOptionalTransaction,
@@ -307,18 +312,28 @@ export async function POST(req: Request) {
     }
 
     let bookingSwapCountAfterSave: number | null = null;
+    const swapTimestamp = new Date();
+    const { dayKey } = batterySwapDayRange(swapTimestamp);
     if (booking && booking.rideStatus === "In Ride") {
-      const recordedSwapCount = await BatterySwap.countDocuments({
-        bookingId: String(booking.bookingId || "").toUpperCase(),
-        status: { $nin: ["CANCELLED", "FAILED"] },
-      });
-      const used = batterySwapUsageCount(booking, recordedSwapCount);
+      const recordedSwapCount = await BatterySwap.countDocuments(
+        batterySwapDayRecordFilter(String(booking.bookingId || ""), swapTimestamp)
+      );
+      const used = batterySwapUsageCount(booking, recordedSwapCount, dayKey);
       const entitlement = batterySwapEntitlement(booking, used);
       if (!entitlement.allowed) {
+        await writeAudit({
+          actor: String(gate.session?.displayName || gate.session?.username || "Authorized staff"),
+          action: "BATTERY_SWAP_QUOTA_DENIED",
+          entity: "BatterySwap",
+          entityId: String(booking.bookingId || ""),
+          riderId: String(booking.riderId || ""),
+          bookingId: String(booking.bookingId || ""),
+          detail: `${entitlement.planName || "Rental plan"} daily limit reached: ${used}/${entitlement.included} on ${dayKey}.`,
+        });
         return NextResponse.json({
           success: false,
           code: "SWAP_ALLOWANCE_EXHAUSTED",
-          message: `This booking has used all ${entitlement.included} swaps included with ${entitlement.planName || "its rental plan"}. Record or resolve the existing swap evidence, or contact an administrator for an exception.`,
+          message: `Today's ${entitlement.included} battery swaps for ${entitlement.planName || "this rental plan"} have been used. Try again tomorrow or contact an administrator for review.`,
           usage: entitlement,
         }, { status: 409 });
       }
@@ -337,19 +352,27 @@ export async function POST(req: Request) {
         session = null;
         return NextResponse.json({ success: false, message: "This rental is no longer active. Refresh the scooter record and retry." }, { status: 409 });
       }
-      const freshSwapCount = await BatterySwap.countDocuments({
-        bookingId: String(freshBooking.bookingId || "").toUpperCase(),
-        status: { $nin: ["CANCELLED", "FAILED"] },
-      }).session(session);
-      const freshUsed = batterySwapUsageCount(freshBooking, freshSwapCount);
+      const freshSwapCount = await BatterySwap.countDocuments(
+        batterySwapDayRecordFilter(String(freshBooking.bookingId || ""), swapTimestamp)
+      ).session(session);
+      const freshUsed = batterySwapUsageCount(freshBooking, freshSwapCount, dayKey);
       const freshEntitlement = batterySwapEntitlement(freshBooking, freshUsed);
       if (!freshEntitlement.allowed) {
         await abortOptionalTransaction(session);
         session = null;
+        await writeAudit({
+          actor: String(gate.session?.displayName || gate.session?.username || "Authorized staff"),
+          action: "BATTERY_SWAP_QUOTA_DENIED",
+          entity: "BatterySwap",
+          entityId: String(freshBooking.bookingId || ""),
+          riderId: String(freshBooking.riderId || ""),
+          bookingId: String(freshBooking.bookingId || ""),
+          detail: `${freshEntitlement.planName || "Rental plan"} daily limit reached: ${freshUsed}/${freshEntitlement.included} on ${dayKey}.`,
+        });
         return NextResponse.json({
           success: false,
           code: "SWAP_ALLOWANCE_EXHAUSTED",
-          message: `This booking has used all ${freshEntitlement.included} swaps included with ${freshEntitlement.planName || "its rental plan"}. Record or resolve the existing swap evidence, or contact an administrator for an exception.`,
+          message: `Today's ${freshEntitlement.included} battery swaps for ${freshEntitlement.planName || "this rental plan"} have been used. Try again tomorrow or contact an administrator for review.`,
           usage: freshEntitlement,
         }, { status: 409 });
       }
@@ -358,12 +381,11 @@ export async function POST(req: Request) {
           _id: freshBooking._id,
           rideStatus: "In Ride",
           $or: [
-            { batterySwapsUsed: { $lte: freshUsed } },
-            { batterySwapsUsed: { $exists: false } },
-            { batterySwapsUsed: null },
+            { batterySwapUsageDay: { $ne: dayKey } },
+            { batterySwapUsageDay: dayKey, batterySwapsUsed: { $lte: freshUsed } },
           ],
         },
-        { $set: { batterySwapsUsed: freshUsed + 1 } },
+        { $set: { batterySwapsUsed: freshUsed + 1, batterySwapUsageDay: dayKey } },
         { new: true, session }
       );
       if (!reservedBooking) {
@@ -378,7 +400,7 @@ export async function POST(req: Request) {
     const riderId = String(
       body.riderId || booking?.riderId || vehicle.currentRiderId || vehicle.assignedRider || ""
     ).trim();
-    const now = new Date();
+    const now = swapTimestamp;
     const staffId = String(gate.session?.displayName || gate.session?.username || "Authorized staff").trim().slice(0, 80);
     const chargeIn = observedIn;
     const chargeOut = observedOut;
@@ -509,6 +531,7 @@ export async function POST(req: Request) {
     if (booking) {
       booking.batteryPercentage = chargeIn;
       booking.batterySwapsUsed = bookingSwapCountAfterSave ?? Math.max(0, Number(booking.batterySwapsUsed || 0)) + 1;
+      booking.batterySwapUsageDay = dayKey;
       await booking.save(sessionOpts(session));
     }
 
