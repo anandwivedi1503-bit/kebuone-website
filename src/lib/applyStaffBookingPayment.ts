@@ -140,7 +140,7 @@ export async function applyStaffBookingPayment(
         return {
           ok: false as const,
           status: 400,
-          message: `Only ₹${scheduledDue.toFixed(2)} is scheduled for collection now. Future rent stays on the rider’s selected payment schedule.`,
+          message: `Only ₹${scheduledDue.toFixed(2)} is scheduled for collection now, including any deposit top-up. Future rent stays on the rider’s selected payment schedule.`,
         };
       }
     }
@@ -235,37 +235,28 @@ export async function applyStaffBookingPayment(
     });
     const wallet = session ? await walletQuery.session(session) : await walletQuery;
 
-    if (wallet && (pendingAmount <= 0 || isDeferredRental(booking)) && depositSettlement.securityDepositHeld > 0) {
-      const holdQuery = WalletTransaction.findOne({
-        bookingId: booking.bookingId,
-        transactionType: "Security Deposit Hold",
-      });
-      const existingDepositHold = session ? await holdQuery.session(session) : await holdQuery;
-
-      if (!existingDepositHold) {
-        wallet.securityDepositHold = Math.max(
-          Number(wallet.securityDepositHold || 0),
-          depositSettlement.securityDepositHeld
-        );
-        await wallet.save(session ? { session } : {});
-        const holdTxn = {
+    const priorDepositHeld = Number(booking.securityDepositHeld ?? booking.securityDepositCarried ?? 0);
+    const additionalDepositHeld = Number((depositSettlement.securityDepositHeld - priorDepositHeld).toFixed(2));
+    if (wallet && additionalDepositHeld > 0.009) {
+      wallet.securityDepositHold = Number(wallet.securityDepositHold || 0) + additionalDepositHeld;
+      await wallet.save(session ? { session } : {});
+      const holdTxn = {
           transactionId: generateWalletTransactionId(),
           riderId: booking.riderId,
           userId: booking.userId,
           userName: booking.userName,
-          amount: depositSettlement.securityDepositHeld,
+          amount: additionalDepositHeld,
           transactionType: "Security Deposit Hold",
           paymentMethod: channel,
           bookingId: booking.bookingId,
           balanceAfter: Number(wallet.balance || 0),
-          remarks: `Security deposit held after ${channel} collection.`,
+          remarks: `Additional security deposit held after ${channel} collection.`,
           status: "Success",
         };
-        if (session) {
-          await WalletTransaction.create([holdTxn], { session });
-        } else {
-          await WalletTransaction.create(holdTxn);
-        }
+      if (session) {
+        await WalletTransaction.create([holdTxn], { session });
+      } else {
+        await WalletTransaction.create(holdTxn);
       }
     }
 
@@ -280,7 +271,7 @@ export async function applyStaffBookingPayment(
           paymentDue: depositSettlement.paymentDue,
           securityDepositRequired: Number(booking.securityDepositRequired || booking.securityDeposit || 2500),
           securityDepositHeld: depositSettlement.securityDepositHeld,
-          securityDepositCollected: Number(booking.securityDepositCarried || 0) > 0 ? Number(booking.securityDepositCollected || 0) : Math.max(Number(booking.securityDepositCollected || 0), depositSettlement.securityDepositHeld),
+          securityDepositCollected: Number(booking.securityDepositCarried || 0) > 0 ? Number(depositSettlement.securityDepositCollected || 0) : Math.max(Number(booking.securityDepositCollected || 0), depositSettlement.securityDepositHeld),
           securityDepositShortfall: depositSettlement.securityDepositShortfall,
           paymentMode: channel,
           paymentDate: new Date(),

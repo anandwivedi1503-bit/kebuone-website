@@ -297,29 +297,22 @@ export async function applyWalletBookingPayment(
       await WalletTransaction.create(walletTxn);
     }
 
-    const holdQuery = WalletTransaction.findOne({
-      bookingId: booking.bookingId,
-      transactionType: "Security Deposit Hold",
-    });
-    const existingDepositHold = session ? await holdQuery.session(session) : await holdQuery;
-
-    if (!existingDepositHold && (pendingAmount <= 0 || isDeferredRental(booking)) && depositSettlement.securityDepositHeld > 0) {
-      wallet.securityDepositHold = Math.max(
-        Number(wallet.securityDepositHold || 0),
-        depositSettlement.securityDepositHeld
-      );
+    const priorDepositHeld = Number(booking.securityDepositHeld ?? booking.securityDepositCarried ?? 0);
+    const additionalDepositHeld = Number((depositSettlement.securityDepositHeld - priorDepositHeld).toFixed(2));
+    if (additionalDepositHeld > 0.009) {
+      wallet.securityDepositHold = Number(wallet.securityDepositHold || 0) + additionalDepositHeld;
       await wallet.save(session ? { session } : {});
       const holdTxn = {
         transactionId: generateWalletTransactionId(),
         riderId: booking.riderId,
         userId: booking.userId,
         userName: booking.userName,
-        amount: depositSettlement.securityDepositHeld,
+        amount: additionalDepositHeld,
         transactionType: "Security Deposit Hold",
         paymentMethod: "Wallet",
         bookingId: booking.bookingId,
         balanceAfter: Number(wallet.balance || 0),
-        remarks: "Security deposit held for bike booking.",
+        remarks: "Additional security deposit held for bike booking.",
         status: "Success",
       };
       if (session) {
@@ -340,7 +333,7 @@ export async function applyWalletBookingPayment(
           paymentDue: depositSettlement.paymentDue,
           securityDepositRequired: Number(booking.securityDepositRequired || booking.securityDeposit || 2500),
           securityDepositHeld: depositSettlement.securityDepositHeld,
-          securityDepositCollected: Number(booking.securityDepositCarried || 0) > 0 ? Number(booking.securityDepositCollected || 0) : Math.max(Number(booking.securityDepositCollected || 0), depositSettlement.securityDepositHeld),
+          securityDepositCollected: Number(booking.securityDepositCarried || 0) > 0 ? Number(depositSettlement.securityDepositCollected || 0) : Math.max(Number(booking.securityDepositCollected || 0), depositSettlement.securityDepositHeld),
           securityDepositShortfall: depositSettlement.securityDepositShortfall,
           paymentMode: "Wallet",
           paymentDate: new Date(),

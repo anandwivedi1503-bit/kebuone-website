@@ -350,7 +350,7 @@ export async function applyCapturedRazorpayPayment(
               paymentDue: depositSettlement.paymentDue,
               securityDepositRequired: Number(booking.securityDepositRequired || booking.securityDeposit || 2500),
               securityDepositHeld: depositSettlement.securityDepositHeld,
-              securityDepositCollected: Number(booking.securityDepositCarried || 0) > 0 ? Number(booking.securityDepositCollected || 0) : Math.max(Number(booking.securityDepositCollected || 0), depositSettlement.securityDepositHeld),
+              securityDepositCollected: Number(booking.securityDepositCarried || 0) > 0 ? Number(depositSettlement.securityDepositCollected || 0) : Math.max(Number(booking.securityDepositCollected || 0), depositSettlement.securityDepositHeld),
               securityDepositShortfall: depositSettlement.securityDepositShortfall,
               paymentMode: "Razorpay",
               paymentDate: new Date(),
@@ -492,29 +492,12 @@ export async function applyCapturedRazorpayPayment(
         }
       }
 
-      const existingDepositHold = await WalletTransaction.findOne({
-        bookingId: booking.bookingId,
-        transactionType: "Security Deposit Hold",
-      });
-
-      if (
-        wallet &&
-        !existingDepositHold &&
-        (pendingAmount <= 0 || isDeferredRental(booking)) &&
-        depositSettlement.securityDepositHeld > 0
-      ) {
-        const holdAmount = depositSettlement.securityDepositHeld;
+      const previousHeld = Number(booking.securityDepositHeld ?? booking.securityDepositCarried ?? 0);
+      const holdAmount = Number((depositSettlement.securityDepositHeld - previousHeld).toFixed(2));
+      if (wallet && holdAmount > 0.009) {
         const held = await Wallet.findOneAndUpdate(
           { _id: wallet._id },
-          [
-            {
-              $set: {
-                securityDepositHold: {
-                  $max: [{ $ifNull: ["$securityDepositHold", 0] }, holdAmount],
-                },
-              },
-            },
-          ],
+          { $inc: { securityDepositHold: holdAmount } },
           { new: true }
         );
         await WalletTransaction.create({

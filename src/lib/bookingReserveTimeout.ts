@@ -73,7 +73,14 @@ export function minRiderPaymentInr(
 
   const received = money(booking.receivedAmount);
   if (Number(booking.securityDepositCarried || 0) > 0) {
-    return { min: Math.min(1, remaining), max: remaining, firstPayment: received <= 0.009 };
+    const threshold = pickupPaymentThreshold(booking);
+    const topUp = money(Math.max(0, threshold - received));
+    return {
+      min: topUp > 0.009 ? Math.min(remaining, topUp) : Math.min(1, remaining),
+      max: remaining,
+      firstPayment: received + 0.009 < threshold,
+      pickupThreshold: threshold,
+    };
   }
   if (isDeferredRental(booking)) {
     const dueNow = rentalPaymentSnapshot(booking).dueNow;

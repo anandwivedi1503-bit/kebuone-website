@@ -13,6 +13,7 @@ type DepositBooking = {
   securityDepositRequired?: unknown;
   securityDepositHeld?: unknown;
   securityDepositCarried?: unknown;
+  securityDepositCollected?: unknown;
   rentalMode?: unknown;
   rentalPaymentMode?: unknown;
   firstRideFree?: unknown;
@@ -70,9 +71,20 @@ export function settleSecurityDepositAfterPayment(
   const required = getRequiredSecurityDeposit(booking);
   const oldDue = money(booking.paymentDue);
   if (money(booking.securityDepositCarried) > 0) {
-    const held = money(booking.securityDepositCarried);
-    return { paymentDue: oldDue, pendingAmount: money(Math.max(0, oldDue - received)),
-      securityDepositHeld: held, securityDepositShortfall: 0, acceptedPartialDeposit: false };
+    const carried = Math.min(required, money(booking.securityDepositCarried));
+    const shortfall = money(Math.max(0, required - carried));
+    // Renewal payments are applied to any remaining deposit gap first. The
+    // booking's paymentDue includes that gap plus the scheduled rental total.
+    const depositCollected = Math.min(shortfall, received);
+    const held = money(carried + depositCollected);
+    return {
+      paymentDue: oldDue,
+      pendingAmount: money(Math.max(0, oldDue - received)),
+      securityDepositHeld: held,
+      securityDepositCollected: held,
+      securityDepositShortfall: money(Math.max(0, required - held)),
+      acceptedPartialDeposit: false,
+    };
   }
   if (isDeferredRental(booking)) {
     const existingHeld = getHeldSecurityDeposit(booking);
@@ -81,6 +93,7 @@ export function settleSecurityDepositAfterPayment(
         paymentDue: oldDue,
         pendingAmount: money(Math.max(0, oldDue - received)),
         securityDepositHeld: existingHeld,
+        securityDepositCollected: existingHeld,
         securityDepositShortfall: money(Math.max(0, required - existingHeld)),
         acceptedPartialDeposit: true,
       };
@@ -92,6 +105,7 @@ export function settleSecurityDepositAfterPayment(
       paymentDue: oldDue,
       pendingAmount: money(Math.max(0, oldDue - received)),
       securityDepositHeld: held,
+      securityDepositCollected: held,
       securityDepositShortfall: money(Math.max(0, required - held)),
       acceptedPartialDeposit: false,
     };
@@ -106,6 +120,7 @@ export function settleSecurityDepositAfterPayment(
       paymentDue: oldDue,
       pendingAmount,
       securityDepositHeld: held,
+      securityDepositCollected: held,
       securityDepositShortfall: 0,
       acceptedPartialDeposit: false,
     };
@@ -125,6 +140,7 @@ export function settleSecurityDepositAfterPayment(
       paymentDue: oldDue,
       pendingAmount: money(Math.max(0, oldDue - received)),
       securityDepositHeld: getHeldSecurityDeposit(booking),
+      securityDepositCollected: getHeldSecurityDeposit(booking),
       securityDepositShortfall: getHeldSecurityDeposit(booking) > 0
         ? money(Math.max(0, required - getHeldSecurityDeposit(booking)))
         : 0,
@@ -137,6 +153,7 @@ export function settleSecurityDepositAfterPayment(
     paymentDue: effectiveDue,
     pendingAmount: money(Math.max(0, effectiveDue - received)),
     securityDepositHeld: candidate,
+    securityDepositCollected: candidate,
     securityDepositShortfall: money(Math.max(0, required - candidate)),
     acceptedPartialDeposit: candidate + 0.009 < required,
   };

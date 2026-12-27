@@ -21,6 +21,7 @@ type ScheduleBooking = {
   securityDeposit?: unknown;
   securityDepositRequired?: unknown;
   securityDepositHeld?: unknown;
+  securityDepositCarried?: unknown;
   receivedAmount?: unknown;
   rateApplied?: unknown;
   totalAmount?: unknown;
@@ -36,6 +37,12 @@ export function isLegacyPartialRentalDeposit(booking: ScheduleBooking) {
 
 export function scheduledRentalDeposit(booking: ScheduleBooking, totalValue: unknown = booking.paymentDue) {
   const total = money(totalValue);
+  if (money(booking.securityDepositCarried) > 0) {
+    // A renewal schedules only the gap between the carried hold and the
+    // standard deposit. Keep this value stable while top-up payments arrive.
+    const requiredDeposit = money(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT);
+    return Math.min(total, money(Math.max(0, requiredDeposit - money(booking.securityDepositCarried))));
+  }
   const required = Math.min(total, money(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT));
   const held = money(booking.securityDepositHeld ?? booking.securityDeposit);
   // Keep the partial deposit already accepted for legacy live bookings. New

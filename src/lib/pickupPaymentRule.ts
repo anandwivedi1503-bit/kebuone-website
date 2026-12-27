@@ -16,6 +16,7 @@ export type PickupPaymentSource = {
   securityDepositRequired?: unknown;
   securityDepositHeld?: unknown;
   securityDepositCarried?: unknown;
+  securityDepositCollected?: unknown;
   firstRideFree?: unknown;
   userPhone?: unknown;
   pickupOtpTestMode?: boolean;
@@ -41,8 +42,18 @@ export function pickupPaymentThreshold(booking: PickupPaymentSource) {
   if (totalPayable <= 0.009) return 0;
 
   // A renewed rental already holds the original deposit. Any positive rental
-  // payment can unlock pickup; the remaining rent stays due.
-  if (Number(booking.securityDepositCarried || 0) > 0) return Math.min(totalPayable, 1);
+  // payment can unlock pickup; any deposit top-up is required first.
+  if (Number(booking.securityDepositCarried || 0) > 0) {
+    const requiredDeposit = money(
+      booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT
+    );
+    const actualHeld = booking.securityDepositHeld == null
+      ? money(booking.securityDepositCarried) + money(booking.securityDepositCollected)
+      : money(booking.securityDepositHeld);
+    const depositGap = money(Math.max(0, requiredDeposit - actualHeld));
+    if (depositGap > 0.009) return Math.min(totalPayable, depositGap);
+    return isDeferredRental(booking) ? 0 : Math.min(totalPayable, 1);
+  }
 
   if (isRentToOwnBooking(booking)) return totalPayable;
   if (isPickupOtpTestRider(booking)) return Math.min(totalPayable, 1);
@@ -84,5 +95,18 @@ export function hasPickupPaymentMinimum(
   receivedAmount: unknown = booking.receivedAmount
 ) {
   const threshold = pickupPaymentThreshold(booking);
+  if (
+    threshold <= 0.009 &&
+    Number(booking.securityDepositCarried || 0) > 0 &&
+    isDeferredRental(booking)
+  ) {
+    const required = money(
+      booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT
+    );
+    const held = booking.securityDepositHeld == null
+      ? money(booking.securityDepositCarried) + money(booking.securityDepositCollected)
+      : money(booking.securityDepositHeld);
+    return held + 0.009 >= required;
+  }
   return threshold > 0.009 && money(receivedAmount) + 0.009 >= threshold;
 }

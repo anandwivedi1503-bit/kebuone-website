@@ -8,6 +8,8 @@ import { getVerifiedFirebaseUser, firebaseUserOwnsRider } from "@/lib/requestAut
 import { getManagedRentalCatalog, resolveRentalPlans } from "@/lib/managedRentalCatalog";
 import { renewalQuote, renewalUnavailableReason } from "@/lib/rentalRenewal";
 import { getHeldSecurityDeposit } from "@/lib/securityDepositPolicy";
+import { COMPANY_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
+import { generateSixDigitOtp, pickupOtpExpiry } from "@/lib/otp";
 import { nextBookingId } from "@/lib/nextBookingId";
 import { rentalEndAtStart } from "@/lib/rentalSchedule";
 import Booking from "@/models/Booking";
@@ -72,21 +74,24 @@ export async function POST(req: Request) {
     const reason = renewalUnavailableReason(previous);
     if (reason) throw new Error(reason);
     const deposit = getHeldSecurityDeposit(previous);
+    const requiredDeposit = COMPANY_SECURITY_DEPOSIT;
+    const depositShortfall = Math.max(0, Number((requiredDeposit - deposit).toFixed(2)));
     const bookingId = await nextBookingId("BK", session);
     const refunds = await Refund.find(depositRefundFilter(previousId)).session(session);
-    if (refunds.some(r => !["PENDING", "REJECTED"].includes(r.refundStatus) || r.razorpayRefundId || r.razorpayRefunds?.length))
+    if (refunds.some(r => ["PROCESSING", "REFUNDED"].includes(r.refundStatus) || r.razorpayRefundId || r.razorpayRefunds?.length || r.processedAt))
       throw new Error("The previous deposit refund is already being processed or completed.");
     for (const refund of refunds) {
-      if (refund.refundStatus === "PENDING") {
+      if (["PENDING", "APPROVED"].includes(refund.refundStatus)) {
         refund.refundStatus = "REJECTED";
         refund.remarks = `Deposit carried to ${bookingId}; no refund issued.`;
+        refund.updatedBy = "Deposit carry-forward";
         await refund.save({ session });
       }
     }
     const vehicle = await Vehicle.findOneAndUpdate({ vehicleId: previous.vehicleId,
       vehicleStatus: { $in: ["Available", "available"] }, currentBookingId: { $in: ["", null] },
       assignedRider: { $in: ["", null] }, isActive: { $ne: false }, isDeleted: { $ne: true },
-    }, { $set: { vehicleStatus: "Booked", assignedRider: rider.riderId, currentRiderId: rider.riderId, currentBookingId: bookingId } }, { new: true, session });
+    }, { $set: { vehicleStatus: depositShortfall > 0 ? "Booked" : "Ready For Pickup", assignedRider: rider.riderId, currentRiderId: rider.riderId, currentBookingId: bookingId } }, { new: true, session });
     if (!vehicle) throw new Error("The previous scooter is no longer available at the yard.");
     const riderClaim = await Rider.updateOne({ _id: rider._id, activeRide: { $ne: true }, currentBookingId: { $in: ["", null] }, bookingEnabled: true },
       { $set: { currentBookingId: bookingId } }, { session });
@@ -98,6 +103,8 @@ export async function POST(req: Request) {
     await wallet.save({ session });
     const now = new Date();
     const end = rentalEndAtStart(now, quote.mode, undefined, undefined, quote.units)!;
+    const deferredPaymentMode = quote.mode === "Daily" ? "DAILY" : "PERIOD_END";
+    const pickupOTP = depositShortfall <= 0 ? generateSixDigitOtp() : "";
     await Booking.create([{
       bookingId, bookingRequestId: crypto.randomUUID(), riderId: rider.riderId, userId: rider._id,
       userName: rider.fullName, userPhone: rider.phone, userEmail: rider.email,
@@ -107,17 +114,18 @@ export async function POST(req: Request) {
       batteryPercentage: vehicle.batteryPercentage, batteryType: vehicle.batteryType || "Chargeable",
       registrationType: vehicle.registrationType || "RTO", currentHub: vehicle.currentHub,
       startHub: vehicle.currentHub, pickupHubName: vehicle.currentHub, pickupCity: previous.pickupCity,
-      rentalMode: quote.mode, rentalPaymentMode: "UPFRONT", rentalUnits: quote.units,
+      rentalMode: quote.mode, rentalPaymentMode: deferredPaymentMode, rentalUnits: quote.units,
       rentalPlanId: quote.plan.id, rentalPlanName: quote.plan.name,
       batterySwapsIncluded: quote.plan.includedBatterySwaps, batterySwapsUnlimited: quote.plan.unlimitedBatterySwaps,
       rentalServiceLevel: quote.plan.serviceLabel, dailyRate: quote.plan.rates.Daily,
       weeklyRate: quote.plan.rates.Weekly, monthlyRate: quote.plan.rates.Monthly,
       rentalStartDate: now, rentalEndDate: end, rateApplied: quote.tax.taxableAmount,
       totalAmount: quote.tax.taxableAmount, gstAmount: quote.tax.gstAmount, cgstAmount: quote.tax.cgstAmount,
-      sgstAmount: quote.tax.sgstAmount, paymentDue: quote.rentalTotal, pendingAmount: quote.rentalTotal,
-      receivedAmount: 0, paymentStatus: "Pending", rideStatus: "Booked", firstRideFree: false,
-      securityDeposit: deposit, securityDepositRequired: deposit, securityDepositHeld: deposit,
-      securityDepositCollected: 0, securityDepositCarried: deposit,
+      sgstAmount: quote.tax.sgstAmount, paymentDue: quote.rentalTotal + depositShortfall, pendingAmount: quote.rentalTotal + depositShortfall,
+      receivedAmount: 0, paymentStatus: "Pending", rideStatus: depositShortfall > 0 ? "Booked" : "Ready For Pickup", firstRideFree: false,
+      pickupOTP, pickupOTPExpiry: pickupOTP ? pickupOtpExpiry(now) : null, pickupOTPVerified: false,
+      securityDeposit: requiredDeposit, securityDepositRequired: requiredDeposit, securityDepositHeld: deposit,
+      securityDepositCollected: deposit, securityDepositCarried: deposit, securityDepositShortfall: depositShortfall,
       depositOriginBookingId: previous.depositOriginBookingId || previousId, renewedFromBookingId: previousId,
       securityDepositHoldReleased: false,
     }], { session });
@@ -135,7 +143,10 @@ export async function POST(req: Request) {
     await session.commitTransaction();
     await session.endSession();
     session = null;
-    return NextResponse.json({ success: true, bookingId, message: "Renewal reserved. Pay the rental amount; the existing deposit has been carried forward." });
+    return NextResponse.json({ success: true, bookingId, pickupOTP: pickupOTP || undefined,
+      message: depositShortfall > 0
+        ? `Renewal reserved. Collect the ₹${depositShortfall.toFixed(2)} deposit top-up before pickup; rent is due at the selected period end.`
+        : "Renewal reserved. The existing deposit is carried forward; rent is due at the selected period end." });
   } catch (error) {
     if (session) { try { await session.abortTransaction(); } catch {} await session.endSession(); }
     return conflict(error instanceof Error ? error.message : "Unable to renew this rental.");
