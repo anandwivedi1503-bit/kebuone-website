@@ -30,6 +30,14 @@ bookingId: {
   index: true,
 },
 
+authorizationId: {
+  type: String,
+  trim: true,
+  uppercase: true,
+  default: "",
+  index: true,
+},
+
     vehicleId: {
   type: String,
   trim: true,

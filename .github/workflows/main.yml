@@ -83,6 +83,9 @@ jobs:
             chmod 600 .env.local
             chmod +x deploy.sh
             bash -e ./deploy.sh
+            if [ -f scripts/import-new-scooters-batch-2026-52.mjs ]; then
+              node scripts/import-new-scooters-batch-2026-52.mjs --apply
+            fi
             CURRENT_BUILD_ID="$(cat .next/BUILD_ID 2>/dev/null || true)"
             if [ -z "$CURRENT_BUILD_ID" ] || [ "$CURRENT_BUILD_ID" = "$PREVIOUS_BUILD_ID" ]; then
               echo "Deployment did not produce a new Next.js build."

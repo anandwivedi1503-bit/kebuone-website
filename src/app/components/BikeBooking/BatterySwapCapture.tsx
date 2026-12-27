@@ -58,11 +58,69 @@ export default function BatterySwapCapture({
   const [odometerKm, setOdometerKm] = useState("");
   const [stationName, setStationName] = useState("");
   const [saving, setSaving] = useState(false);
+  const [authorizationBusy, setAuthorizationBusy] = useState(false);
+  const [authorizationCode, setAuthorizationCode] = useState("");
+  const [authorizationId, setAuthorizationId] = useState("");
+  const [verifyUrl, setVerifyUrl] = useState("");
+  const [stationApproved, setStationApproved] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [usedCount, setUsedCount] = useState(used);
 
-  const exhausted = !unlimited && !payPerUse && usedCount >= included;
+  const generateStationCode = async () => {
+    setAuthorizationBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/rider/battery-swap-authorizations", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ bookingId }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || "Could not create a station code.");
+      setAuthorizationCode(String(data.data?.code || ""));
+      setAuthorizationId(String(data.data?.authorizationId || ""));
+      setVerifyUrl(String(data.data?.verifyUrl || ""));
+      setStationApproved(false);
+      setOpen(false);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not create a station code.");
+    } finally {
+      setAuthorizationBusy(false);
+    }
+  };
+
+  const checkStationApproval = async () => {
+    if (!authorizationId) return;
+    setAuthorizationBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/rider/battery-swap-authorizations?authorizationId=${encodeURIComponent(authorizationId)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || "Could not check station approval.");
+      const status = String(data.data?.status || "");
+      if (status === "REDEEMED" || status === "COMPLETED") {
+        setStationApproved(true);
+        setUsedCount(Math.max(usedCount, Number(data.data?.usageNumber || 0)));
+        setNotice("The station approved this one-time swap. Capture the battery and meter evidence now.");
+      } else if (status === "EXPIRED" || status === "CANCELLED") {
+        setAuthorizationCode("");
+        setAuthorizationId("");
+        setVerifyUrl("");
+        throw new Error("This code expired or was replaced. Generate a fresh station code.");
+      } else {
+        setNotice("Waiting for the station to approve this code.");
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not check station approval.");
+    } finally {
+      setAuthorizationBusy(false);
+    }
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -74,6 +132,10 @@ export default function BatterySwapCapture({
     }
     if (!outId.trim() || !inId.trim()) {
       setError("Enter the pack ID shown on each battery label.");
+      return;
+    }
+    if (!authorizationCode || !stationApproved) {
+      setError("Have the station approve a fresh EVUDDY code before saving swap evidence.");
       return;
     }
     const outCharge = Number(outPercentage);
@@ -97,6 +159,7 @@ export default function BatterySwapCapture({
       ]);
       const body = new FormData();
       body.set("bookingId", bookingId);
+      body.set("authorizationCode", authorizationCode);
       body.set("swapId", `RIDER-${bookingId}-${crypto.randomUUID()}`);
       body.set("batteryOutId", outId.trim());
       body.set("batteryInId", inId.trim());
@@ -127,6 +190,10 @@ export default function BatterySwapCapture({
       setInPercentage("");
       setOdometerKm("");
       setStationName("");
+      setAuthorizationCode("");
+      setAuthorizationId("");
+      setVerifyUrl("");
+      setStationApproved(false);
       setNotice(data.message || "Swap photos and readings saved for EVUDDY review.");
       setOpen(false);
     } catch (reason) {
@@ -158,13 +225,24 @@ export default function BatterySwapCapture({
       {notice ? <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-emerald-800"><CheckCircle2 size={16} />{notice}</p> : null}
       {error && !open ? <p role="alert" className="mt-3 text-sm font-semibold text-rose-700">{error}</p> : null}
 
-      {exhausted ? (
-        <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          Your included swaps are used. Contact EVUDDY support before another swap so the team can review your plan.
-        </p>
+      {!stationApproved ? (
+        <div className="mt-4 rounded-xl border border-emerald-200 bg-white p-4">
+          <p className="text-sm leading-6 text-slate-700">Get a short-lived code, then ask the BatterySmart station operator to open the EVUDDY check page and approve it before changing the battery. Each approval counts against today’s plan allowance.</p>
+          {authorizationCode ? (
+            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">One-time station code</p>
+              <p className="mt-1 break-all font-mono text-base font-extrabold tracking-wider text-slate-950">{authorizationCode}</p>
+              {verifyUrl ? <a className="mt-2 inline-block text-sm font-bold text-emerald-800 underline" href={verifyUrl} target="_blank" rel="noreferrer">Open station verification page</a> : null}
+              <p className="mt-2 text-xs text-slate-500">The code expires shortly. It can authorize one swap only.</p>
+            </div>
+          ) : null}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {!authorizationCode ? <button type="button" disabled={authorizationBusy} onClick={() => void generateStationCode()} className="rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold text-white disabled:opacity-60">{authorizationBusy ? "Creating code…" : "Generate station code"}</button> : <button type="button" disabled={authorizationBusy} onClick={() => void checkStationApproval()} className="rounded-xl bg-slate-950 px-4 py-3 text-sm font-bold text-white disabled:opacity-60">{authorizationBusy ? "Checking…" : "Check station approval"}</button>}
+          </div>
+        </div>
       ) : !open ? (
         <button type="button" onClick={() => { setError(""); setOpen(true); }} className="mt-4 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white">
-          Record a battery swap
+          Capture approved swap evidence
         </button>
       ) : (
         <form onSubmit={submit} className="mt-4 space-y-4 border-t border-emerald-100 pt-4">

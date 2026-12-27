@@ -1,6 +1,7 @@
 import Booking from "@/models/Booking";
 import Battery from "@/models/Battery";
 import BatterySwap from "@/models/BatterySwap";
+import BatterySwapAuthorization from "@/models/BatterySwapAuthorization";
 import Refund from "@/models/Refund";
 import Rider from "@/models/Rider";
 import Ticket from "@/models/Ticket";
@@ -513,6 +514,21 @@ async function createScaleIndexes() {
         { background: true, name: "ops_swap_hub_created_id_cursor" }
       ),
     "ops swap hub cursor"
+  );
+  await createIndexSafe(
+    () => BatterySwapAuthorization.collection.createIndex({ authorizationId: 1 }, { unique: true }),
+    "swap authorization id unique"
+  );
+  await createIndexSafe(
+    () => BatterySwapAuthorization.collection.createIndex({ tokenHash: 1 }, { unique: true }),
+    "swap authorization token unique"
+  );
+  await createIndexSafe(
+    () => BatterySwapAuthorization.collection.createIndex(
+      { bookingId: 1, dayKey: 1, activeSlot: 1 },
+      { unique: true, name: "one_open_swap_authorization_per_booking_day", partialFilterExpression: { activeSlot: "ACTIVE" } }
+    ),
+    "one open swap authorization per booking day"
   );
   await createIndexSafe(
     () =>
