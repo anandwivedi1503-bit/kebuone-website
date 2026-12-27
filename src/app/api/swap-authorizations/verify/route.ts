@@ -45,6 +45,12 @@ export async function GET(req: Request) {
     await connectDB();
     const authorization = await BatterySwapAuthorization.findOne({ tokenHash: hashSwapAuthorizationCode(code) }).lean<Record<string, unknown> | null>();
     if (!authorization) return NextResponse.json({ success: false, message: "This code is invalid or has been replaced." }, { status: 404 });
+    if (authorization.status === "COMPLETED") {
+      return NextResponse.json({ success: false, message: "This one-time code has already been completed. Do not perform another swap with it." }, { status: 409 });
+    }
+    if (authorization.status === "REDEEMED" && new Date(String(authorization.expiresAt)).getTime() <= Date.now()) {
+      return NextResponse.json({ success: false, message: "The station approval window expired. Do not perform a swap; ask EVUDDY staff to review it." }, { status: 410 });
+    }
     if (authorization.status === "ISSUED" && new Date(String(authorization.expiresAt)).getTime() <= Date.now()) {
       await BatterySwapAuthorization.updateOne(
         { authorizationId: authorization.authorizationId, status: "ISSUED" },
@@ -52,7 +58,7 @@ export async function GET(req: Request) {
       );
       return NextResponse.json({ success: false, message: "This swap code expired. Ask the rider to generate a new one." }, { status: 410 });
     }
-    if (!["ISSUED", "REDEEMED", "COMPLETED"].includes(String(authorization.status))) {
+    if (!["ISSUED", "REDEEMED"].includes(String(authorization.status))) {
       return NextResponse.json({ success: false, message: "This swap code is no longer valid." }, { status: 410 });
     }
     if (authorization.status === "ISSUED") {
@@ -81,6 +87,8 @@ export async function POST(req: Request) {
   try {
     const gate = await requireAdminDashboards(...API_DASHBOARDS.swaps);
     if (gate.error) return gate.error;
+    // The rider presents a one-time bearer token to BatterySmart station staff.
+    // EVUDDY staff approves it in the CRM; the partner station uses the public GET above.
     if (!(await rateLimitAllowed(`public-swap-redeem:${clientIp(req)}`, 10, 10 * 60 * 1000))) {
       return NextResponse.json({ success: false, message: "Too many authorization attempts. Wait a few minutes and retry." }, { status: 429 });
     }
@@ -89,13 +97,16 @@ export async function POST(req: Request) {
     if (!validSwapAuthorizationCode(code)) {
       return NextResponse.json({ success: false, message: "Enter the complete EVUDDY swap code." }, { status: 400 });
     }
-    const stationName = String(body?.stationName || gate.session?.displayName || gate.session?.username || "EVUDDY station operator").trim().slice(0, 120) || "EVUDDY station operator";
+    const stationName = String(body?.stationName || gate.session?.displayName || gate.session?.username || "EVUDDY staff approval").trim().slice(0, 120);
+    if (stationName.length < 2) {
+      return NextResponse.json({ success: false, message: "Enter the BatterySmart station name or area so EVUDDY can record where this swap was approved." }, { status: 400 });
+    }
     await connectDB();
     const tokenHash = hashSwapAuthorizationCode(code);
     const existing = await BatterySwapAuthorization.findOne({ tokenHash }).lean<Record<string, unknown> | null>();
     if (!existing) return NextResponse.json({ success: false, message: "This code is invalid or has been replaced." }, { status: 404 });
     if (existing.status === "REDEEMED" || existing.status === "COMPLETED") {
-      return NextResponse.json({ success: true, alreadyAuthorized: true, message: "This code has already been authorized. Do not use it for another battery swap.", data: publicAuthorization(existing) });
+      return NextResponse.json({ success: false, alreadyAuthorized: true, message: "This one-time code has already been authorized. Do not authorize another swap with it." }, { status: 409 });
     }
     if (existing.status !== "ISSUED" || new Date(String(existing.expiresAt)).getTime() <= Date.now()) {
       await BatterySwapAuthorization.updateOne(
@@ -113,6 +124,7 @@ export async function POST(req: Request) {
     if (!claim) return NextResponse.json({ success: false, message: "This code has just been used or expired. Do not perform a swap." }, { status: 409 });
 
     const now = new Date();
+    const stationExpiresAt = new Date(now.getTime() + 10 * 60 * 1000);
     const booking = await Booking.findOne({
       bookingId: claim.bookingId,
       rideStatus: "In Ride",
@@ -159,14 +171,14 @@ export async function POST(req: Request) {
 
     const redeemed = await BatterySwapAuthorization.findOneAndUpdate(
       { authorizationId: claim.authorizationId, status: "REDEEMING" },
-      { $set: { status: "REDEEMED", redeemedAt: now, stationName, usageNumber: used + 1 } },
+      { $set: { status: "REDEEMED", redeemedAt: now, expiresAt: stationExpiresAt, stationName, usageNumber: used + 1 } },
       { new: true }
     ).lean<Record<string, unknown> | null>();
     if (!redeemed) {
       // The booking counter is already committed, so leave the token recoverable as redeemed.
       await BatterySwapAuthorization.updateOne(
         { authorizationId: claim.authorizationId, status: "REDEEMING" },
-        { $set: { status: "REDEEMED", redeemedAt: now, stationName, usageNumber: used + 1 } }
+        { $set: { status: "REDEEMED", redeemedAt: now, expiresAt: stationExpiresAt, stationName, usageNumber: used + 1 } }
       );
     }
     await writeAudit({
@@ -176,12 +188,12 @@ export async function POST(req: Request) {
       entityId: String(claim.authorizationId),
       riderId: String(claim.riderId),
       bookingId: String(claim.bookingId),
-      detail: `${entitlement.planName || "Rental plan"} swap ${used + 1}/${entitlement.included} authorized at ${stationName}.`,
+      detail: `${entitlement.planName || "Rental plan"} swap ${used + 1}/${entitlement.included} authorized for ${stationName}.`,
     });
     return NextResponse.json({
       success: true,
       message: "EVUDDY approved this one battery swap. Do not reuse this code. Ask the rider to capture the removed battery, replacement battery and scooter meter after the swap.",
-      data: publicAuthorization({ ...claim, status: "REDEEMED", redeemedAt: now, stationName, usageNumber: used + 1 }, used + 1),
+      data: publicAuthorization({ ...claim, status: "REDEEMED", redeemedAt: now, expiresAt: stationExpiresAt, stationName, usageNumber: used + 1 }, used + 1),
     });
   } catch (error) {
     console.error("PUBLIC SWAP AUTHORIZATION REDEEM ERROR:", error);

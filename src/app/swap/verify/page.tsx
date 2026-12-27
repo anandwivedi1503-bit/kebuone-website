@@ -72,7 +72,7 @@ export default function SwapVerifyPage() {
       setApproved(true);
     } catch (reason) {
       setError(reason instanceof Error && /Unauthorized admin request|cannot run that ops action/i.test(reason.message)
-        ? "Sign in to an EVUDDY staff account with Battery Swap dashboard access before approving station codes."
+        ? "EVUDDY could not authorize this station code. Scan the rider’s current code and retry."
         : reason instanceof Error ? reason.message : "EVUDDY did not approve this swap.");
     } finally {
       setBusy(false);
@@ -86,7 +86,7 @@ export default function SwapVerifyPage() {
           <span className="grid size-12 place-items-center rounded-2xl bg-emerald-100 text-emerald-800"><BatteryCharging size={25} /></span>
           <div><p className="text-xs font-black uppercase tracking-[.18em] text-emerald-800">EVUDDY station check</p><h1 className="text-2xl font-black">Battery swap approval</h1></div>
         </div>
-        <p className="mt-4 text-sm leading-6 text-slate-600">Check the rider’s one-time EVUDDY code before handing over a replacement battery. Approval covers one swap only.</p>
+        <p className="mt-4 text-sm leading-6 text-slate-600">A station operator can scan the rider’s QR on their own phone to check plan eligibility. EVUDDY staff must approve the code in the CRM before one replacement battery is handed over.</p>
         <form onSubmit={(event) => { event.preventDefault(); void checkCode(); }} className="mt-6 space-y-3">
           <label className="block text-xs font-bold uppercase tracking-wide text-slate-600">One-time code
             <input autoComplete="off" spellCheck={false} value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} maxLength={24} placeholder="24-character code" className="mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm tracking-wide outline-none focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100" />
@@ -102,10 +102,10 @@ export default function SwapVerifyPage() {
               <p>Swap today <strong>{authorization.usageNumber} of {authorization.includedSwaps}</strong></p>
               <p>Expires <strong>{authorization.expiresAt ? new Date(authorization.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "soon"}</strong></p>
             </div>
-            <label className="mt-4 block text-xs font-bold uppercase tracking-wide text-slate-600">Station name (optional)
-              <input value={stationName} onChange={(event) => setStationName(event.target.value)} maxLength={120} className="mt-1 h-10 w-full rounded-lg border border-emerald-200 bg-white px-3 text-sm font-normal normal-case" placeholder="BatterySmart station / area" />
+            <label className="mt-4 block text-xs font-bold uppercase tracking-wide text-slate-600">BatterySmart station / area
+              <input required value={stationName} onChange={(event) => setStationName(event.target.value)} minLength={2} maxLength={120} className="mt-1 h-10 w-full rounded-lg border border-emerald-200 bg-white px-3 text-sm font-normal normal-case" placeholder="Station name or area" />
             </label>
-            <button disabled={busy} className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 font-extrabold text-white disabled:opacity-60">{busy ? <LoaderCircle size={17} className="animate-spin" /> : <ShieldCheck size={17} />}Authorize one swap</button>
+            <button disabled={busy} className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 font-extrabold text-white disabled:opacity-60">{busy ? <LoaderCircle size={17} className="animate-spin" /> : <ShieldCheck size={17} />}EVUDDY staff: authorize one swap</button>
           </form>
         ) : null}
         {approved ? (
@@ -115,7 +115,7 @@ export default function SwapVerifyPage() {
           </div>
         ) : null}
         {error ? <p role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800"><CircleAlert size={18} className="mt-0.5 shrink-0" />{error}</p> : null}
-        <p className="mt-6 text-xs leading-5 text-slate-500">The approval button requires a signed-in EVUDDY operator with Battery Swap dashboard access. If the page does not show “EVUDDY approved one swap”, do not proceed under the rider’s EVUDDY included-swap allowance. BatterySmart’s own station process still applies.</p>
+        <p className="mt-6 text-xs leading-5 text-slate-500">Station scans are read-only and do not need a BatterySmart app change or EVUDDY login. EVUDDY staff approval reserves one daily allowance and requires a staff account with Battery Swap dashboard access. The station should scan on its own phone, refresh after EVUDDY staff approves, and proceed only if the page shows “EVUDDY approved one swap.” BatterySmart’s normal station process still applies.</p>
       </section>
     </main>
   );
