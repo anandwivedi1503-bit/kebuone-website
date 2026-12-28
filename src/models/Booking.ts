@@ -178,6 +178,35 @@ chassisNumber: {
     rentalConfirmedThrough: Date,
     rentalContractTotal: Number,
     rentalReturnCredit: { type: Number, default: 0 },
+    rentalExtensions: {
+      type: [{
+        extensionId: { type: String, trim: true, maxlength: 80 },
+        mode: { type: String, enum: ["Daily", "Weekly", "Monthly"] },
+        units: { type: Number, min: 1, max: 30 },
+        startsAt: Date,
+        endsAt: Date,
+        rentalAmount: { type: Number, min: 0 },
+        taxableAmount: { type: Number, min: 0 },
+        gstAmount: { type: Number, min: 0 },
+        paymentSchedule: { type: String, enum: ["UPFRONT", "DAILY", "PERIOD_END", "TERM_END"] },
+        depositRequired: { type: Number, min: 0 },
+        depositGapAdded: { type: Number, min: 0 },
+        createdAt: Date,
+        createdBy: { type: String, trim: true, maxlength: 80 },
+      }],
+      default: [],
+    },
+    vehicleAssignmentHistory: {
+      type: [{
+        fromVehicleId: { type: String, trim: true, maxlength: 80 },
+        toVehicleId: { type: String, trim: true, maxlength: 80 },
+        reason: { type: String, trim: true, maxlength: 400 },
+        oldVehicleStatus: { type: String, trim: true, maxlength: 40 },
+        changedAt: Date,
+        changedBy: { type: String, trim: true, maxlength: 80 },
+      }],
+      default: [],
+    },
 
     // Immutable snapshot of the selected EVUDDY rental tier at booking time.
     rentalPlanId: {
@@ -366,7 +395,7 @@ rentalUnits: {
   type: Number,
   default: 1,
   min: 1,
-  max: 30,
+  max: 365,
 },
 
     actualRideStart: Date,
@@ -862,6 +891,17 @@ rideEndOTPVerified: {
 rideEndOTPVerifiedAt: {
   type: Date,
 },
+
+/** How the yard recorded a returned scooter; staff closure never fabricates an OTP. */
+rideEndCloseMethod: {
+  type: String,
+  enum: ["RIDER_OTP", "STAFF_CONFIRMED"],
+  default: "RIDER_OTP",
+},
+rideEndClosedBy: { type: String, trim: true, maxlength: 80, default: "" },
+rideEndCloseReason: { type: String, trim: true, maxlength: 400, default: "" },
+rideEndRiderConfirmedAt: Date,
+rideEndStaffClosedAt: Date,
 
 paymentVerifiedAt: Date,
 

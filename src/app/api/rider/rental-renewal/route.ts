@@ -7,8 +7,8 @@ import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
 import { getVerifiedFirebaseUser, firebaseUserOwnsRider } from "@/lib/requestAuth";
 import { getManagedRentalCatalog, resolveRentalPlans } from "@/lib/managedRentalCatalog";
 import { renewalQuote, renewalUnavailableReason } from "@/lib/rentalRenewal";
-import { getHeldSecurityDeposit } from "@/lib/securityDepositPolicy";
-import { COMPANY_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
+import { getRenewableSecurityDeposit } from "@/lib/securityDepositPolicy";
+import { COMPANY_SECURITY_DEPOSIT, MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 import { generateSixDigitOtp, pickupOtpExpiry } from "@/lib/otp";
 import { nextBookingId } from "@/lib/nextBookingId";
 import { rentalEndAtStart } from "@/lib/rentalSchedule";
@@ -53,7 +53,7 @@ export async function GET(req: Request) {
   if (refunds.some(r => !["PENDING", "REJECTED"].includes(r.refundStatus) || r.razorpayRefundId || r.razorpayRefunds?.length))
     return conflict("The previous deposit refund is already being processed or completed.");
   const catalog = await getManagedRentalCatalog();
-  return NextResponse.json({ success: true, deposit: getHeldSecurityDeposit(previous), vehicleId: previous.vehicleId,
+  return NextResponse.json({ success: true, deposit: getRenewableSecurityDeposit(previous), vehicleId: previous.vehicleId,
     plans: resolveRentalPlans(catalog).map(p => ({ id: p.id, name: p.name, rates: p.rates })) });
 }
 
@@ -73,9 +73,23 @@ export async function POST(req: Request) {
     if (!previous) throw new Error("Previous rental not found.");
     const reason = renewalUnavailableReason(previous);
     if (reason) throw new Error(reason);
-    const deposit = getHeldSecurityDeposit(previous);
-    const requiredDeposit = COMPANY_SECURITY_DEPOSIT;
-    const depositShortfall = Math.max(0, Number((requiredDeposit - deposit).toFixed(2)));
+    const deposit = getRenewableSecurityDeposit(previous);
+    const requestedDeposit = body.securityDeposit == null || body.securityDeposit === ""
+      ? null
+      : Number(body.securityDeposit);
+    if (requestedDeposit !== null && (!Number.isFinite(requestedDeposit) || requestedDeposit < MINIMUM_SECURITY_DEPOSIT || requestedDeposit > COMPANY_SECURITY_DEPOSIT)) {
+      throw new Error(`Choose a refundable deposit between ₹${MINIMUM_SECURITY_DEPOSIT} and ₹${COMPANY_SECURITY_DEPOSIT}.`);
+    }
+    // A non-refunded deposit carries forward as-is when it is already within
+    // the allowed band. If it was refunded (or was below the minimum), the
+    // rider must select and fund a fresh deposit in the allowed range.
+    const carriedDeposit = deposit >= MINIMUM_SECURITY_DEPOSIT ? deposit : 0;
+    // Existing deposits carry forward, but renewals still target the normal
+    // company deposit. Any difference remains a separately tracked deposit due.
+    const requiredDeposit = carriedDeposit > 0
+      ? COMPANY_SECURITY_DEPOSIT
+      : requestedDeposit ?? COMPANY_SECURITY_DEPOSIT;
+    const depositShortfall = Math.max(0, Number((requiredDeposit - carriedDeposit).toFixed(2)));
     const bookingId = await nextBookingId("BK", session);
     const refunds = await Refund.find(depositRefundFilter(previousId)).session(session);
     if (refunds.some(r => ["PROCESSING", "REFUNDED"].includes(r.refundStatus) || r.razorpayRefundId || r.razorpayRefunds?.length || r.processedAt))
@@ -124,8 +138,8 @@ export async function POST(req: Request) {
       sgstAmount: quote.tax.sgstAmount, paymentDue: quote.rentalTotal + depositShortfall, pendingAmount: quote.rentalTotal + depositShortfall,
       receivedAmount: 0, paymentStatus: "Pending", rideStatus: depositShortfall > 0 ? "Booked" : "Ready For Pickup", firstRideFree: false,
       pickupOTP, pickupOTPExpiry: pickupOTP ? pickupOtpExpiry(now) : null, pickupOTPVerified: false,
-      securityDeposit: requiredDeposit, securityDepositRequired: requiredDeposit, securityDepositHeld: deposit,
-      securityDepositCollected: deposit, securityDepositCarried: deposit, securityDepositShortfall: depositShortfall,
+      securityDeposit: requiredDeposit, securityDepositRequired: requiredDeposit, securityDepositHeld: carriedDeposit,
+      securityDepositCollected: carriedDeposit, securityDepositCarried: carriedDeposit, securityDepositShortfall: depositShortfall,
       depositOriginBookingId: previous.depositOriginBookingId || previousId, renewedFromBookingId: previousId,
       securityDepositHoldReleased: false,
     }], { session });

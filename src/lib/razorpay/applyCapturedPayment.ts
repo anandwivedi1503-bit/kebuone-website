@@ -17,7 +17,7 @@ import {
 } from "@/lib/bookingPaymentProgress";
 import { queueDepositRefundIfEligible } from "@/lib/queueDepositRefund";
 import { queueCancellationRefundIfPaid } from "@/lib/queueCancellationRefund";
-import { settleSecurityDepositAfterPayment } from "@/lib/securityDepositPolicy";
+import { carriedDepositNormalization, settleSecurityDepositAfterPayment } from "@/lib/securityDepositPolicy";
 import { pickupPaymentTopUp } from "@/lib/pickupPaymentRule";
 import {
   gstOnRtoDailyPayment,
@@ -98,6 +98,8 @@ export async function applyCapturedRazorpayPayment(
     if (!booking) {
       return { ok: false, status: 404, message: "Booking not found." };
     }
+    const carriedNormalization = carriedDepositNormalization(booking.toObject());
+    if (carriedNormalization) booking.set(carriedNormalization);
 
     if (booking.razorpayOrderId && booking.razorpayOrderId !== razorpayOrderId) {
       const remainingOnBooking = getBookingRemainingAmount(booking);
@@ -282,7 +284,7 @@ export async function applyCapturedRazorpayPayment(
     const depositSettlement = settleSecurityDepositAfterPayment(
       pickupPaymentBooking as Record<string, unknown>,
       newReceivedAmount,
-      { allowRiderPartialDeposit: true }
+      { paymentAmount: paidAmount, paymentAllocation: "AUTO" }
     );
     const pendingAmount = depositSettlement.pendingAmount;
     const settledBooking = {

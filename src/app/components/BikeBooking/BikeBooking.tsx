@@ -1086,8 +1086,8 @@ const firstRideDiscountApplied =
   firstRideFree && !isRentToOwn && rentalMode !== "Hourly";
 const selectedDeferredMode = !isRentToOwn && rentalMode !== "Hourly" && rentalPaymentMode !== "UPFRONT";
 const firstRidePaymentNote = `${rentalMode === "Daily" ? "First day rent is free." : "First day's rent is free."} ${selectedDeferredMode
-  ? `Pay the refundable deposit (${formatINR(COMPANY_SECURITY_DEPOSIT)}) before pickup; rent follows your selected ${rentalPaymentMode === "DAILY" ? "daily" : rentalPaymentMode === "PERIOD_END" ? `${rentalMode.toLowerCase()} period-end` : "term-end"} schedule.`
-  : "The full rental balance and refundable deposit are due before pickup."}`;
+  ? `Pay the refundable deposit (${formatINR(riderDepositAmount)}) before pickup; rent follows your selected ${rentalPaymentMode === "DAILY" ? "daily" : rentalPaymentMode === "PERIOD_END" ? `${rentalMode.toLowerCase()} period-end` : "term-end"} schedule.`
+  : "Pay the selected refundable deposit before pickup; remaining rent can be paid in full or in parts."}`;
 const rentalAmount = getRiderPayableRentalFare({
   catalogRate: catalogRentalAmount,
   firstRideFree: firstRideDiscountApplied,
@@ -1098,13 +1098,16 @@ const rentalAmount = getRiderPayableRentalFare({
 const tax = gstBreakdownInclusive(rentalAmount);
 const selectedSecurityDeposit = bookingDone && riderDepositAmount > 0
   ? riderDepositAmount
-  : COMPANY_SECURITY_DEPOSIT;
+  : riderDepositAmount;
 const securityDeposit = selectedSecurityDeposit;
 const payableAmount =
   bookingTotal > 0
     ? bookingTotal
     : Number((tax.totalWithGst + selectedSecurityDeposit).toFixed(2));
-const dueBeforePickup = selectedDeferredMode ? Math.min(payableAmount, selectedSecurityDeposit) : payableAmount;
+const dueBeforePickup = Math.min(
+  payableAmount,
+  Math.max(0, selectedSecurityDeposit - Math.max(securityDepositHeld, carriedDeposit))
+);
 const deferredRental = bookingDone && selectedDeferredMode;
 const periodicRental = deferredRental && ["DAILY", "PERIOD_END"].includes(rentalPaymentMode);
 const schedule = rentalPaymentSnapshot({ rentalPaymentMode, rentalMode, rentalUnits,
@@ -1122,7 +1125,7 @@ useEffect(() => {
   return () => window.clearInterval(timer);
 }, [periodicRental, rideStatus]);
 const amountDue = bookingDone ? (deferredRental ? schedule.dueNow : pendingAmount) : payableAmount;
-const dueAtSelectedSchedule = deferredRental ? schedule.dueNow : Number(pendingAmount || amountDue);
+const dueAtSelectedSchedule = Number(pendingAmount || amountDue);
 const pickupPaymentBounds = minRiderPaymentInr({
   paymentDue: payableAmount,
   securityDeposit: selectedSecurityDeposit,
@@ -1137,7 +1140,7 @@ const pickupPaymentBounds = minRiderPaymentInr({
 }, { pickupOtpTestMode });
 const pickupPaymentMet = !pickupPaymentBounds.firstPayment;
 const remainingPayLocked =
-  bookingDone && !deferredRental && carriedDeposit <= 0 && (isRentToOwn || pickupPaymentMet);
+  bookingDone && isRentToOwn;
 const riderPayBounds = remainingPayLocked
   ? {
       min: Number(pendingAmount || 0),
@@ -1445,7 +1448,7 @@ referenceBy,
       setPaymentAmount(
         String(
           bookingFirstRideFree
-            ? Math.min(firstBounds.max, COMPANY_SECURITY_DEPOSIT)
+            ? Math.min(firstBounds.max, riderDepositAmount)
             : firstBounds.min > 0
               ? firstBounds.min
               : reservedTotal
@@ -2835,12 +2838,12 @@ cursor-pointer
                 {!isRentToOwn && rentalMode !== "Hourly" && (
                   <section className="mb-5 rounded-2xl border border-emerald-200 bg-white p-4">
                     <h3 className="font-bold text-slate-900">When would you like to pay rent?</h3>
-                    <p className="mt-1 text-xs text-slate-600">Pay the full booking total at booking, or pay the full refundable deposit before pickup and rent on your selected schedule.</p>
+                    <p className="mt-1 text-xs text-slate-600">Choose a refundable deposit between ₹1,500 and ₹2,500. Pay all or part of the rent now, later, or on the selected schedule; the selected deposit must be paid before pickup.</p>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {([
-                        ["UPFRONT", "Pay in full at booking", "Rental charge + full refundable deposit"],
-                        ["DAILY", "Pay rent daily", "Full refundable deposit now; rent at each day end"],
-                        ...(rentalMode === "Daily" ? [] : [["PERIOD_END", `Pay at each ${rentalMode === "Weekly" ? "week" : "month"} end`, `Full refundable deposit now; rent at each ${rentalMode === "Weekly" ? "week" : "month"} end`]]),
+                        ["UPFRONT", "Pay rent now", "Pay the full rent or any partial amount, plus deposit"],
+                        ["DAILY", "Pay rent daily", "Deposit before pickup; rent can also be paid partially during the day"],
+                        ...(rentalMode === "Daily" ? [] : [["PERIOD_END", `Pay at each ${rentalMode === "Weekly" ? "week" : "month"} end`, `Deposit before pickup; partial rent payments are accepted`]]),
                       ] as [RentalPaymentMode, string, string][]).map(([value, label, detail]) => (
                         <button key={value} type="button" aria-pressed={rentalPaymentMode === value}
                           onClick={() => {
@@ -2856,8 +2859,8 @@ cursor-pointer
                     </div>
                     {rentalPaymentMode !== "UPFRONT" && <p className="mt-3 text-xs leading-5 text-slate-600">
                       {rentalPaymentMode === "DAILY"
-                        ? "The full refundable deposit is collected before pickup. Rent is charged for each completed rental day; an early return settles any started day."
-                        : `The full refundable deposit is collected before pickup. Rent is charged at the end of each ${rentalMode === "Weekly" ? "week" : "month"}; an early return settles the started plan period.`}
+                        ? "The selected refundable deposit is collected before pickup. You can also make partial rent payments during the ride; any unpaid rent is due for each completed rental day."
+                        : `The selected refundable deposit is collected before pickup. Partial rent payments are accepted; remaining rent is due at each ${rentalMode === "Weekly" ? "week" : "month"} end.`}
                     </p>}
                   </section>
                 )}
@@ -3228,8 +3231,8 @@ text-[#16A34A]
 <p className="mt-3 leading-6 text-slate-600">
   Includes GST in the rental fare and a refundable deposit of <strong className="text-emerald-800">{formatINR(securityDeposit)}</strong>.
   {selectedDeferredMode
-    ? ` Before pickup, pay the full refundable deposit (${formatINR(dueBeforePickup)}). Rent is due ${rentalPaymentMode === "DAILY" ? "at each day end" : `at each ${rentalMode === "Weekly" ? "week" : "month"} end`}; the first ride's free day is excluded when eligible.`
-    : " The full rental and deposit amount is due before pickup."}
+    ? ` Before pickup, pay the selected refundable deposit (${formatINR(dueBeforePickup)}). Rent can be paid in parts and follows your selected schedule; the first ride's free day is excluded when eligible.`
+    : " Before pickup, the selected refundable deposit is due. You may pay all or part of the rental amount now or later."}
 </p>
                 </div>
 
@@ -3311,13 +3314,18 @@ text-[#0F172A]
 
     <div className="rounded-2xl border border-[#DDE8DF] bg-[#F7FAF7] p-4 text-sm font-semibold text-[#24342A]">
       <span>Security deposit · refundable</span>
-      <strong className="mt-1 block text-xl text-[#16804D]">{formatINR(COMPANY_SECURITY_DEPOSIT)}</strong>
+      <strong className="mt-1 block text-xl text-[#16804D]">{formatINR(securityDeposit)}</strong>
+      {!bookingDone && !isRentToOwn && rentalMode !== "Hourly" ? <label className="mt-3 block text-xs font-semibold text-slate-700">Choose deposit (₹1,500–₹2,500)
+        <input type="number" min={1500} max={2500} step={50} value={riderDepositAmount}
+          onChange={event => { const value = Number(event.target.value); if (Number.isFinite(value) && value >= 1500 && value <= 2500) setRiderDepositAmount(Math.round(value * 100) / 100); }}
+          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900" />
+      </label> : null}
       <span className="mt-1 block text-xs font-normal leading-5 text-[#69776E]">
         Reconciled after the scooter is returned and cleared.
       </span>
       {bookingDone ? (
         <span className="mt-2 block text-xs font-normal leading-5 text-[#42564A]">
-          Collected {formatINR(securityDepositCollected)} · balance to ₹2,500 {formatINR(securityDepositPending)}{securityDepositHeld < securityDepositCollected ? " · refund processed" : ""}
+          Collected {formatINR(securityDepositCollected)} · balance to selected deposit {formatINR(securityDepositPending)}{securityDepositHeld < securityDepositCollected ? " · refund processed" : ""}
         </span>
       ) : null}
     </div>
@@ -3378,7 +3386,7 @@ text-[#0F172A]
                   <section className="mb-5 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-lime-50 p-4 shadow-sm sm:p-5" aria-label="Rental security deposit status">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                       <p className="text-sm font-bold text-[#153B28]">Refundable deposit target</p>
-                      <p className="text-xl font-black tracking-tight text-[#176A43]">{formatINR(COMPANY_SECURITY_DEPOSIT)}</p>
+                      <p className="text-xl font-black tracking-tight text-[#176A43]">{formatINR(securityDeposit)}</p>
                     </div>
                     <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:text-sm">
                       <p className="rounded-xl bg-white/80 px-3 py-2 text-slate-600">Collected <strong className="text-slate-900">{formatINR(securityDepositCollected)}</strong></p>
@@ -3463,7 +3471,7 @@ text-[#0F172A]
           ? `Paid ${formatINR(paidAmount)} · deposit pending ${formatINR(securityDepositPending)}.`
           : firstRideDiscountApplied
             ? firstRidePaymentNote
-            : "Rental fare and refundable deposit are due before pickup."
+            : "The selected deposit is due before pickup; rental payments may be partial."
         : "Reserve a scooter first."}
 </p>
 {bookingDone && rideStatus !== "Completed" && rideStatus !== "Cancelled" ? (
@@ -3509,18 +3517,14 @@ PAYMENT AMOUNT
 </p>
 <p className="mt-2 text-sm text-slate-500">
   {deferredRental
-    ? `Scheduled installment due now: ${formatINR(schedule.dueNow)}. Rent is collected only on your selected schedule.`
+    ? `Scheduled amount now: ${formatINR(schedule.dueNow)}. You can pay any positive amount up to the remaining balance.`
     : remainingPayLocked
     ? "Remaining amount due."
     : firstRideDiscountApplied
       ? firstRidePaymentNote
       : "Rental fare plus refundable deposit."}
 </p>
-{deferredRental ? (
-  <div className="mt-4 flex h-16 items-center rounded-2xl border border-emerald-200 bg-emerald-50 px-6 text-[22px] font-black text-[#16A34A]">
-    {formatINR(schedule.dueNow)}
-  </div>
-) : remainingPayLocked ? (
+    {remainingPayLocked ? (
   <div className="mt-4 flex h-16 items-center rounded-2xl border border-slate-200 bg-slate-50 px-6 text-[22px] font-black text-[#16A34A]">
     {formatINR(pendingAmount)}
   </div>
@@ -3556,6 +3560,7 @@ focus:ring-[#18B368]/10
   placeholder="Pay now amount"
 />
 )}
+<p className="mt-2 text-xs leading-5 text-slate-500">Enter any positive payment up to the balance. The selected refundable deposit still must be fully covered before pickup OTP is issued; rental balance can remain due.</p>
 
 </div>
 ) : null}
@@ -3615,7 +3620,7 @@ focus:ring-[#18B368]/10
 
                   {cashAtYardRequestedAt ? (
                     <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-950" role="status">
-                      <p className="font-extrabold">Cash collection requested · {formatINR(dueAtSelectedSchedule)} due now</p>
+                      <p className="font-extrabold">Cash collection requested · {formatINR(dueAtSelectedSchedule)} remaining balance</p>
                       <p className="mt-1 leading-6">No online payment has been recorded. At the yard, the manager confirms the amount in Booking Management; adding a cash photo is optional. The server issues the pickup OTP only after the required payment amount is recorded.</p>
                     </div>
                   ) : (
@@ -4014,7 +4019,7 @@ lg:p-8
                       ...(referralRewardDaysApplied > 0 ? [["Referral reward", `${referralRewardDaysApplied} free rental day(s)`] as [string, string], ["Referral rental discount", `−${formatINR(referralRentalDiscountAmount)}`] as [string, string]] : []),
                       ["CGST 2.5%", formatINR(tax.cgstAmount)],
                       ["SGST 2.5%", formatINR(tax.sgstAmount)],
-                      ["Security deposit target", formatINR(COMPANY_SECURITY_DEPOSIT)],
+                      ["Security deposit target", formatINR(securityDeposit)],
                       ["Deposit actually collected", formatINR(securityDepositCollected)],
                       ["Deposit still held", formatINR(securityDepositHeld)],
                       ["Balance to deposit target", formatINR(securityDepositPending)],
@@ -4070,7 +4075,7 @@ lg:p-8
                 ) : null}
                 <Summary label="CGST 2.5%" value={formatINR(tax.cgstAmount)} />
                 <Summary label="SGST 2.5%" value={formatINR(tax.sgstAmount)} />
-                <Summary label="Security deposit target" value={formatINR(COMPANY_SECURITY_DEPOSIT)} />
+                <Summary label="Security deposit target" value={formatINR(securityDeposit)} />
                 {bookingDone ? (
                   <>
                     <Summary label="Deposit collected" value={formatINR(securityDepositCollected)} />

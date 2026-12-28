@@ -25,6 +25,9 @@ import YardQueueStrip from "../DashboardUI/YardQueueStrip";
 import BatteryEvidencePanel from "./BatteryEvidencePanel";
 import CashCollectForm from "../YardRideDesk/CashCollectForm";
 import KotakConfirmForm from "./KotakConfirmForm";
+import RentalExtensionForm from "./RentalExtensionForm";
+import ReplaceScooterForm from "./ReplaceScooterForm";
+import CompletedRentalRenewalForm from "./CompletedRentalRenewalForm";
 import CashHandoverPanel from "../TransactionDashboard/CashHandoverPanel";
 import OpsContactRail from "../DashboardUI/OpsContactRail";
 import { maskOtpDigits } from "@/lib/maskOtp";
@@ -113,6 +116,9 @@ useState<any>(null);
 
 const [enteredRideEndOTP, setEnteredRideEndOTP] =
 useState("");
+const [staffClosingRide, setStaffClosingRide] = useState(false);
+const [staffCloseConfirmed, setStaffCloseConfirmed] = useState(false);
+const [staffCloseReason, setStaffCloseReason] = useState("");
 
 const [enteredEndHub, setEnteredEndHub] =
 useState("");
@@ -373,10 +379,13 @@ const endRide = async (
   booking: any,
   rideEndOTP: string,
   endHub: string,
-  returnBatteryPercentage: string
+  returnBatteryPercentage: string,
+  staffClose = false,
+  closeReason = "",
+  riderConfirmed = false
 ) => {
 
-  if (!rideEndOTP) {
+  if (!staffClose && !rideEndOTP) {
 
     alert("Ride End OTP required.");
 
@@ -404,10 +413,16 @@ const endRide = async (
   }
 
   const pendingDue = Number(booking.pendingAmount || 0);
+  if (staffClose && pendingDue > 0.009 && !["DAILY", "PERIOD_END"].includes(String(booking.rentalPaymentMode || ""))) {
+    alert(`Record the remaining ₹${pendingDue.toFixed(2)} before closing this return.`);
+    return;
+  }
   const confirmEnd = confirm(
     pendingDue > 0
-      ? `Remaining ₹${pendingDue.toFixed(2)} is still unpaid. Ride end OTP is not issued until it is paid.`
-      : "Complete this ride with the ride end OTP from the rider?"
+      ? `Remaining ₹${pendingDue.toFixed(2)} is still unpaid. Close this return anyway? The outstanding balance remains recorded.`
+      : staffClose
+        ? "Record the scooter as returned based on your conversation with the rider and yard custody check?"
+        : "Complete this ride with the ride end OTP from the rider?"
   );
 
   if (!confirmEnd) return;
@@ -425,6 +440,9 @@ const endRide = async (
         body: JSON.stringify({
           bookingId: booking.bookingId,
           rideEndOTP,
+          staffClose,
+          staffCloseReason: closeReason,
+          riderConfirmed,
           endHub,
           batteryPercentageAtReturn: observedReturnBattery,
         }),
@@ -451,6 +469,9 @@ setRideEndModalOpen(false);
 setSelectedEndRideBooking(null);
 
 setEnteredRideEndOTP("");
+setStaffClosingRide(false);
+setStaffCloseConfirmed(false);
+setStaffCloseReason("");
 
 setEnteredEndHub("");
 
@@ -1378,7 +1399,7 @@ booking.actualRideEnd
     pendingAmount={Number(booking.pendingAmount || 0)}
     dueNowAmount={Number(booking.scheduledDue ?? booking.pendingAmount ?? 0)}
     onDone={() => void fetchBookings("poll")}
-  /><KotakConfirmForm bookingId={booking.bookingId} dueNow={Number(booking.scheduledDue ?? booking.pendingAmount ?? 0)} onDone={() => void fetchBookings("poll")} /></>
+  /><KotakConfirmForm bookingId={booking.bookingId} dueNow={Number(booking.pendingAmount || 0)} onDone={() => void fetchBookings("poll")} /></>
 ) : null}
 
 {booking.rideStatus === "Booked" && (
@@ -1545,6 +1566,9 @@ View
   <button type="button" onClick={() => void requestRideReturn(booking.bookingId)} className="rounded-lg bg-red-700 px-3 py-2 font-semibold text-white">Cancel / request return</button>
 )}
 
+<RentalExtensionForm booking={booking} onDone={() => void fetchBookings("poll")} />
+<ReplaceScooterForm booking={booking} onDone={() => void fetchBookings("poll")} />
+
 {Number(booking.pendingAmount || 0) > 0.009 && !["DAILY", "PERIOD_END"].includes(booking.rentalPaymentMode) ? (
   <div className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs font-semibold text-amber-900">
     Remaining {rupees(booking.pendingAmount)}. Collect cash at yard or rider pays on Book EV. Ride end OTP only after ₹0 pending.
@@ -1561,6 +1585,9 @@ onClick={() => {
 setSelectedEndRideBooking(booking);
 
 setEnteredRideEndOTP("");
+setStaffClosingRide(false);
+setStaffCloseConfirmed(false);
+setStaffCloseReason("");
 
 setEnteredEndHub(
 booking.startHub || ""
@@ -1583,6 +1610,19 @@ disabled:cursor-not-allowed
 {processingId === booking._id ? "Opening..." : "Enter rider’s ride-end OTP"}
 </button>
 )}
+
+<button type="button" disabled={processingId === booking._id} onClick={() => {
+  setSelectedEndRideBooking(booking);
+  setEnteredRideEndOTP("");
+  setEnteredEndHub(booking.currentHub || booking.startHub || "");
+  setEnteredReturnBatteryPct("");
+  setStaffClosingRide(true);
+  setStaffCloseConfirmed(false);
+  setStaffCloseReason("");
+  setRideEndModalOpen(true);
+}} className="rounded-lg border border-orange-300 bg-orange-50 px-3 py-2 font-semibold text-orange-950 disabled:opacity-50">
+  Staff-confirmed return
+</button>
 
 </>
 
@@ -1874,6 +1914,20 @@ Booking Details
 <p><b>End Hub :</b> {selectedBooking.endHub || "-"}</p>
 
 <p><b>Ride Status :</b> {selectedBooking.rideStatus}</p>
+{Array.isArray(selectedBooking.rentalExtensions) && selectedBooking.rentalExtensions.length > 0 ? <div className="mt-3 rounded-xl bg-violet-50 p-3 text-sm">
+  <b>Plan extensions</b>
+  {selectedBooking.rentalExtensions.map((extension: any) => <p key={extension.extensionId} className="mt-2 border-t border-violet-100 pt-2">
+    {extension.units} {extension.mode?.toLowerCase()} · rent {rupees(extension.rentalAmount)} · through {extension.endsAt ? new Date(extension.endsAt).toLocaleString("en-IN") : "—"} · {extension.createdBy || "staff"}
+  </p>)}
+</div> : null}
+{Array.isArray(selectedBooking.vehicleAssignmentHistory) && selectedBooking.vehicleAssignmentHistory.length > 0 ? <div className="mt-3 rounded-xl bg-rose-50 p-3 text-sm">
+  <b>Scooter changes</b>
+  {selectedBooking.vehicleAssignmentHistory.map((change: any, index: number) => <p key={`${change.fromVehicleId}-${change.toVehicleId}-${index}`} className="mt-2 border-t border-rose-100 pt-2">
+    {change.fromVehicleId} → {change.toVehicleId} · {change.oldVehicleStatus} · {change.reason}
+  </p>)}
+</div> : null}
+{selectedBooking.rideEndCloseMethod === "STAFF_CONFIRMED" ? <p className="mt-3 rounded-xl bg-orange-50 p-3 text-sm"><b>Return recorded by staff:</b> {selectedBooking.rideEndClosedBy || "yard staff"} · {selectedBooking.rideEndCloseReason || "No note"} · {selectedBooking.rideEndStaffClosedAt ? new Date(selectedBooking.rideEndStaffClosedAt).toLocaleString("en-IN") : ""}</p> : null}
+<CompletedRentalRenewalForm booking={selectedBooking} onDone={() => void fetchBookings("poll")} />
 
 </div>
 
@@ -2416,7 +2470,7 @@ Verify & Start Ride
 <div className="w-full max-w-md rounded-3xl bg-white p-8 shadow-2xl">
 
 <h2 className="text-2xl font-bold text-[#0A1134]">
-Complete Ride
+{staffClosingRide ? "Staff-confirmed return" : "Complete Ride"}
 </h2>
 
 <p className="mt-2 text-gray-500">
@@ -2434,11 +2488,11 @@ Booking :
   <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
     {["DAILY", "PERIOD_END"].includes(selectedEndRideBooking.rentalPaymentMode)
       ? "Periodic rental: accept the return and collect the final balance after the used periods are calculated."
-      : `Remaining due ${rupees(selectedEndRideBooking.pendingAmount)}. Ride end OTP is issued only after this is paid on Book EV.`}
+      : `Remaining due ${rupees(selectedEndRideBooking.pendingAmount)}. Record the final payment before closing this return.`}
   </p>
 ) : null}
 
-<div className="mt-6">
+{!staffClosingRide ? <div className="mt-6">
 
 <label className="mb-2 block font-semibold">
 Ride End OTP
@@ -2462,7 +2516,11 @@ focus:ring-emerald-400
 "
 />
 
-</div>
+</div> : <div className="mt-5 space-y-3 rounded-xl border border-orange-200 bg-orange-50 p-4">
+  <p className="text-sm font-semibold text-orange-950">Use only after speaking with the rider and physically receiving the scooter. This records a staff-confirmed return; it does not create or verify a rider OTP.</p>
+  <label className="flex items-start gap-2 text-sm text-slate-800"><input type="checkbox" checked={staffCloseConfirmed} onChange={event => setStaffCloseConfirmed(event.target.checked)} /> Rider confirmed the return by phone or in person, and yard staff have the scooter.</label>
+  <label className="block text-sm font-semibold text-slate-800">Reason / confirmation note<textarea value={staffCloseReason} onChange={event => setStaffCloseReason(event.target.value)} maxLength={400} rows={2} className="mt-1 w-full rounded-xl border p-3 font-normal" placeholder="Example: Rider confirmed by phone; scooter received at hub." /></label>
+</div>}
 
 <div className="mt-4">
   <label className="mb-2 block font-semibold">Battery at return (%)</label>
@@ -2512,6 +2570,7 @@ focus:ring-emerald-400
 onClick={()=>{
 setRideEndModalOpen(false);
 setSelectedEndRideBooking(null);
+setStaffClosingRide(false);
 }}
 className="
 rounded-xl
@@ -2533,7 +2592,10 @@ await endRide(
 selectedEndRideBooking,
 enteredRideEndOTP,
 enteredEndHub,
-enteredReturnBatteryPct
+enteredReturnBatteryPct,
+staffClosingRide,
+staffCloseReason,
+staffCloseConfirmed
 );
 
 }}
@@ -2547,7 +2609,7 @@ text-white
 "
 >
 
-Verify & Complete Ride
+{staffClosingRide ? "Confirm staff return" : "Verify & Complete Ride"}
 
 </button>
 

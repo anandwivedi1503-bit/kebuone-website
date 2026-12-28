@@ -1,19 +1,20 @@
 import { gstBreakdownInclusive, money } from "@/lib/gst";
 import { resolveCatalogRate, resolveRentalPlans, type ManagedRentalCatalogValues } from "@/lib/managedRentalCatalog";
 import { rentalUnitLimit } from "@/lib/rentalSchedule";
-import { getHeldSecurityDeposit } from "@/lib/securityDepositPolicy";
+import { getRenewableSecurityDeposit } from "@/lib/securityDepositPolicy";
 
 type PreviousRental = {
   rideStatus?: unknown; rentalMode?: unknown; pendingAmount?: unknown;
   securityDeposit?: unknown; securityDepositHeld?: unknown;
   securityDepositRefunded?: unknown; depositTransferredToBookingId?: unknown;
+  securityDepositCollected?: unknown; securityDepositCarried?: unknown; securityDepositHoldReleased?: unknown;
 };
 
 export function renewalUnavailableReason(booking: PreviousRental) {
   if (booking.rideStatus !== "Completed" || !["Daily", "Weekly", "Monthly"].includes(String(booking.rentalMode)))
     return "Only completed standard rentals can be renewed.";
   if (money(booking.pendingAmount) > 0) return "Settle the previous rental balance first.";
-  if (booking.securityDepositRefunded || booking.depositTransferredToBookingId || getHeldSecurityDeposit(booking) <= 0)
+  if (booking.securityDepositRefunded || booking.depositTransferredToBookingId || getRenewableSecurityDeposit(booking) <= 0)
     return "The previous deposit is no longer available to carry forward.";
   return "";
 }

@@ -71,47 +71,14 @@ export function minRiderPaymentInr(
     };
   }
 
-  const received = money(booking.receivedAmount);
-  if (Number(booking.securityDepositCarried || 0) > 0) {
-    const threshold = pickupPaymentThreshold(booking);
-    const topUp = money(Math.max(0, threshold - received));
-    return {
-      min: topUp > 0.009 ? Math.min(remaining, topUp) : Math.min(1, remaining),
-      max: remaining,
-      firstPayment: received + 0.009 < threshold,
-      pickupThreshold: threshold,
-    };
-  }
-  if (isDeferredRental(booking)) {
-    const dueNow = rentalPaymentSnapshot(booking).dueNow;
-    return {
-      min: Math.min(remaining, Math.max(1, dueNow)),
-      max: remaining,
-      firstPayment: received + 0.009 < pickupPaymentThreshold(booking),
-    };
-  }
-  const rentalTotal = bookingRentalDueTotal(booking);
-  const pickupMinimumTotal = options?.allowAdminPartialDeposit
-    ? money(Math.min(getBookingPayableAmount(booking), rentalTotal + MINIMUM_SECURITY_DEPOSIT))
-    : pickupPaymentThreshold({
-        ...booking,
-        pickupOtpTestMode:
-          options?.pickupOtpTestMode ?? booking.pickupOtpTestMode === true,
-      });
-  const topUp = money(Math.max(0, pickupMinimumTotal - received));
-
-  if (topUp <= 0.009) {
-    return { min: 1, max: remaining, firstPayment: false as const };
-  }
-
-  const min = Math.min(remaining, topUp);
-
+  const depositGap = pickupPaymentThreshold(booking);
+  // The selected deposit must be funded. Any positive rental payment above
+  // that amount is allowed, including partial rent payments made later.
   return {
-    min,
+    min: Math.min(remaining, Math.max(1, depositGap)),
     max: remaining,
-    firstPayment: true as const,
-    pickupThreshold: pickupMinimumTotal,
-    rentalTotal,
+    firstPayment: depositGap > 0.009,
+    pickupThreshold: depositGap,
   };
 }
 
@@ -122,6 +89,7 @@ export function validateRiderPaymentAmount(
     pickupOtpTestMode?: boolean;
     allowLegacyCapturedPayment?: boolean;
     allowAdminPartialDeposit?: boolean;
+    allowBelowDepositForRent?: boolean;
   }
 ): { ok: true } | { ok: false; message: string } {
   const { min: pickupMinimum, max, firstPayment, pickupThreshold } = minRiderPaymentInr(
@@ -131,7 +99,9 @@ export function validateRiderPaymentAmount(
   // A payment captured against an order created by an older app build still
   // has to be recorded, but nextPaymentProgress never grants pickup below the
   // server's rider-specific threshold.
-  const min = options?.allowLegacyCapturedPayment ? Math.min(1, max) : pickupMinimum;
+  const min = options?.allowLegacyCapturedPayment || options?.allowBelowDepositForRent
+    ? Math.min(1, max)
+    : pickupMinimum;
   const minimumIsMet = options?.allowLegacyCapturedPayment || firstPayment;
   const amount = money(amountInr);
 
@@ -145,8 +115,8 @@ export function validateRiderPaymentAmount(
       return {
         ok: false,
         message: alreadyReceived > 0.009
-          ? `Collect ₹${min.toFixed(2)} more to cover the full rental charge and minimum refundable deposit.`
-          : `Pay at least ₹${min.toFixed(2)} for the full rental charge and minimum refundable deposit before pickup.`,
+          ? `Collect ₹${min.toFixed(2)} more to complete the selected refundable deposit before pickup.`
+          : `Pay the selected refundable deposit of ₹${min.toFixed(2)} before pickup. Rental payments may be partial.`,
       };
     }
     if (minimumIsMet && pickupThreshold !== undefined && !options?.allowLegacyCapturedPayment) {

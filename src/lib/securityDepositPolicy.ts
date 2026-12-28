@@ -1,6 +1,6 @@
 import { money } from "@/lib/gst";
-import { COMPANY_SECURITY_DEPOSIT, MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
-import { isDeferredRental, isLegacyPartialRentalDeposit } from "@/lib/rentalPaymentSchedule";
+import { COMPANY_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
+import { isDeferredRental } from "@/lib/rentalPaymentSchedule";
 
 type DepositBooking = {
   paymentDue?: unknown;
@@ -14,6 +14,10 @@ type DepositBooking = {
   securityDepositHeld?: unknown;
   securityDepositCarried?: unknown;
   securityDepositCollected?: unknown;
+  securityDepositShortfall?: unknown;
+  securityDepositRefunded?: unknown;
+  securityDepositHoldReleased?: unknown;
+  depositTransferredToBookingId?: unknown;
   rentalMode?: unknown;
   rentalPaymentMode?: unknown;
   firstRideFree?: unknown;
@@ -21,9 +25,17 @@ type DepositBooking = {
 
 export function getRequiredSecurityDeposit(booking: DepositBooking) {
   const configured = Number(booking.securityDepositRequired ?? booking.securityDeposit);
-  return Number.isFinite(configured) && configured > 0
-    ? money(configured)
-    : COMPANY_SECURITY_DEPOSIT;
+  if (Number.isFinite(configured) && configured > 0) return money(configured);
+  const carried = money(booking.securityDepositCarried);
+  return carried >= 1500 ? carried : COMPANY_SECURITY_DEPOSIT;
+}
+
+/** Kept as a compatibility shim for older call sites. A carried deposit is
+ * credited against the renewal target; it must not silently lower the
+ * configured deposit target or erase the outstanding top-up. */
+export function carriedDepositNormalization(booking: DepositBooking) {
+  void booking;
+  return {};
 }
 
 /**
@@ -36,6 +48,23 @@ export function getHeldSecurityDeposit(booking: DepositBooking) {
     return money(booking.securityDepositHeld);
   }
   return money(booking.securityDeposit);
+}
+
+/** Deposit money that may be carried into a new rental booking.
+ * A completed ride releases the wallet hold before any bank refund is sent,
+ * so `securityDepositHeld` can be zero while the collected deposit remains
+ * available for renewal. A completed refund or an existing transfer blocks it.
+ */
+export function getRenewableSecurityDeposit(booking: DepositBooking) {
+  if (
+    booking.securityDepositRefunded === true ||
+    String(booking.depositTransferredToBookingId || "").trim()
+  ) return 0;
+  return money(Math.max(
+    getHeldSecurityDeposit(booking),
+    money(booking.securityDepositCarried),
+    money(booking.securityDepositCollected)
+  ));
 }
 
 export function getRentalChargeDue(booking: DepositBooking) {
@@ -53,9 +82,8 @@ export function getRentalChargeDue(booking: DepositBooking) {
 }
 
 /**
- * For a new deferred rental, the full refundable deposit must be received
- * before pickup. Preserve the partial-deposit agreement only for already-live
- * legacy bookings that were accepted under the previous ₹1,500 threshold.
+ * Payments are applied to the refundable deposit first unless the caller
+ * explicitly classifies a receipt as rent. Rent does not unlock pickup.
  */
 export function settleSecurityDepositAfterPayment(
   booking: DepositBooking,
@@ -63,98 +91,44 @@ export function settleSecurityDepositAfterPayment(
   options: {
     allowAdminPartialDeposit?: boolean;
     allowRiderPartialDeposit?: boolean;
+    paymentAmount?: unknown;
+    paymentAllocation?: "AUTO" | "DEPOSIT" | "RENT";
     /** Kept for older internal callers during rollout. */
     allowRiderFirstRidePartialDeposit?: boolean;
   } = {}
 ) {
   const received = money(receivedAmount);
+  const paymentAmount = money(options.paymentAmount ?? received);
   const required = getRequiredSecurityDeposit(booking);
   const oldDue = money(booking.paymentDue);
-  if (money(booking.securityDepositCarried) > 0) {
-    const carried = Math.min(required, money(booking.securityDepositCarried));
-    const shortfall = money(Math.max(0, required - carried));
-    // Renewal payments are applied to any remaining deposit gap first. The
-    // booking's paymentDue includes that gap plus the scheduled rental total.
-    const depositCollected = Math.min(shortfall, received);
-    const held = money(carried + depositCollected);
-    return {
-      paymentDue: oldDue,
-      pendingAmount: money(Math.max(0, oldDue - received)),
-      securityDepositHeld: held,
-      securityDepositCollected: held,
-      securityDepositShortfall: money(Math.max(0, required - held)),
-      acceptedPartialDeposit: false,
-    };
-  }
-  if (isDeferredRental(booking)) {
-    const existingHeld = getHeldSecurityDeposit(booking);
-    if (isLegacyPartialRentalDeposit(booking)) {
-      return {
-        paymentDue: oldDue,
-        pendingAmount: money(Math.max(0, oldDue - received)),
-        securityDepositHeld: existingHeld,
-        securityDepositCollected: existingHeld,
-        securityDepositShortfall: money(Math.max(0, required - existingHeld)),
-        acceptedPartialDeposit: true,
-      };
-    }
-    const held = existingHeld + 0.009 >= required || received + 0.009 >= required
-      ? required
-      : existingHeld;
-    return {
-      paymentDue: oldDue,
-      pendingAmount: money(Math.max(0, oldDue - received)),
-      securityDepositHeld: held,
-      securityDepositCollected: held,
-      securityDepositShortfall: money(Math.max(0, required - held)),
-      acceptedPartialDeposit: false,
-    };
-  }
-  const rentalDue = getRentalChargeDue(booking);
-  const candidate = money(Math.min(required, Math.max(0, received - rentalDue)));
-
-  if (String(booking.rentalMode || "") === "Rent To Own") {
+  if (String(booking.rentalMode || "").toLowerCase() === "rent to own") {
     const pendingAmount = money(Math.max(0, oldDue - received));
-    const held = pendingAmount <= 0.009 ? required : getHeldSecurityDeposit(booking);
+    const rtoHeld = pendingAmount <= 0.009 ? required : getHeldSecurityDeposit(booking);
     return {
       paymentDue: oldDue,
       pendingAmount,
-      securityDepositHeld: held,
-      securityDepositCollected: held,
+      securityDepositHeld: rtoHeld,
+      securityDepositCollected: rtoHeld,
       securityDepositShortfall: 0,
       acceptedPartialDeposit: false,
     };
   }
-
-  const isRentToOwn = String(booking.rentalMode || "").toLowerCase() === "rent to own";
-  const allowPartialDeposit = !isRentToOwn && (
-    options.allowAdminPartialDeposit === true ||
-    options.allowRiderPartialDeposit === true ||
-    (options.allowRiderFirstRidePartialDeposit === true && booking.firstRideFree === true)
-  );
-  if (
-    candidate < required &&
-    (!allowPartialDeposit || candidate < Math.min(required, MINIMUM_SECURITY_DEPOSIT))
-  ) {
-    return {
-      paymentDue: oldDue,
-      pendingAmount: money(Math.max(0, oldDue - received)),
-      securityDepositHeld: getHeldSecurityDeposit(booking),
-      securityDepositCollected: getHeldSecurityDeposit(booking),
-      securityDepositShortfall: getHeldSecurityDeposit(booking) > 0
-        ? money(Math.max(0, required - getHeldSecurityDeposit(booking)))
-        : 0,
-      acceptedPartialDeposit: false,
-    };
-  }
-
-  const effectiveDue = money(rentalDue + candidate);
+  const existingHeld = money(Math.max(
+    getHeldSecurityDeposit(booking),
+    money(booking.securityDepositCarried),
+    money(booking.securityDepositCollected)
+  ));
+  const gap = money(Math.max(0, required - existingHeld));
+  const depositPayment = options.paymentAllocation === "RENT"
+    ? 0
+    : Math.min(gap, paymentAmount);
+  const held = money(Math.min(required, existingHeld + depositPayment));
   return {
-    paymentDue: effectiveDue,
-    pendingAmount: money(Math.max(0, effectiveDue - received)),
-    securityDepositHeld: candidate,
-    securityDepositCollected: candidate,
-    securityDepositShortfall: money(Math.max(0, required - candidate)),
-    acceptedPartialDeposit: candidate + 0.009 < required,
+    paymentDue: oldDue,
+    pendingAmount: money(Math.max(0, oldDue - received)),
+    securityDepositHeld: held,
+    securityDepositCollected: Math.max(money(booking.securityDepositCollected), held),
+    securityDepositShortfall: money(Math.max(0, required - held)),
+    acceptedPartialDeposit: held + 0.009 < required,
   };
 }

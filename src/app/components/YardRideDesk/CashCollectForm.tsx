@@ -7,7 +7,6 @@ import { optimizeCashPhoto } from "@/lib/optimizeCashPhoto";
 export default function CashCollectForm({
   bookingId,
   pendingAmount,
-  dueNowAmount,
   onDone,
 }: {
   bookingId: string;
@@ -16,11 +15,12 @@ export default function CashCollectForm({
   onDone?: () => void;
 }) {
   const [amount, setAmount] = useState(
-    Math.min(pendingAmount, dueNowAmount ?? pendingAmount) > 0
-      ? String(Number(Math.min(pendingAmount, dueNowAmount ?? pendingAmount).toFixed(2)))
+    Number(pendingAmount) > 0
+      ? String(Number(Number(pendingAmount).toFixed(2)))
       : ""
   );
   const [notes, setNotes] = useState("");
+  const [paymentAllocation, setPaymentAllocation] = useState<"AUTO" | "DEPOSIT" | "RENT">("AUTO");
   const [photo, setPhoto] = useState<File | null>(null);
   const [yardConfirmed, setYardConfirmed] = useState(false);
   const [photoUrl, setPhotoUrl] = useState("");
@@ -46,7 +46,7 @@ export default function CashCollectForm({
   }, [photo]);
 
   const pending = Number(pendingAmount || 0);
-  const dueNow = Math.max(0, Math.min(pending, Number(dueNowAmount ?? pending)));
+  const dueNow = pending;
   const recorded = Boolean(receipt && Math.abs(pending - receipt.pendingAmount) < 0.01);
   if (!bookingId || pending <= 0.009 || dueNow <= 0.009) return null;
 
@@ -57,7 +57,7 @@ export default function CashCollectForm({
       return;
     }
     if (paid > dueNow + 0.009) {
-      setNote(`Only ₹${dueNow.toFixed(2)} is scheduled for collection now. Future rent remains on the rider’s selected schedule.`);
+      setNote(`Amount cannot exceed the recorded balance of ₹${dueNow.toFixed(2)}.`);
       return;
     }
     if (!yardConfirmed) {
@@ -72,6 +72,7 @@ export default function CashCollectForm({
       form.set("amount", String(paid));
       form.set("notes", notes);
       form.set("yardManagerConfirmed", "true");
+      form.set("paymentAllocation", paymentAllocation);
       let preparedPhoto: File | null = null;
       if (photo) {
         preparedPhoto = await optimizeCashPhoto(photo);
@@ -137,6 +138,13 @@ export default function CashCollectForm({
         className="h-10 w-full rounded-xl border bg-white px-3 text-sm"
         placeholder={`Due now · max ₹${dueNow.toFixed(2)}`}
       />
+      <label className="block text-xs font-semibold text-slate-700">Apply payment to
+        <select value={paymentAllocation} disabled={recorded} onChange={event => setPaymentAllocation(event.target.value as "AUTO" | "DEPOSIT" | "RENT")} className="mt-1 h-10 w-full rounded-xl border bg-white px-3 text-sm">
+          <option value="AUTO">Deposit gap first, then rent</option>
+          <option value="DEPOSIT">Security deposit</option>
+          <option value="RENT">Rental amount</option>
+        </select>
+      </label>
       <input
         value={notes}
         disabled={recorded}

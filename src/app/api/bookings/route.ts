@@ -50,6 +50,7 @@ import {
   isPickupOtpTestRider,
   pickupPaymentTopUp,
 } from "@/lib/pickupPaymentRule";
+import { carriedDepositNormalization } from "@/lib/securityDepositPolicy";
 
 
 const nameRegex = /^[A-Za-z][A-Za-z\s'.-]{2,79}$/;
@@ -331,19 +332,31 @@ export async function GET(req: Request) {
     const payload = listResponseFromPage(
         bookings.map((row) => {
           const booking = row as Record<string, unknown>;
-          const paymentBooking = {
+          const paymentBooking: Record<string, unknown> = {
             ...booking,
             userPhone:
               booking.userPhone || phoneByRiderId.get(String(booking.riderId || "")) || "",
           };
+          const depositCorrection = carriedDepositNormalization(paymentBooking as Parameters<typeof carriedDepositNormalization>[0]);
+          const normalizedPaymentBooking = depositCorrection
+            ? { ...paymentBooking, ...depositCorrection }
+            : paymentBooking;
           return {
             ...redactBookingOtps(booking),
+            ...(depositCorrection || {}),
+            securityDepositPending: Math.max(0,
+              Number(normalizedPaymentBooking.securityDepositRequired ?? normalizedPaymentBooking.securityDeposit ?? 0) -
+              Math.max(
+                Number(normalizedPaymentBooking.securityDepositHeld || 0),
+                Number(normalizedPaymentBooking.securityDepositCarried || 0),
+                Number(normalizedPaymentBooking.securityDepositCollected || 0)
+              )),
             vehicleStickerCode: getVehicleStickerCode(booking),
-            pickupOtpTestMode: isPickupOtpTestRider(paymentBooking),
-            pickupPaymentMinimumMet: hasPickupPaymentMinimum(paymentBooking),
-            pickupPaymentTopUp: pickupPaymentTopUp(paymentBooking),
+            pickupOtpTestMode: isPickupOtpTestRider(normalizedPaymentBooking),
+            pickupPaymentMinimumMet: hasPickupPaymentMinimum(normalizedPaymentBooking),
+            pickupPaymentTopUp: pickupPaymentTopUp(normalizedPaymentBooking),
             scheduledDue: rentalPaymentSnapshot(
-              paymentBooking as Parameters<typeof rentalPaymentSnapshot>[0]
+              normalizedPaymentBooking as Parameters<typeof rentalPaymentSnapshot>[0]
             ).dueNow,
           };
         }),
@@ -1112,10 +1125,9 @@ switch (rentalMode) {
     );
 }
 
-// The rider-facing/contract amount is always ₹2,500. Lower historical values
-// from older clients are normalized here; any actual short collection is
-// recorded later by the payment settlement path as the refundable held amount.
-const securityDeposit = COMPANY_SECURITY_DEPOSIT;
+// Riders may choose a refundable deposit between the company minimum and
+// standard target. The chosen amount, rather than the target, gates pickup.
+const securityDeposit = requestedDeposit ?? COMPANY_SECURITY_DEPOSIT;
 const tax = gstBreakdownInclusive(rentalAmount);
 const payableAmount = money(tax.totalWithGst + securityDeposit);
 
@@ -1267,7 +1279,7 @@ pickupHubName:
 
       securityDeposit,
 
-      securityDepositRequired: COMPANY_SECURITY_DEPOSIT,
+      securityDepositRequired: securityDeposit,
 
       securityDepositHeld: 0,
       securityDepositCollected: 0,

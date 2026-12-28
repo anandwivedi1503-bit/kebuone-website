@@ -15,7 +15,7 @@ import {
 } from "@/lib/bookingPaymentProgress";
 import { queueDepositRefundIfEligible } from "@/lib/queueDepositRefund";
 import { pickupPaymentTopUp } from "@/lib/pickupPaymentRule";
-import { settleSecurityDepositAfterPayment } from "@/lib/securityDepositPolicy";
+import { carriedDepositNormalization, settleSecurityDepositAfterPayment } from "@/lib/securityDepositPolicy";
 import {
   gstOnRtoDailyPayment,
   isRentToOwnBooking,
@@ -98,6 +98,8 @@ export async function applyWalletBookingPayment(
       await rollback(session);
       return { ok: false as const, status: 404, message: "Booking not found." };
     }
+    const carriedNormalization = carriedDepositNormalization(booking.toObject());
+    if (carriedNormalization) booking.set(carriedNormalization);
 
     const rider = await findBookingRider(booking, session);
 
@@ -227,7 +229,7 @@ export async function applyWalletBookingPayment(
     const depositSettlement = settleSecurityDepositAfterPayment(
       booking.toObject() as Record<string, unknown>,
       newReceivedAmount,
-      { allowRiderPartialDeposit: true }
+      { paymentAmount: paidAmount, paymentAllocation: "AUTO" }
     );
     const pendingAmount = depositSettlement.pendingAmount;
     const settledBooking = {

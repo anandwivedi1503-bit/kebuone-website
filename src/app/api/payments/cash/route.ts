@@ -40,6 +40,9 @@ export async function POST(req: Request) {
     const bookingId = String(form.get("bookingId") || "").trim().toUpperCase();
     const amount = Number(form.get("amount"));
     const notes = String(form.get("notes") || "").trim();
+    const rawAllocation = String(form.get("paymentAllocation") || "AUTO").toUpperCase();
+    const paymentAllocation = ["AUTO", "DEPOSIT", "RENT"].includes(rawAllocation)
+      ? rawAllocation as "AUTO" | "DEPOSIT" | "RENT" : "AUTO";
     const yardManagerConfirmed = String(form.get("yardManagerConfirmed") || "") === "true";
     const photoField = form.get("photo");
     const photo = photoField instanceof File && photoField.size > 0 ? photoField : null;
@@ -106,6 +109,7 @@ export async function POST(req: Request) {
       bookingId,
       paidAmount: amount,
       collectedBy: session.username,
+      paymentAllocation,
       notes: `Yard cash receipt confirmed by ${session.username}.${notes ? ` ${notes}` : ""}`,
       ...(upload ? {
         cashHandoverPhotoPublicId: upload.publicId,

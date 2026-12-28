@@ -39,7 +39,11 @@ export async function POST(req: Request) {
     const gate = await requireAdminDashboards(...API_DASHBOARDS.yardRide);
     if (gate.error) return gate.error;
 
-    const { bookingId, endHub, rideEndOTP, batteryPercentageAtReturn } = await req.json();
+    const body = await req.json();
+    const { bookingId, endHub, rideEndOTP, batteryPercentageAtReturn } = body;
+    const staffClose = body.staffClose === true;
+    const staffCloseReason = String(body.staffCloseReason || "").trim().slice(0, 400);
+    const riderConfirmed = body.riderConfirmed === true;
     const observedReturnBattery = Number(batteryPercentageAtReturn);
     if (!endHub?.trim()) {
       return NextResponse.json(
@@ -55,9 +59,15 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!rideEndOTP) {
+    if (!staffClose && !rideEndOTP) {
       return NextResponse.json(
         { success: false, message: "Ride End OTP is required." },
+        { status: 400 }
+      );
+    }
+    if (staffClose && (!riderConfirmed || staffCloseReason.length < 5)) {
+      return NextResponse.json(
+        { success: false, message: "Confirm that the rider agreed to the return and enter a short close reason." },
         { status: 400 }
       );
     }
@@ -129,7 +139,7 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!booking.rideEndOTP) {
+    if (!staffClose && !booking.rideEndOTP) {
       await rollback(session);
       return NextResponse.json(
         {
@@ -140,7 +150,7 @@ export async function POST(req: Request) {
       );
     }
 
-    if (isOtpExpired(booking.rideEndOTPExpiry)) {
+    if (!staffClose && isOtpExpired(booking.rideEndOTPExpiry)) {
       await rollback(session);
       return NextResponse.json(
         {
@@ -151,7 +161,7 @@ export async function POST(req: Request) {
       );
     }
 
-    if (booking.rideEndOTPVerified) {
+    if (!staffClose && booking.rideEndOTPVerified) {
       await rollback(session);
       return NextResponse.json(
         { success: false, message: "Ride End OTP already used." },
@@ -159,7 +169,7 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!otpMatches(booking.rideEndOTP, rideEndOTP)) {
+    if (!staffClose && !otpMatches(booking.rideEndOTP, rideEndOTP)) {
       await rollback(session);
       return NextResponse.json(
         { success: false, message: "Invalid Ride End OTP." },
@@ -218,20 +228,22 @@ export async function POST(req: Request) {
       const lockConfirmedAt = vehicle.nexularLockUpdatedAt
         ? new Date(vehicle.nexularLockUpdatedAt).getTime()
         : 0;
+      const lockAgeMs = Date.now() - lockConfirmedAt;
       const returnDeclaredAt = booking.riderReturnedAt
         ? new Date(booking.riderReturnedAt).getTime()
         : Number.POSITIVE_INFINITY;
-      if (
-        String(vehicle.lockStatus || "") !== "Locked" ||
-        !Number.isFinite(lockConfirmedAt) ||
-        lockConfirmedAt < returnDeclaredAt
-      ) {
+      const lockReady = staffClose
+        ? String(vehicle.lockStatus || "") === "Locked" && Number.isFinite(lockConfirmedAt) && lockAgeMs >= 0 && lockAgeMs <= 5 * 60 * 1000
+        : String(vehicle.lockStatus || "") === "Locked" && Number.isFinite(lockConfirmedAt) && lockConfirmedAt >= returnDeclaredAt;
+      if (!lockReady) {
         await rollback(session);
         session = null;
         return NextResponse.json(
           {
             success: false,
-            message: "Remote-lock the Nexular scooter and wait for a live LOCKED confirmation before completing its return.",
+            message: staffClose
+              ? "Remote-lock the Nexular scooter and wait for a fresh LOCKED confirmation (within five minutes) before staff closes its return."
+              : "Remote-lock the Nexular scooter and wait for a live LOCKED confirmation before completing its return.",
           },
           { status: 409 }
         );
@@ -334,8 +346,13 @@ export async function POST(req: Request) {
     booking.rideStatus = "Completed";
     booking.endHub = endHub || booking.startHub;
     booking.currentHub = endHub || booking.startHub;
-    booking.rideEndOTPVerified = true;
-    booking.rideEndOTPVerifiedAt = new Date();
+    booking.rideEndOTPVerified = !staffClose;
+    booking.rideEndOTPVerifiedAt = staffClose ? undefined : new Date();
+    booking.rideEndCloseMethod = staffClose ? "STAFF_CONFIRMED" : "RIDER_OTP";
+    booking.rideEndClosedBy = staffClose ? String(gate.session?.username || "yard staff").slice(0, 80) : "";
+    booking.rideEndCloseReason = staffClose ? staffCloseReason : "";
+    booking.rideEndRiderConfirmedAt = staffClose ? new Date() : undefined;
+    booking.rideEndStaffClosedAt = staffClose ? new Date() : undefined;
     booking.rideEndOTP = "";
     booking.rideEndOTPExpiry = null;
 
@@ -416,8 +433,9 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       rideCompleted: true,
-      message:
-        "Scooter received. Thank you for riding with EVUDDY — we hope to see you again soon.",
+      message: staffClose
+        ? "Staff-confirmed scooter return recorded. The ride is closed and the scooter is back in yard inventory."
+        : "Scooter received. Thank you for riding with EVUDDY — we hope to see you again soon.",
       pendingAmount: pending,
       paymentStatus: booking.paymentStatus,
       expectedReturnAt: returnTiming.expectedReturnAt,

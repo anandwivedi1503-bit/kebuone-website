@@ -158,13 +158,37 @@ def main() -> None:
         x = left + col * 750
         y = top + row * 825
         page.paste(image.resize((cell_w, cell_h), Image.Resampling.LANCZOS), (x, y))
+    contact_sheet_path = args.output / "scooter-qr-stickers-contact-sheet.pdf"
+    page.save(contact_sheet_path, "PDF", resolution=300.0)
+
+    # Print-ready bundle: one sticker per A4 page, plus a one-page PDF per
+    # scooter for designers or printers that need individual files.
+    print_pages: list[Image.Image] = []
+    individual_pdf_dir = args.output / "individual-pdfs"
+    individual_pdf_dir.mkdir(parents=True, exist_ok=True)
+    for payload, _, sticker in stickers:
+        print_page = Image.new("RGB", (2480, 3508), "white")
+        print_sticker = sticker.resize((2100, 2100), Image.Resampling.LANCZOS)
+        print_page.paste(print_sticker, ((2480 - 2100) // 2, (3508 - 2100) // 2))
+        print_pages.append(print_page)
+        print_page.save(individual_pdf_dir / f"{payload}.pdf", "PDF", resolution=300.0)
+
     pdf_path = args.output / "scooter-qr-stickers.pdf"
-    page.save(pdf_path, "PDF", resolution=300.0)
+    print_pages[0].save(
+        pdf_path,
+        "PDF",
+        resolution=300.0,
+        save_all=True,
+        append_images=print_pages[1:],
+    )
 
     readme = """EVUDDY scooter QR sticker pack
 
 Each QR encodes the short EVS-### sticker ID, matching the existing EVUDDY scooter label format.
 The CSV maps each sticker ID to the chassis number in the supplied workbook.
+
+The print-ready scooter-qr-stickers.pdf has one sticker per A4 page. individual-pdfs contains
+one print-ready PDF per sticker. scooter-qr-stickers-contact-sheet.pdf is a compact overview.
 
 The workbook contains chassis numbers only. The CSV leaves vehicle ID, registration number,
 vehicle model, and current hub blank because those are required CRM inventory fields. Add each
@@ -175,8 +199,9 @@ The QR identifies the scooter after its EVS sticker code is saved on the CRM veh
 
     zip_path = args.output.with_suffix(".zip")
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for path in sorted(args.output.iterdir()):
-            archive.write(path, path.name)
+        for path in sorted(args.output.rglob("*")):
+            if path.is_file():
+                archive.write(path, path.relative_to(args.output))
 
     print(f"created={len(stickers)}")
     print(f"pdf={pdf_path}")

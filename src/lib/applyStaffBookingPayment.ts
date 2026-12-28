@@ -4,7 +4,7 @@ import { isMongoTransactionUnsupported } from "@/lib/mongoTransaction";
 
 import { validateRiderPaymentAmount } from "@/lib/bookingReserveTimeout";
 import { CGST_RATE, SGST_RATE, getBookingRemainingAmount } from "@/lib/gst";
-import { gstForRentalPayment, isDeferredRental, isPeriodicRental, rentalPaymentSnapshot } from "@/lib/rentalPaymentSchedule";
+import { gstForRentalPayment, isPeriodicRental } from "@/lib/rentalPaymentSchedule";
 import { writeAudit } from "@/lib/writeAudit";
 import { notifyBookingPayment } from "@/lib/notify/bookingNotify";
 import { findBookingRider, syncBookingRiderId } from "@/lib/findBookingRider";
@@ -14,7 +14,7 @@ import {
   nextPaymentProgress,
 } from "@/lib/bookingPaymentProgress";
 import { queueDepositRefundIfEligible } from "@/lib/queueDepositRefund";
-import { settleSecurityDepositAfterPayment } from "@/lib/securityDepositPolicy";
+import { carriedDepositNormalization, settleSecurityDepositAfterPayment } from "@/lib/securityDepositPolicy";
 import {
   gstOnRtoDailyPayment,
   isRentToOwnBooking,
@@ -52,6 +52,8 @@ export async function applyStaffBookingPayment(
     collectedBy: string;
     paymentChannel?: "Cash" | "UPI";
     bankReference?: string;
+  allowUnreferencedUpi?: boolean;
+  paymentAllocation?: "AUTO" | "DEPOSIT" | "RENT";
     notes?: string;
     cashHandoverPhotoUrl?: string;
     cashHandoverPhotoPublicId?: string;
@@ -64,8 +66,12 @@ export async function applyStaffBookingPayment(
   const collectedBy = String(input.collectedBy || "yard").trim().slice(0, 80) || "yard";
   const channel = input.paymentChannel || "Cash";
   const bankReference = String(input.bankReference || "").trim().toUpperCase();
-  if (channel === "UPI" && !/^[A-Z0-9]{8,40}$/.test(bankReference)) {
-    return { ok: false as const, status: 400, message: "Enter the bank transaction reference (8–40 letters or digits)." };
+  const allowUnreferencedUpi = channel === "UPI" && input.allowUnreferencedUpi === true;
+  if (channel === "UPI" && !allowUnreferencedUpi && !/^[A-Z0-9]{8,40}$/.test(bankReference)) {
+    return { ok: false as const, status: 400, message: "Enter the bank transaction reference, or confirm that the bank did not provide one." };
+  }
+  if (channel === "UPI" && bankReference && !/^[A-Z0-9]{8,40}$/.test(bankReference)) {
+    return { ok: false as const, status: 400, message: "Bank reference must be 8–40 letters or digits." };
   }
   const notes = String(input.notes || "").trim().slice(0, 200);
   const cashHandoverPhotoUrl = String(input.cashHandoverPhotoUrl || "").trim();
@@ -96,6 +102,9 @@ export async function applyStaffBookingPayment(
       await rollback(session);
       return { ok: false as const, status: 404, message: "Booking not found." };
     }
+
+    const carriedNormalization = carriedDepositNormalization(booking.toObject());
+    if (carriedNormalization) booking.set(carriedNormalization);
 
     const rider = await findBookingRider(booking, session);
 
@@ -133,21 +142,10 @@ export async function applyStaffBookingPayment(
       ...booking.toObject(),
       userPhone: booking.userPhone || rider.phone,
     };
-    if (isDeferredRental(pickupPaymentBooking)) {
-      const scheduledDue = rentalPaymentSnapshot(pickupPaymentBooking).dueNow;
-      if (paidAmount > scheduledDue + 0.009) {
-        await rollback(session);
-        return {
-          ok: false as const,
-          status: 400,
-          message: `Only ₹${scheduledDue.toFixed(2)} is scheduled for collection now, including any deposit top-up. Future rent stays on the rider’s selected payment schedule.`,
-        };
-      }
-    }
     const payCheck = validateRiderPaymentAmount(
       pickupPaymentBooking as Record<string, unknown>,
       paidAmount,
-      { allowAdminPartialDeposit: true }
+      { allowAdminPartialDeposit: true, allowBelowDepositForRent: input.paymentAllocation === "RENT" }
     );
     if (!payCheck.ok) {
       await rollback(session);
@@ -170,7 +168,7 @@ export async function applyStaffBookingPayment(
     const depositSettlement = settleSecurityDepositAfterPayment(
       booking.toObject() as Record<string, unknown>,
       newReceivedAmount,
-      { allowAdminPartialDeposit: true }
+      { paymentAmount: paidAmount, paymentAllocation: input.paymentAllocation || "AUTO" }
     );
     const pendingAmount = depositSettlement.pendingAmount;
     const settledBooking = {
@@ -185,7 +183,9 @@ export async function applyStaffBookingPayment(
       pendingAmount
     );
     const { paymentStatus, pickupOTP } = progress;
-    const transactionId = channel === "UPI" ? `UPI-${bankReference}` : generateCashTransactionId();
+    const transactionId = channel === "UPI"
+      ? bankReference ? `UPI-${bankReference}` : `UPI-MANUAL-${crypto.randomUUID().toUpperCase()}`
+      : generateCashTransactionId();
     const invoiceNumber = `INV-${new Date().getFullYear()}-${booking.bookingId}-${channel}-${transactionId.slice(-8)}`;
     const collectedAt = new Date();
     const taxOnPayment = isRentToOwnBooking(booking)
@@ -217,10 +217,10 @@ export async function applyStaffBookingPayment(
         : booking.rentalMode === "Rent To Own"
           ? `RTO daily receipt · day ${Number(booking.rtoInstallmentsPaid || 0) + 1} · cash at yard by ${collectedBy}`
           : `Cash collected at yard by ${collectedBy}`
-      ).slice(0, 500),
+      ).concat(channel === "UPI" && allowUnreferencedUpi ? " · bank reference unavailable; staff confirmed receipt" : "").slice(0, 500),
       collectedBy,
       collectedAt,
-      ...(channel === "Cash" ? { cashHandoverStatus: "DueToCompany" } : { gatewayResponseCode: bankReference }),
+      ...(channel === "Cash" ? { cashHandoverStatus: "DueToCompany" } : bankReference ? { gatewayResponseCode: bankReference } : {}),
       updatedBy: collectedBy,
     };
     if (session) {
@@ -424,7 +424,7 @@ export async function applyStaffBookingPayment(
           "Payments need a Mongo replica set. No money was taken. Enable replica set, then retry.",
       };
     }
-    if (channel === "UPI" && typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
+    if (channel === "UPI" && !allowUnreferencedUpi && typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
       return { ok: false as const, status: 409, message: "This bank reference is already recorded. Check Transactions." };
     }
     console.error("STAFF BOOKING PAYMENT ERROR:", error);
