@@ -18,18 +18,13 @@ function roundMoney(value: number) {
 
 export async function getOpsMoneySummary(session: AdminSessionInfo | null) {
   const notDeleted = {
-    $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
+    isDeleted: { $ne: true },
   };
   const hubs = await resolveHubScope(session);
   const bookingMatch = applyHubScope({ ...notDeleted }, hubs, [
     "currentHub",
     "startHub",
   ]);
-  bookingMatch.isLegacyDemo = REAL_OPS_BOOKING_FILTER.isLegacyDemo;
-  bookingMatch.$and = [
-    ...((bookingMatch.$and as unknown[]) || []),
-    ...REAL_OPS_BOOKING_FILTER.$and,
-  ];
   const visibleBookingIds = await Booking.distinct("bookingId", bookingMatch);
   const visibleRiderIds = await Booking.distinct("riderId", bookingMatch);
   const visibleTicketIds = visibleBookingIds.length
@@ -186,7 +181,7 @@ export async function getOpsMoneySummary(session: AdminSessionInfo | null) {
       {
         $match: {
           $or: [
-            { "bk.isLegacyDemo": { $ne: true }, bookingId: { $in: visibleBookingIds.length ? visibleBookingIds : ["__none__"] } },
+            { bookingId: { $in: visibleBookingIds.length ? visibleBookingIds : ["__none__"] } },
             { ticketId: { $in: visibleTicketIds.length ? visibleTicketIds : ["__none__"] } },
           ],
         },
@@ -311,7 +306,6 @@ export async function attachLiveBookingsByRider(rows: Array<Record<string, unkno
     rideStatus: {
       $in: ["Booked", "Reserved", "Payment Pending", "Ready For Pickup", "In Ride"],
     },
-    $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
   };
   const bookings = await Booking.find(activeBookingFilter)
     .select(

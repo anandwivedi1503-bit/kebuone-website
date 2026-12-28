@@ -33,7 +33,7 @@ export async function getYardQueue(session: AdminSessionInfo) {
   const hubs = await resolveHubScope(session);
   const scope = (extra: Record<string, unknown> = {}) =>
     applyHubScope(
-      { ...NOT_DELETED_FILTER, isLegacyDemo: { $ne: true }, ...extra },
+      { ...NOT_DELETED_FILTER, ...extra },
       hubs,
       ["currentHub", "startHub"]
     );
