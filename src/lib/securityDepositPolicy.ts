@@ -1,6 +1,5 @@
 import { money } from "@/lib/gst";
 import { COMPANY_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
-import { isDeferredRental } from "@/lib/rentalPaymentSchedule";
 
 type DepositBooking = {
   paymentDue?: unknown;
@@ -25,17 +24,21 @@ type DepositBooking = {
 
 export function getRequiredSecurityDeposit(booking: DepositBooking) {
   const configured = Number(booking.securityDepositRequired ?? booking.securityDeposit);
-  if (Number.isFinite(configured) && configured > 0) return money(configured);
-  const carried = money(booking.securityDepositCarried);
-  return carried >= 1500 ? carried : COMPANY_SECURITY_DEPOSIT;
+  return Number.isFinite(configured) && configured > 0
+    ? money(configured)
+    : COMPANY_SECURITY_DEPOSIT;
 }
 
-/** Kept as a compatibility shim for older call sites. A carried deposit is
- * credited against the renewal target; it must not silently lower the
- * configured deposit target or erase the outstanding top-up. */
-export function carriedDepositNormalization(booking: DepositBooking) {
-  void booking;
-  return {};
+/** A completed ride can release the wallet hold before a bank refund occurs.
+ * Use its collected amount for a renewal unless it was actually refunded or
+ * already transferred into another booking. */
+export function getRenewableSecurityDeposit(booking: DepositBooking) {
+  if (booking.securityDepositRefunded === true || String(booking.depositTransferredToBookingId || "").trim()) return 0;
+  const evidence = Math.max(money(booking.securityDepositCarried), money(booking.securityDepositCollected));
+  const held = booking.securityDepositHeld != null
+    ? money(booking.securityDepositHeld)
+    : evidence > 0 ? evidence : money(booking.securityDeposit);
+  return money(Math.max(held, evidence));
 }
 
 /**
@@ -48,23 +51,6 @@ export function getHeldSecurityDeposit(booking: DepositBooking) {
     return money(booking.securityDepositHeld);
   }
   return money(booking.securityDeposit);
-}
-
-/** Deposit money that may be carried into a new rental booking.
- * A completed ride releases the wallet hold before any bank refund is sent,
- * so `securityDepositHeld` can be zero while the collected deposit remains
- * available for renewal. A completed refund or an existing transfer blocks it.
- */
-export function getRenewableSecurityDeposit(booking: DepositBooking) {
-  if (
-    booking.securityDepositRefunded === true ||
-    String(booking.depositTransferredToBookingId || "").trim()
-  ) return 0;
-  return money(Math.max(
-    getHeldSecurityDeposit(booking),
-    money(booking.securityDepositCarried),
-    money(booking.securityDepositCollected)
-  ));
 }
 
 export function getRentalChargeDue(booking: DepositBooking) {
@@ -81,9 +67,9 @@ export function getRentalChargeDue(booking: DepositBooking) {
   );
 }
 
-/**
- * Payments are applied to the refundable deposit first unless the caller
- * explicitly classifies a receipt as rent. Rent does not unlock pickup.
+/** Record each receipt against its selected ledger. AUTO and DEPOSIT fill the
+ * refundable deposit gap first; RENT never counts toward that deposit. Pickup
+ * readiness is checked separately against the minimum or carried-deposit gate.
  */
 export function settleSecurityDepositAfterPayment(
   booking: DepositBooking,
@@ -103,12 +89,12 @@ export function settleSecurityDepositAfterPayment(
   const oldDue = money(booking.paymentDue);
   if (String(booking.rentalMode || "").toLowerCase() === "rent to own") {
     const pendingAmount = money(Math.max(0, oldDue - received));
-    const rtoHeld = pendingAmount <= 0.009 ? required : getHeldSecurityDeposit(booking);
+    const held = pendingAmount <= 0.009 ? required : getHeldSecurityDeposit(booking);
     return {
       paymentDue: oldDue,
       pendingAmount,
-      securityDepositHeld: rtoHeld,
-      securityDepositCollected: rtoHeld,
+      securityDepositHeld: held,
+      securityDepositCollected: held,
       securityDepositShortfall: 0,
       acceptedPartialDeposit: false,
     };
@@ -119,6 +105,8 @@ export function settleSecurityDepositAfterPayment(
     money(booking.securityDepositCollected)
   ));
   const gap = money(Math.max(0, required - existingHeld));
+  // Deposit is applied first by default so a partial upfront payment can
+  // secure pickup. Staff may explicitly classify an amount as rent instead.
   const depositPayment = options.paymentAllocation === "RENT"
     ? 0
     : Math.min(gap, paymentAmount);

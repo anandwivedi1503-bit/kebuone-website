@@ -64,8 +64,8 @@ export function nextPaymentProgress(
   };
 
   let pickupOTP: string | undefined;
-  // All rentals issue pickup OTP only after the server pickup threshold is met.
-  // For regular rentals this is rent plus deposit; the first free ride needs its deposit.
+  // Pickup OTP follows the server-side deposit gate. Rental balances may stay
+  // due under the selected daily or period-end schedule.
   if (!completed && !inRide && !booking.pickupOTPVerified && pickupReady) {
     const existing = String(booking.pickupOTP || "").trim();
     const reusable = Boolean(

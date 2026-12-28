@@ -1,6 +1,7 @@
 import { getBookingPayableAmount, money } from "@/lib/gst";
 import { isRentToOwnBooking } from "@/lib/rtoInstallmentCycle";
-import { getRequiredSecurityDeposit } from "@/lib/securityDepositPolicy";
+import { isDeferredRental } from "@/lib/rentalPaymentSchedule";
+import { COMPANY_SECURITY_DEPOSIT, MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 
 export type PickupPaymentSource = {
   rentalMode?: string;
@@ -37,13 +38,22 @@ export function isPickupOtpTestRider(booking: PickupPaymentSource) {
 }
 
 export function pickupPaymentThreshold(booking: PickupPaymentSource) {
-  if (isRentToOwnBooking(booking)) return getBookingPayableAmount(booking);
+  const totalPayable = getBookingPayableAmount(booking);
+  if (totalPayable <= 0.009) return 0;
+  if (isRentToOwnBooking(booking)) return totalPayable;
   if (isPickupOtpTestRider(booking)) return 0;
-  const requiredDeposit = getRequiredSecurityDeposit(booking);
+  const requiredDeposit = money(
+    booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT
+  );
   const actualHeld = booking.securityDepositHeld == null
     ? Math.max(money(booking.securityDepositCarried), money(booking.securityDepositCollected))
     : money(booking.securityDepositHeld);
-  return money(Math.max(0, requiredDeposit - actualHeld));
+  const depositTarget = Number(booking.securityDepositCarried || 0) > 0
+    ? requiredDeposit
+    : MINIMUM_SECURITY_DEPOSIT;
+  // Deposit is the pickup gate. Rental charges can be paid in full, partially,
+  // daily, or at the end of the selected plan period.
+  return Math.min(totalPayable, money(Math.max(0, depositTarget - actualHeld)));
 }
 
 export function pickupPaymentTopUp(booking: PickupPaymentSource) {
@@ -54,9 +64,25 @@ export function hasPickupPaymentMinimum(
   booking: PickupPaymentSource,
   receivedAmount: unknown = booking.receivedAmount
 ) {
-  if (isRentToOwnBooking(booking)) {
-    const threshold = getBookingPayableAmount(booking);
-    return money(receivedAmount) + 0.009 >= threshold;
+  const totalPayable = getBookingPayableAmount(booking);
+  const hasDepositLedger = booking.securityDepositHeld != null ||
+    money(booking.securityDepositCarried) > 0 || money(booking.securityDepositCollected) > 0;
+  if (isPickupOtpTestRider(booking)) return true;
+  // Older fully-paid bookings predate explicit deposit-ledger fields. Preserve
+  // their already-settled state; new bookings must satisfy the deposit ledger.
+  if (!hasDepositLedger && totalPayable > 0.009 && money(receivedAmount) + 0.009 >= totalPayable) return true;
+  if (Number(booking.securityDepositCarried || 0) > 0) {
+    const required = money(
+      booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT
+    );
+    const held = booking.securityDepositHeld == null
+      ? Math.max(money(booking.securityDepositCarried), money(booking.securityDepositCollected))
+      : money(booking.securityDepositHeld);
+    if (held + 0.009 < required) return false;
+    return isDeferredRental(booking) || money(receivedAmount) + 0.009 >= 1;
   }
-  return pickupPaymentThreshold(booking) <= 0.009;
+  const held = booking.securityDepositHeld == null
+    ? Math.max(money(booking.securityDepositCarried), money(booking.securityDepositCollected))
+    : money(booking.securityDepositHeld);
+  return held + 0.009 >= MINIMUM_SECURITY_DEPOSIT;
 }

@@ -17,7 +17,7 @@ import {
 } from "@/lib/bookingPaymentProgress";
 import { queueDepositRefundIfEligible } from "@/lib/queueDepositRefund";
 import { queueCancellationRefundIfPaid } from "@/lib/queueCancellationRefund";
-import { carriedDepositNormalization, settleSecurityDepositAfterPayment } from "@/lib/securityDepositPolicy";
+import { settleSecurityDepositAfterPayment } from "@/lib/securityDepositPolicy";
 import { pickupPaymentTopUp } from "@/lib/pickupPaymentRule";
 import {
   gstOnRtoDailyPayment,
@@ -98,9 +98,6 @@ export async function applyCapturedRazorpayPayment(
     if (!booking) {
       return { ok: false, status: 404, message: "Booking not found." };
     }
-    const carriedNormalization = carriedDepositNormalization(booking.toObject());
-    if (carriedNormalization) booking.set(carriedNormalization);
-
     if (booking.razorpayOrderId && booking.razorpayOrderId !== razorpayOrderId) {
       const remainingOnBooking = getBookingRemainingAmount(booking);
       if (remainingOnBooking <= 0.009) {
@@ -302,7 +299,7 @@ export async function applyCapturedRazorpayPayment(
     const invoiceNumber = `INV-${new Date().getFullYear()}-${booking.bookingId}-${paymentIds[0].slice(-8)}`;
     const taxOnPayment = isRentToOwnBooking(booking)
       ? gstOnRtoDailyPayment(paidAmount)
-      : gstForRentalPayment(booking, oldReceivedAmount, paidAmount);
+      : gstForRentalPayment(booking, oldReceivedAmount, paidAmount, "AUTO");
 
     // Atomic money ledger + booking balance (OTP-on-partial stays via nextPaymentProgress).
     let updatedBooking: typeof booking | null = null;

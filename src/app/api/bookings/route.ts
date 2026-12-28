@@ -50,7 +50,6 @@ import {
   isPickupOtpTestRider,
   pickupPaymentTopUp,
 } from "@/lib/pickupPaymentRule";
-import { carriedDepositNormalization } from "@/lib/securityDepositPolicy";
 
 
 const nameRegex = /^[A-Za-z][A-Za-z\s'.-]{2,79}$/;
@@ -337,26 +336,21 @@ export async function GET(req: Request) {
             userPhone:
               booking.userPhone || phoneByRiderId.get(String(booking.riderId || "")) || "",
           };
-          const depositCorrection = carriedDepositNormalization(paymentBooking as Parameters<typeof carriedDepositNormalization>[0]);
-          const normalizedPaymentBooking = depositCorrection
-            ? { ...paymentBooking, ...depositCorrection }
-            : paymentBooking;
           return {
             ...redactBookingOtps(booking),
-            ...(depositCorrection || {}),
             securityDepositPending: Math.max(0,
-              Number(normalizedPaymentBooking.securityDepositRequired ?? normalizedPaymentBooking.securityDeposit ?? 0) -
+              Number(paymentBooking.securityDepositRequired ?? paymentBooking.securityDeposit ?? 0) -
               Math.max(
-                Number(normalizedPaymentBooking.securityDepositHeld || 0),
-                Number(normalizedPaymentBooking.securityDepositCarried || 0),
-                Number(normalizedPaymentBooking.securityDepositCollected || 0)
+                Number(paymentBooking.securityDepositHeld || 0),
+                Number(paymentBooking.securityDepositCarried || 0),
+                Number(paymentBooking.securityDepositCollected || 0)
               )),
             vehicleStickerCode: getVehicleStickerCode(booking),
-            pickupOtpTestMode: isPickupOtpTestRider(normalizedPaymentBooking),
-            pickupPaymentMinimumMet: hasPickupPaymentMinimum(normalizedPaymentBooking),
-            pickupPaymentTopUp: pickupPaymentTopUp(normalizedPaymentBooking),
+            pickupOtpTestMode: isPickupOtpTestRider(paymentBooking),
+            pickupPaymentMinimumMet: hasPickupPaymentMinimum(paymentBooking),
+            pickupPaymentTopUp: pickupPaymentTopUp(paymentBooking),
             scheduledDue: rentalPaymentSnapshot(
-              normalizedPaymentBooking as Parameters<typeof rentalPaymentSnapshot>[0]
+              paymentBooking as Parameters<typeof rentalPaymentSnapshot>[0]
             ).dueNow,
           };
         }),

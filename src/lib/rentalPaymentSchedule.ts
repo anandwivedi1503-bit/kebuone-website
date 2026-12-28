@@ -22,6 +22,7 @@ type ScheduleBooking = {
   securityDepositRequired?: unknown;
   securityDepositHeld?: unknown;
   securityDepositCarried?: unknown;
+  securityDepositShortfall?: unknown;
   receivedAmount?: unknown;
   rateApplied?: unknown;
   totalAmount?: unknown;
@@ -29,6 +30,7 @@ type ScheduleBooking = {
 };
 
 export function isLegacyPartialRentalDeposit(booking: ScheduleBooking) {
+  if (booking.securityDepositShortfall !== undefined && booking.securityDepositShortfall !== null) return false;
   const required = money(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT);
   const held = money(booking.securityDepositHeld ?? booking.securityDeposit);
   const minimum = Math.min(required, MINIMUM_SECURITY_DEPOSIT);
@@ -79,8 +81,13 @@ export function rentalPaymentSnapshot(booking: ScheduleBooking, now = Date.now()
   const chargedDays = Math.max(0, completedDays - freeDays);
   const rent = money(Math.max(0, total - deposit));
   const accrued = paidDays ? money(rent * chargedDays / paidDays) : 0;
-  const depositDue = deposit;
-  const dueNow = Math.min(remaining, money(Math.max(0, depositDue + accrued - received)));
+  const carried = money(booking.securityDepositCarried);
+  const held = money(booking.securityDepositHeld ?? booking.securityDeposit);
+  const depositPaidThisBooking = money(Math.max(0, held - carried));
+  const depositDue = money(Math.max(0, deposit - depositPaidThisBooking));
+  const rentPaid = money(Math.max(0, received - depositPaidThisBooking));
+  const rentDueNow = money(Math.max(0, accrued - rentPaid));
+  const dueNow = Math.min(remaining, money(depositDue + rentDueNow));
   const nextDay = Math.min(days, (Math.floor(elapsed / interval) + 1) * interval);
   const nextDueAt = Number.isFinite(start) && elapsed < days && rent > accrued
     ? new Date(start + nextDay * 86400000).toISOString() : null;
@@ -124,16 +131,22 @@ export function isPeriodicRental(booking: ScheduleBooking) {
 }
 
 // For deferred rentals the deposit is collected first and is not taxable rent.
-export function gstForRentalPayment(booking: ScheduleBooking, previousReceived: unknown, paidNow: unknown) {
+export function gstForRentalPayment(booking: ScheduleBooking, previousReceived: unknown, paidNow: unknown,
+  paymentAllocation: "AUTO" | "DEPOSIT" | "RENT" = "AUTO") {
   if (!isDeferredRental(booking)) {
     return gstShareForPayment({ rentalAmount: booking.rateApplied || booking.totalAmount,
       gstAmount: booking.gstAmount, previousReceived, paidNow });
   }
-  const deposit = scheduledRentalDeposit(booking, money(booking.paymentDue));
+  const requiredDeposit = money(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT);
+  const carried = money(booking.securityDepositCarried);
+  const held = money(booking.securityDepositHeld ?? booking.securityDeposit);
+  const depositGap = money(Math.max(0, requiredDeposit - Math.max(carried, held)));
+  const depositPaidNow = paymentAllocation === "RENT" ? 0 : Math.min(depositGap, money(paidNow));
   const previous = money(previousReceived);
   const paid = money(paidNow);
-  const previousRent = money(Math.max(0, previous - deposit));
-  const paidRent = money(Math.max(0, previous + paid - deposit) - previousRent);
+  const depositPaidBefore = money(Math.max(0, held - carried));
+  const previousRent = money(Math.max(0, previous - depositPaidBefore));
+  const paidRent = money(Math.max(0, paid - depositPaidNow));
   return gstShareForPayment({ rentalAmount: booking.rateApplied || booking.totalAmount,
     gstAmount: booking.gstAmount, previousReceived: previousRent, paidNow: paidRent });
 }

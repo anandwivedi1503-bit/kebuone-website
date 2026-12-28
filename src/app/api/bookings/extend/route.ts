@@ -7,7 +7,6 @@ import { API_DASHBOARDS } from "@/lib/adminCan";
 import { connectDB } from "@/lib/mongodb";
 import { getManagedRentalCatalog } from "@/lib/managedRentalCatalog";
 import { renewalQuote } from "@/lib/rentalRenewal";
-import { carriedDepositNormalization } from "@/lib/securityDepositPolicy";
 import { rentalEndAtStart, rentalUnitLimit } from "@/lib/rentalSchedule";
 import { money } from "@/lib/gst";
 import { MINIMUM_SECURITY_DEPOSIT, COMPANY_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
@@ -32,8 +31,6 @@ export async function POST(req: Request) {
     session.startTransaction();
     const booking = await Booking.findOne({ bookingId, isDeleted: { $ne: true } }).session(session);
     if (!booking) throw new Error("Booking not found.");
-    const carryCorrection = carriedDepositNormalization(booking.toObject());
-    if (carryCorrection) booking.set(carryCorrection);
     if (!staffCanAccessBooking(gate.session, booking)) {
       await session.abortTransaction();
       await session.endSession();

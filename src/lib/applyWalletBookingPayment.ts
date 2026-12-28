@@ -15,7 +15,7 @@ import {
 } from "@/lib/bookingPaymentProgress";
 import { queueDepositRefundIfEligible } from "@/lib/queueDepositRefund";
 import { pickupPaymentTopUp } from "@/lib/pickupPaymentRule";
-import { carriedDepositNormalization, settleSecurityDepositAfterPayment } from "@/lib/securityDepositPolicy";
+import { settleSecurityDepositAfterPayment } from "@/lib/securityDepositPolicy";
 import {
   gstOnRtoDailyPayment,
   isRentToOwnBooking,
@@ -98,9 +98,6 @@ export async function applyWalletBookingPayment(
       await rollback(session);
       return { ok: false as const, status: 404, message: "Booking not found." };
     }
-    const carriedNormalization = carriedDepositNormalization(booking.toObject());
-    if (carriedNormalization) booking.set(carriedNormalization);
-
     const rider = await findBookingRider(booking, session);
 
     if (!rider) {
@@ -246,7 +243,7 @@ export async function applyWalletBookingPayment(
     const { paymentStatus, rideStatus, pickupOTP } = progress;
     const taxOnPayment = isRentToOwnBooking(booking)
       ? gstOnRtoDailyPayment(paidAmount)
-      : gstForRentalPayment(booking, oldReceivedAmount, paidAmount);
+      : gstForRentalPayment(booking, oldReceivedAmount, paidAmount, "AUTO");
     const transactionId = generateWalletTransactionId();
     const invoiceNumber = `INV-${new Date().getFullYear()}-${booking.bookingId}-W-${transactionId.slice(-8)}`;
 

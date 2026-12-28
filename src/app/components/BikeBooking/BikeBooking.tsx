@@ -3464,7 +3464,7 @@ text-[#0F172A]
         : securityDepositPending > 0.009
           ? firstRideDiscountApplied
             ? `The minimum refundable deposit is received. Pickup OTP is being prepared; ${formatINR(securityDepositPending)} remains to the target.`
-            : `The full rental charge and minimum deposit are covered. Pickup OTP is being prepared; ${formatINR(securityDepositPending)} remains to the deposit target.`
+            : `The pickup deposit minimum is covered. Rent can follow your selected payment schedule; ${formatINR(securityDepositPending)} remains to the deposit target.`
           : "The booking amount is paid. Pickup OTP is being prepared."
       : bookingDone
         ? paidAmount > 0.009 && pickupPaymentBounds.firstPayment

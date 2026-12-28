@@ -14,7 +14,7 @@ import {
   nextPaymentProgress,
 } from "@/lib/bookingPaymentProgress";
 import { queueDepositRefundIfEligible } from "@/lib/queueDepositRefund";
-import { carriedDepositNormalization, settleSecurityDepositAfterPayment } from "@/lib/securityDepositPolicy";
+import { settleSecurityDepositAfterPayment } from "@/lib/securityDepositPolicy";
 import {
   gstOnRtoDailyPayment,
   isRentToOwnBooking,
@@ -103,9 +103,6 @@ export async function applyStaffBookingPayment(
       return { ok: false as const, status: 404, message: "Booking not found." };
     }
 
-    const carriedNormalization = carriedDepositNormalization(booking.toObject());
-    if (carriedNormalization) booking.set(carriedNormalization);
-
     const rider = await findBookingRider(booking, session);
 
     if (!rider) {
@@ -168,7 +165,7 @@ export async function applyStaffBookingPayment(
     const depositSettlement = settleSecurityDepositAfterPayment(
       booking.toObject() as Record<string, unknown>,
       newReceivedAmount,
-      { paymentAmount: paidAmount, paymentAllocation: input.paymentAllocation || "AUTO" }
+      { allowAdminPartialDeposit: true, paymentAmount: paidAmount, paymentAllocation: input.paymentAllocation || "AUTO" }
     );
     const pendingAmount = depositSettlement.pendingAmount;
     const settledBooking = {
@@ -190,7 +187,7 @@ export async function applyStaffBookingPayment(
     const collectedAt = new Date();
     const taxOnPayment = isRentToOwnBooking(booking)
       ? gstOnRtoDailyPayment(paidAmount)
-      : gstForRentalPayment(booking, oldReceivedAmount, paidAmount);
+      : gstForRentalPayment(booking, oldReceivedAmount, paidAmount, input.paymentAllocation || "AUTO");
 
     const cashTxn = {
       transactionId,
