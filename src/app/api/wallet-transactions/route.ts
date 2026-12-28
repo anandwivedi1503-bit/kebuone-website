@@ -64,7 +64,7 @@ export async function GET(req: Request) {
         ?.trim();
 
     const realBookingFilter = applyHubScope(
-      { isDeleted: { $ne: true }, ...REAL_OPS_BOOKING_FILTER },
+      { ...REAL_OPS_BOOKING_FILTER },
       await resolveHubScope(gate.session),
       ["currentHub", "startHub"]
     );

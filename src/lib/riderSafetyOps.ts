@@ -57,7 +57,6 @@ export async function listRiderSafetyForAdmin(
   const filter: Record<string, unknown> = applyHubScope(
     {
       ...NOT_DELETED_FILTER,
-      isLegacyDemo: { $ne: true },
       rideStatus: "In Ride",
       rentalMode: { $ne: "Rent To Own" },
       $or: [

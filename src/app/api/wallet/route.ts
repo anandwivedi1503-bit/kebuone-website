@@ -105,7 +105,6 @@ export async function GET(req: Request) {
       "riderId",
       applyHubScope(
         {
-          isDeleted: { $ne: true },
           ...REAL_OPS_BOOKING_FILTER,
         },
         await resolveHubScope(gate.session),

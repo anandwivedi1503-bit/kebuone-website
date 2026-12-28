@@ -34,7 +34,7 @@ async function getOwnedBooking(req: Request, bookingId: string) {
     $and: [
       bookingBelongsToRiderFilter(rider),
       NOT_DELETED_FILTER,
-      { bookingId: bookingId.toUpperCase(), isLegacyDemo: { $ne: true } },
+      { bookingId: bookingId.toUpperCase() },
     ],
   });
   if (!booking) return { ok: false as const, status: 404, message: "Booking not found for this rider." };
@@ -57,7 +57,6 @@ export async function GET(req: Request) {
       if (bookingBlock) return bookingBlock;
       const booking = await Booking.findOne({
         bookingId,
-        isDeleted: { $ne: true },
         ...REAL_OPS_BOOKING_FILTER,
       }).select("bookingId completedAt");
       if (!booking) return NextResponse.json({ success: false, message: "Booking not found." }, { status: 404 });

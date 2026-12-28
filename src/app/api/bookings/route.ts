@@ -218,12 +218,9 @@ export async function GET(req: Request) {
     const parsed = parseListQuery(req);
     const { page, limit, skip, cursor, q, rideStatus, paymentStatus, rentalMode } = parsed;
     const filter: Record<string, unknown> = {
-  $or: [
-    { isDeleted: false },
-    { isDeleted: { $exists: false } },
-  ],
-  ...REAL_OPS_BOOKING_FILTER,
-};
+      ...NOT_DELETED_FILTER,
+      ...REAL_OPS_BOOKING_FILTER,
+    };
     if (rideStatus) filter.rideStatus = rideStatus;
     if (paymentStatus) filter.paymentStatus = paymentStatus;
     if (rentalMode) filter.rentalMode = rentalMode;
