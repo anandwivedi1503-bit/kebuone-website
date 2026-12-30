@@ -106,6 +106,7 @@ function bookingClientPayload(booking: {
   securityDepositRequired?: number;
   securityDepositHeld?: number;
   securityDepositCollected?: number;
+  securityDepositCarried?: number;
   securityDepositPending?: number;
   securityDepositAccepted?: boolean;
   securityDepositShortfall?: number;

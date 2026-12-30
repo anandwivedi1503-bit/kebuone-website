@@ -21,6 +21,7 @@ type ScheduleBooking = {
   securityDeposit?: unknown;
   securityDepositRequired?: unknown;
   securityDepositHeld?: unknown;
+  securityDepositCollected?: unknown;
   securityDepositCarried?: unknown;
   securityDepositShortfall?: unknown;
   securityDepositAccepted?: unknown;
