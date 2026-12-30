@@ -115,6 +115,8 @@ type Rider = {
   securityDepositHeld?: number | null;
   securityDepositCollected?: number | null;
   securityDepositPending?: number | null;
+  securityDepositShortfall?: number | null;
+  securityDepositAccepted?: boolean;
   securityDepositRefunded?: boolean;
 };
 
@@ -316,6 +318,10 @@ function normalizeRider(
     securityDepositPending: value?.securityDepositPending == null
       ? null
       : Number(value.securityDepositPending),
+    securityDepositShortfall: value?.securityDepositShortfall == null
+      ? null
+      : Number(value.securityDepositShortfall),
+    securityDepositAccepted: value?.securityDepositAccepted === true,
     securityDepositRefunded: value?.securityDepositRefunded === true,
   };
 }
@@ -1076,7 +1082,8 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
                   <div className="mt-3 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-xs text-emerald-950">
                     <p className="font-bold">Latest booking · {rider.latestBookingId} · {rider.latestBookingStatus || "—"}</p>
                     <p className="mt-1">Deposit target ₹{Number(rider.securityDepositRequired || 0).toLocaleString("en-IN")} · collected ₹{Number(rider.securityDepositCollected || 0).toLocaleString("en-IN")} · held ₹{Number(rider.securityDepositHeld || 0).toLocaleString("en-IN")}</p>
-                    <p className="mt-1 font-semibold">Pending to target ₹{Number(rider.securityDepositPending || 0).toLocaleString("en-IN")}{rider.securityDepositRefunded ? " · collected deposit refunded" : ""}</p>
+                    <p className="mt-1 font-semibold">Pending to pickup minimum ₹{Number(rider.securityDepositPending || 0).toLocaleString("en-IN")}{rider.securityDepositRefunded ? " · collected deposit refunded" : ""}</p>
+                    {rider.securityDepositAccepted && Number(rider.securityDepositShortfall || 0) > 0 ? <p className="mt-1 text-slate-500">Below ₹2,500 target · ₹{Number(rider.securityDepositShortfall || 0).toLocaleString("en-IN")} · accepted, not due</p> : null}
                   </div>
                 ) : null}
                 <details className="mt-3 rounded-xl bg-slate-50 p-3">
@@ -1316,7 +1323,8 @@ export default function KYCDashboard({ canOpenUsers = false }: { canOpenUsers?: 
                           <div className="min-w-[150px]">
                             <div className="font-bold text-slate-800">{rider.latestBookingId} · {rider.latestBookingStatus}</div>
                             <div className="mt-1 text-slate-600">Collected ₹{Number(rider.securityDepositCollected || 0).toLocaleString("en-IN")} · held ₹{Number(rider.securityDepositHeld || 0).toLocaleString("en-IN")}</div>
-                            <div className="font-semibold text-amber-700">Pending ₹{Number(rider.securityDepositPending || 0).toLocaleString("en-IN")}{rider.securityDepositRefunded ? " · refunded" : ""}</div>
+                            <div className="font-semibold text-amber-700">Pending to pickup minimum ₹{Number(rider.securityDepositPending || 0).toLocaleString("en-IN")}{rider.securityDepositRefunded ? " · refunded" : ""}</div>
+                            {rider.securityDepositAccepted && Number(rider.securityDepositShortfall || 0) > 0 ? <div className="text-slate-500">Below target ₹{Number(rider.securityDepositShortfall || 0).toLocaleString("en-IN")} · accepted</div> : null}
                           </div>
                         ) : <span className="text-slate-400">No active booking</span>}
                       </td>

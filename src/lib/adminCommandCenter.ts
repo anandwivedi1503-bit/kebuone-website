@@ -1,6 +1,7 @@
 import { parseOpsQuery, universalOpsSearch, type OpsHit } from "@/lib/opsSearch";
 import { connectDB } from "@/lib/mongodb";
 import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
+import { REAL_OPS_BOOKING_FILTER } from "@/lib/realOpsBookings";
 import { REVENUE_TRANSACTION_TYPES } from "@/lib/opsRevenue";
 import { sessionHasAnyDashboard, type AdminSessionInfo } from "@/lib/adminAuth";
 import { API_DASHBOARDS } from "@/lib/adminCan";
@@ -93,7 +94,7 @@ async function buildAdminCommandCenter(session: AdminSessionInfo) {
 
   const hubCodes = await resolveHubScope(session);
   const bookingFilter = applyHubScope(
-    { ...NOT_DELETED_FILTER },
+    { ...NOT_DELETED_FILTER, ...REAL_OPS_BOOKING_FILTER },
     hubCodes,
     ["currentHub", "startHub"]
   );

@@ -90,6 +90,7 @@ export async function POST(req: Request) {
       ? COMPANY_SECURITY_DEPOSIT
       : requestedDeposit ?? COMPANY_SECURITY_DEPOSIT;
     const depositShortfall = Math.max(0, Number((requiredDeposit - carriedDeposit).toFixed(2)));
+    const depositAccepted = carriedDeposit >= MINIMUM_SECURITY_DEPOSIT;
     const bookingId = await nextBookingId("BK", session);
     const refunds = await Refund.find(depositRefundFilter(previousId)).session(session);
     if (refunds.some(r => ["PROCESSING", "REFUNDED"].includes(r.refundStatus) || r.razorpayRefundId || r.razorpayRefunds?.length || r.processedAt))
@@ -105,7 +106,7 @@ export async function POST(req: Request) {
     const vehicle = await Vehicle.findOneAndUpdate({ vehicleId: previous.vehicleId,
       vehicleStatus: { $in: ["Available", "available"] }, currentBookingId: { $in: ["", null] },
       assignedRider: { $in: ["", null] }, isActive: { $ne: false }, isDeleted: { $ne: true },
-    }, { $set: { vehicleStatus: depositShortfall > 0 ? "Booked" : "Ready For Pickup", assignedRider: rider.riderId, currentRiderId: rider.riderId, currentBookingId: bookingId } }, { new: true, session });
+    }, { $set: { vehicleStatus: depositAccepted ? "Ready For Pickup" : "Booked", assignedRider: rider.riderId, currentRiderId: rider.riderId, currentBookingId: bookingId } }, { new: true, session });
     if (!vehicle) throw new Error("The previous scooter is no longer available at the yard.");
     const riderClaim = await Rider.updateOne({ _id: rider._id, activeRide: { $ne: true }, currentBookingId: { $in: ["", null] }, bookingEnabled: true },
       { $set: { currentBookingId: bookingId } }, { session });
@@ -118,7 +119,8 @@ export async function POST(req: Request) {
     const now = new Date();
     const end = rentalEndAtStart(now, quote.mode, undefined, undefined, quote.units)!;
     const deferredPaymentMode = quote.mode === "Daily" ? "DAILY" : "PERIOD_END";
-    const pickupOTP = depositShortfall <= 0 ? generateSixDigitOtp() : "";
+    const pickupOTP = depositAccepted ? generateSixDigitOtp() : "";
+    const payable = money(quote.rentalTotal + (depositAccepted ? 0 : requiredDeposit));
     await Booking.create([{
       bookingId, bookingRequestId: crypto.randomUUID(), riderId: rider.riderId, userId: rider._id,
       userName: rider.fullName, userPhone: rider.phone, userEmail: rider.email,
@@ -135,11 +137,12 @@ export async function POST(req: Request) {
       weeklyRate: quote.plan.rates.Weekly, monthlyRate: quote.plan.rates.Monthly,
       rentalStartDate: now, rentalEndDate: end, rateApplied: quote.tax.taxableAmount,
       totalAmount: quote.tax.taxableAmount, gstAmount: quote.tax.gstAmount, cgstAmount: quote.tax.cgstAmount,
-      sgstAmount: quote.tax.sgstAmount, paymentDue: quote.rentalTotal + depositShortfall, pendingAmount: quote.rentalTotal + depositShortfall,
-      receivedAmount: 0, paymentStatus: "Pending", rideStatus: depositShortfall > 0 ? "Booked" : "Ready For Pickup", firstRideFree: false,
+      sgstAmount: quote.tax.sgstAmount, paymentDue: payable, pendingAmount: payable,
+      receivedAmount: 0, paymentStatus: "Pending", rideStatus: depositAccepted ? "Ready For Pickup" : "Booked", firstRideFree: false,
       pickupOTP, pickupOTPExpiry: pickupOTP ? pickupOtpExpiry(now) : null, pickupOTPVerified: false,
       securityDeposit: requiredDeposit, securityDepositRequired: requiredDeposit, securityDepositHeld: carriedDeposit,
       securityDepositCollected: carriedDeposit, securityDepositCarried: carriedDeposit, securityDepositShortfall: depositShortfall,
+      securityDepositAccepted: depositAccepted,
       depositOriginBookingId: previous.depositOriginBookingId || previousId, renewedFromBookingId: previousId,
       securityDepositHoldReleased: false,
     }], { session });
@@ -158,8 +161,8 @@ export async function POST(req: Request) {
     await session.endSession();
     session = null;
     return NextResponse.json({ success: true, bookingId, pickupOTP: pickupOTP || undefined,
-      message: depositShortfall > 0
-        ? `Renewal reserved. Collect the ₹${depositShortfall.toFixed(2)} deposit top-up before pickup; rent is due at the selected period end.`
+      message: !depositAccepted
+        ? `Renewal reserved. Collect the refundable deposit before pickup; rent is due at the selected period end.`
         : "Renewal reserved. The existing deposit is carried forward; rent is due at the selected period end." });
   } catch (error) {
     if (session) { try { await session.abortTransaction(); } catch {} await session.endSession(); }

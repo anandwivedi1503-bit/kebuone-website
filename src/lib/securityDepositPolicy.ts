@@ -1,5 +1,5 @@
 import { money } from "@/lib/gst";
-import { COMPANY_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
+import { COMPANY_SECURITY_DEPOSIT, MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 
 type DepositBooking = {
   paymentDue?: unknown;
@@ -14,6 +14,7 @@ type DepositBooking = {
   securityDepositCarried?: unknown;
   securityDepositCollected?: unknown;
   securityDepositShortfall?: unknown;
+  securityDepositAccepted?: unknown;
   securityDepositRefunded?: unknown;
   securityDepositHoldReleased?: unknown;
   depositTransferredToBookingId?: unknown;
@@ -50,7 +51,16 @@ export function getHeldSecurityDeposit(booking: DepositBooking) {
   if (booking.securityDepositHeld !== undefined && booking.securityDepositHeld !== null) {
     return money(booking.securityDepositHeld);
   }
+  const collected = money(booking.securityDepositCollected);
+  if (collected > 0.009) return collected;
   return money(booking.securityDeposit);
+}
+
+export function getSecurityDepositPending(booking: DepositBooking) {
+  const required = getRequiredSecurityDeposit(booking);
+  const minimum = Math.min(required, MINIMUM_SECURITY_DEPOSIT);
+  const held = Math.max(getHeldSecurityDeposit(booking), money(booking.securityDepositCarried));
+  return held + 0.009 >= minimum ? 0 : money(Math.max(0, minimum - held));
 }
 
 export function getRentalChargeDue(booking: DepositBooking) {
@@ -86,6 +96,7 @@ export function settleSecurityDepositAfterPayment(
   const received = money(receivedAmount);
   const paymentAmount = money(options.paymentAmount ?? received);
   const required = getRequiredSecurityDeposit(booking);
+  const minimum = Math.min(required, MINIMUM_SECURITY_DEPOSIT);
   const oldDue = money(booking.paymentDue);
   if (String(booking.rentalMode || "").toLowerCase() === "rent to own") {
     const pendingAmount = money(Math.max(0, oldDue - received));
@@ -96,6 +107,9 @@ export function settleSecurityDepositAfterPayment(
       securityDepositHeld: held,
       securityDepositCollected: held,
       securityDepositShortfall: 0,
+      securityDepositAccepted: pendingAmount <= 0.009,
+      depositPaymentAmount: 0,
+      rentalPaymentAmount: paymentAmount,
       acceptedPartialDeposit: false,
     };
   }
@@ -105,18 +119,38 @@ export function settleSecurityDepositAfterPayment(
     money(booking.securityDepositCollected)
   ));
   const gap = money(Math.max(0, required - existingHeld));
-  // Deposit is applied first by default so a partial upfront payment can
-  // secure pickup. Staff may explicitly classify an amount as rent instead.
+  const previouslyAccepted = booking.securityDepositAccepted === true;
+  const wasAlreadyAtPickupMinimum = existingHeld + 0.009 >= minimum;
+  // AUTO fills the selected deposit target during the initial payment. Once
+  // the company has accepted a deposit at/above the pickup minimum, later
+  // AUTO receipts go to rent. Staff can still explicitly top up the deposit.
   const depositPayment = options.paymentAllocation === "RENT"
     ? 0
-    : Math.min(gap, paymentAmount);
+    : options.paymentAllocation === "DEPOSIT"
+      ? Math.min(gap, paymentAmount)
+      : wasAlreadyAtPickupMinimum
+        ? 0
+        : Math.min(gap, paymentAmount);
   const held = money(Math.min(required, existingHeld + depositPayment));
+  const accepted = held + 0.009 >= minimum;
+  const targetGap = money(Math.max(0, required - held));
+  const dueAfterAcceptance = accepted && !previouslyAccepted
+    ? Math.max(0, oldDue - targetGap)
+    : oldDue;
+  const paymentDue = previouslyAccepted && options.paymentAllocation === "DEPOSIT"
+    ? money(dueAfterAcceptance + depositPayment)
+    : money(dueAfterAcceptance);
+  const carried = money(booking.securityDepositCarried);
+  const actualDepositPayment = options.paymentAllocation === "RENT" ? 0 : Math.min(paymentAmount, depositPayment);
   return {
-    paymentDue: oldDue,
-    pendingAmount: money(Math.max(0, oldDue - received)),
+    paymentDue,
+    pendingAmount: money(Math.max(0, paymentDue - received)),
     securityDepositHeld: held,
     securityDepositCollected: Math.max(money(booking.securityDepositCollected), held),
-    securityDepositShortfall: money(Math.max(0, required - held)),
-    acceptedPartialDeposit: held + 0.009 < required,
+    securityDepositShortfall: targetGap,
+    securityDepositAccepted: accepted,
+    depositPaymentAmount: actualDepositPayment,
+    rentalPaymentAmount: money(Math.max(0, paymentAmount - actualDepositPayment)),
+    acceptedPartialDeposit: accepted && targetGap > 0.009,
   };
 }

@@ -1,5 +1,6 @@
 import type { AdminSessionInfo } from "@/lib/adminAuth";
 import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
+import { REAL_OPS_BOOKING_FILTER } from "@/lib/realOpsBookings";
 import Booking from "@/models/Booking";
 import Hub from "@/models/Hub";
 
@@ -181,7 +182,7 @@ export async function scopedBookingIds(session: AdminSessionInfo | null) {
   if (!hubs.length) return [];
   const ids = await Booking.distinct(
     "bookingId",
-    applyHubScope({ ...NOT_DELETED_FILTER }, hubs, ["currentHub", "startHub"])
+    applyHubScope({ ...NOT_DELETED_FILTER, ...REAL_OPS_BOOKING_FILTER }, hubs, ["currentHub", "startHub"])
   );
   return ids.map((id) => String(id || "").trim()).filter(Boolean);
 }

@@ -552,6 +552,9 @@ dropLongitude: {
       min: 0,
     },
 
+    /** Company accepted the held deposit at or above the pickup minimum. */
+    securityDepositAccepted: { type: Boolean, default: false },
+
     firstRideFree: {
       type: Boolean,
       default: false,

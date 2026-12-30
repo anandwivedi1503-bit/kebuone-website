@@ -289,6 +289,7 @@ export async function applyCapturedRazorpayPayment(
       paymentDue: depositSettlement.paymentDue,
       securityDepositHeld: depositSettlement.securityDepositHeld,
       securityDepositShortfall: depositSettlement.securityDepositShortfall,
+      securityDepositAccepted: depositSettlement.securityDepositAccepted,
     };
     const progress = nextPaymentProgress(
       settledBooking,
@@ -313,6 +314,9 @@ export async function applyCapturedRazorpayPayment(
               userId: String(booking.userId || booking.userPhone || "Rider"),
               userName: booking.userName || "Rider",
               amount: paidAmount,
+              securityDepositAmount: depositSettlement.depositPaymentAmount,
+              rentalAmount: depositSettlement.rentalPaymentAmount,
+              paymentAllocation: "AUTO",
               gstAmount: taxOnPayment.gstAmount,
               cgstAmount: taxOnPayment.cgstAmount,
               sgstAmount: taxOnPayment.sgstAmount,
@@ -351,6 +355,7 @@ export async function applyCapturedRazorpayPayment(
               securityDepositHeld: depositSettlement.securityDepositHeld,
               securityDepositCollected: Number(booking.securityDepositCarried || 0) > 0 ? Number(depositSettlement.securityDepositCollected || 0) : Math.max(Number(booking.securityDepositCollected || 0), depositSettlement.securityDepositHeld),
               securityDepositShortfall: depositSettlement.securityDepositShortfall,
+              securityDepositAccepted: depositSettlement.securityDepositAccepted,
               paymentMode: "Razorpay",
               paymentDate: new Date(),
               paymentVerifiedAt: new Date(),

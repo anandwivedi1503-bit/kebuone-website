@@ -140,8 +140,8 @@ export default function CashCollectForm({
       />
       <label className="block text-xs font-semibold text-slate-700">Apply payment to
         <select value={paymentAllocation} disabled={recorded} onChange={event => setPaymentAllocation(event.target.value as "AUTO" | "DEPOSIT" | "RENT")} className="mt-1 h-10 w-full rounded-xl border bg-white px-3 text-sm">
-          <option value="AUTO">Deposit gap first, then rent</option>
-          <option value="DEPOSIT">Security deposit</option>
+          <option value="AUTO">Deposit until accepted, then rent</option>
+          <option value="DEPOSIT">Security deposit / optional top-up</option>
           <option value="RENT">Rental amount</option>
         </select>
       </label>

@@ -21,7 +21,7 @@ export async function getOpsMoneySummary(session: AdminSessionInfo | null) {
     isDeleted: { $ne: true },
   };
   const hubs = await resolveHubScope(session);
-  const bookingMatch = applyHubScope({ ...notDeleted }, hubs, [
+  const bookingMatch = applyHubScope({ ...notDeleted, ...REAL_OPS_BOOKING_FILTER }, hubs, [
     "currentHub",
     "startHub",
   ]);

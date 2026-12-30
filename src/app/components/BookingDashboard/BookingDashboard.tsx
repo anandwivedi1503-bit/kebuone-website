@@ -1369,7 +1369,7 @@ booking.actualRideEnd
 <div className="font-semibold">Held {rupees(booking.securityDepositHeld ?? booking.securityDeposit)}</div>
 <div className="text-[10px] text-slate-500">Target {rupees(booking.securityDepositRequired ?? booking.securityDeposit)}</div>
 {Number(booking.securityDepositShortfall || 0) > 0 ? (
-  <div className="text-[10px] font-semibold text-amber-700">Gap {rupees(booking.securityDepositShortfall)}</div>
+  <div className="text-[10px] font-semibold text-amber-700">Below target · not due after acceptance {rupees(booking.securityDepositShortfall)}</div>
 ) : null}
 </td>
 
@@ -1788,7 +1788,7 @@ onClick={()=>{
 <tr><td>Pending</td><td>₹${money(selectedBooking.pendingAmount).toLocaleString("en-IN")}</td></tr>
 <tr><td>Deposit required</td><td>₹${money(selectedBooking.securityDepositRequired ?? selectedBooking.securityDeposit).toLocaleString("en-IN")}</td></tr>
 <tr><td>Deposit actually held</td><td>₹${money(selectedBooking.securityDepositHeld ?? selectedBooking.securityDeposit).toLocaleString("en-IN")}</td></tr>
-<tr><td>Admin-only deposit gap</td><td>₹${money(selectedBooking.securityDepositShortfall).toLocaleString("en-IN")}</td></tr>
+<tr><td>Below-target deposit (informational)</td><td>₹${money(selectedBooking.securityDepositShortfall).toLocaleString("en-IN")}</td></tr>
 </table>
 <p style="margin-top:24px;font-size:12px;color:#64748b">Security deposit is held until the scooter is returned. Ride-end OTP is issued only after remaining fare is ₹0 and the rider swipes at the yard.</p>
 </body></html>`;
@@ -1947,6 +1947,7 @@ Payment Details
       <p className="font-bold text-slate-900">{label}</p>
       <p>Total · {rupees(total)}</p><p>Paid · {rupees(paid)}</p>
       <p className="font-semibold text-amber-800">Pending · {rupees(pending)}</p>
+      {label === "Security deposit" && b.depositTargetGap > 0.009 ? <p className="text-xs text-slate-500">Below the ₹2,500 target · {rupees(b.depositTargetGap)} · not due once the minimum deposit is accepted</p> : null}
     </div>)}
   </div>;
 })()}
@@ -1967,7 +1968,7 @@ Payment Details
 </p>
 
 <p>
-<b>Deposit required / held / gap :</b>
+<b>Deposit target / held / below-target amount :</b>
 ₹{money(selectedBooking.securityDepositRequired ?? selectedBooking.securityDeposit).toLocaleString("en-IN")} / ₹{money(selectedBooking.securityDepositHeld ?? selectedBooking.securityDeposit).toLocaleString("en-IN")} / ₹{money(selectedBooking.securityDepositShortfall).toLocaleString("en-IN")}
 </p>
 

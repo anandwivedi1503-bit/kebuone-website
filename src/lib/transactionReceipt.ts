@@ -34,6 +34,9 @@ type ReceiptTransaction = {
   userId?: string;
   userName?: string;
   amount?: number;
+  securityDepositAmount?: number;
+  rentalAmount?: number;
+  paymentAllocation?: "AUTO" | "DEPOSIT" | "RENT";
   gstAmount?: number;
   cgstAmount?: number;
   sgstAmount?: number;
@@ -104,7 +107,10 @@ export function downloadTransactionInvoice(txn: ReceiptTransaction) {
   const depositApplied = type === "Booking Payment" && txn.bookingDetails
     ? Math.min(amount, Math.max(0, Number(txn.bookingDetails.depositAppliedToPayment || 0)))
     : 0;
-  const taxableFare = Math.max(0, amount - gst - depositApplied);
+  const splitDeposit = Math.max(0, Number(txn.securityDepositAmount || 0));
+  const splitRent = Math.max(0, Number(txn.rentalAmount || 0));
+  const recordedSplit = splitDeposit + splitRent > 0.009;
+  const taxableFare = Math.max(0, amount - gst - (recordedSplit ? splitDeposit : depositApplied));
   const paymentBreakdown = [
     type === "Security Deposit" || type === "Security Deposit Refund"
       ? row("Security deposit", money(amount))
@@ -116,7 +122,11 @@ export function downloadTransactionInvoice(txn: ReceiptTransaction) {
     gst > 0 ? row("GST", money(gst)) : "",
     cgst > 0 ? row("CGST", money(cgst)) : "",
     sgst > 0 ? row("SGST", money(sgst)) : "",
-    depositApplied > 0 ? row("Refundable security deposit held", money(depositApplied)) : "",
+    recordedSplit
+      ? row("Refundable security deposit recorded", money(splitDeposit))
+      : depositApplied > 0 ? row("Refundable security deposit held", money(depositApplied)) : "",
+    recordedSplit ? row("Rental portion recorded (including GST)", money(splitRent)) : "",
+    recordedSplit ? row("Payment allocation", txn.paymentAllocation || "AUTO") : "",
     row("Total transaction amount", money(amount)),
   ].join("");
 

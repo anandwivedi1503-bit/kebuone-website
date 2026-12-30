@@ -28,10 +28,11 @@ import Rider from "@/models/Rider";
 import Vehicle from "@/models/Vehicle";
 import { getVehicleStickerCode } from "@/lib/vehicleStickerCode";
 import { batterySwapDayKey } from "@/lib/batterySwapEntitlement";
+import { MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 
 export const runtime = "nodejs";
 
-const BOOKING_PUBLIC_SELECT = "-rideStartOTP -securityDepositShortfall";
+const BOOKING_PUBLIC_SELECT = "-rideStartOTP";
 
 function riderBookingPayload(value: Record<string, unknown>) {
   if (String(value.batterySwapUsageDay || "") !== batterySwapDayKey()) {
@@ -47,8 +48,14 @@ function riderBookingPayload(value: Record<string, unknown>) {
   value.securityDepositRequired = required;
   value.securityDepositCollected = collected;
   value.securityDepositHeld = held;
-  value.securityDepositPending = Math.max(0, Number((required - collected).toFixed(2)));
-  delete value.securityDepositShortfall;
+  const minimum = Math.min(required, MINIMUM_SECURITY_DEPOSIT);
+  value.securityDepositAccepted = !refunded && held + 0.009 >= minimum;
+  value.securityDepositPending = refunded || value.securityDepositAccepted
+    ? 0
+    : Math.max(0, Number((minimum - held).toFixed(2)));
+  value.securityDepositShortfall = refunded
+    ? 0
+    : Math.max(0, Number((required - held).toFixed(2)));
   return value;
 }
 

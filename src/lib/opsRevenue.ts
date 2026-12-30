@@ -1,3 +1,5 @@
+import { MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
+
 export const REVENUE_TRANSACTION_TYPES = [
   "Booking Payment",
   "Ride Payment",
@@ -28,6 +30,8 @@ type BookingMoney = {
   securityDepositRequired?: unknown;
   securityDepositCarried?: unknown;
   securityDepositCollected?: unknown;
+  securityDepositAccepted?: unknown;
+  securityDepositShortfall?: unknown;
   gstAmount?: unknown;
   rateApplied?: unknown;
   totalAmount?: unknown;
@@ -57,8 +61,10 @@ export function bookingPaymentBreakdown(booking: BookingMoney) {
       : amount(Math.min(depositRequired, received, deferred ? received : Math.max(recordedHeld, received - rentTotal)));
   const carriedTopUpPaid = carried > 0 ? amount(Math.max(0, depositPaid - carried)) : depositPaid;
   const rentPaid = amount(Math.min(rentTotal, Math.max(0, received - carriedTopUpPaid)));
+  const depositAccepted = booking.securityDepositAccepted === true || depositPaid + 0.009 >= Math.min(depositRequired, MINIMUM_SECURITY_DEPOSIT);
   return { rentTotal, rentPaid, rentPending: amount(rentTotal - rentPaid), depositRequired,
-    depositPaid, depositPending: amount(depositRequired - depositPaid) };
+    depositPaid, depositPending: depositAccepted ? 0 : amount(Math.min(depositRequired, MINIMUM_SECURITY_DEPOSIT) - depositPaid),
+    depositTargetGap: amount(depositRequired - depositPaid), depositAccepted };
 }
 
 /** Rent + GST already collected. Security deposit is held, not revenue. */

@@ -23,6 +23,7 @@ type ScheduleBooking = {
   securityDepositHeld?: unknown;
   securityDepositCarried?: unknown;
   securityDepositShortfall?: unknown;
+  securityDepositAccepted?: unknown;
   receivedAmount?: unknown;
   rateApplied?: unknown;
   totalAmount?: unknown;
@@ -30,26 +31,27 @@ type ScheduleBooking = {
 };
 
 export function isLegacyPartialRentalDeposit(booking: ScheduleBooking) {
-  if (booking.securityDepositShortfall !== undefined && booking.securityDepositShortfall !== null) return false;
   const required = money(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT);
-  const held = money(booking.securityDepositHeld ?? booking.securityDeposit);
+  const held = money(booking.securityDepositHeld ?? booking.securityDepositCollected ?? booking.securityDeposit);
   const minimum = Math.min(required, MINIMUM_SECURITY_DEPOSIT);
-  return held + 0.009 >= minimum && held + 0.009 < required;
+  return booking.securityDepositAccepted === true || held + 0.009 >= minimum && held + 0.009 < required;
 }
 
 export function scheduledRentalDeposit(booking: ScheduleBooking, totalValue: unknown = booking.paymentDue) {
   const total = money(totalValue);
   if (money(booking.securityDepositCarried) > 0) {
-    // A renewal schedules only the gap between the carried hold and the
-    // standard deposit. Keep this value stable while top-up payments arrive.
     const requiredDeposit = money(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT);
-    return Math.min(total, money(Math.max(0, requiredDeposit - money(booking.securityDepositCarried))));
+    const carried = money(booking.securityDepositCarried);
+    const minimum = Math.min(requiredDeposit, MINIMUM_SECURITY_DEPOSIT);
+    return carried + 0.009 >= minimum
+      ? 0
+      : Math.min(total, money(Math.max(0, minimum - carried)));
   }
   const required = Math.min(total, money(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT));
-  const held = money(booking.securityDepositHeld ?? booking.securityDeposit);
-  // Keep the partial deposit already accepted for legacy live bookings. New
-  // deferred bookings must collect the entire deposit before pickup.
-  return isLegacyPartialRentalDeposit(booking) ? Math.min(required, held) : required;
+  const held = money(booking.securityDepositHeld ?? booking.securityDepositCollected ?? booking.securityDeposit);
+  return held + 0.009 >= Math.min(required, MINIMUM_SECURITY_DEPOSIT)
+    ? Math.min(required, held)
+    : Math.min(required, MINIMUM_SECURITY_DEPOSIT);
 }
 
 export function isDeferredRental(booking: ScheduleBooking) {
@@ -79,10 +81,11 @@ export function rentalPaymentSnapshot(booking: ScheduleBooking, now = Date.now()
   const interval = mode === "DAILY" ? 1 : mode === "PERIOD_END" ? unitDays : days;
   const completedDays = Math.min(days, Math.floor(elapsed / interval) * interval);
   const chargedDays = Math.max(0, completedDays - freeDays);
-  const rent = money(Math.max(0, total - deposit));
+  const explicitRent = money(booking.rateApplied ?? booking.totalAmount) + money(booking.gstAmount);
+  const rent = money(Math.max(0, explicitRent || total - deposit));
   const accrued = paidDays ? money(rent * chargedDays / paidDays) : 0;
   const carried = money(booking.securityDepositCarried);
-  const held = money(booking.securityDepositHeld ?? booking.securityDeposit);
+  const held = money(booking.securityDepositHeld ?? booking.securityDepositCollected ?? booking.securityDeposit);
   const depositPaidThisBooking = money(Math.max(0, held - carried));
   const depositDue = money(Math.max(0, deposit - depositPaidThisBooking));
   const rentPaid = money(Math.max(0, received - depositPaidThisBooking));
@@ -112,9 +115,11 @@ export function periodicRentalReturnPatch(booking: ScheduleBooking, returnedAt: 
   const usedDays = Math.min(days, Math.ceil(elapsedDays / interval) * interval);
   const freeDays = booking.firstRideFree === true ? 1 : 0;
   const paidDays = Math.max(0, days - freeDays);
-  const original = money(booking.paymentDue);
-  const deposit = scheduledRentalDeposit(booking, original);
-  const rent = money(Math.max(0, original - deposit));
+  const recordedDue = money(booking.paymentDue);
+  const deposit = scheduledRentalDeposit(booking, recordedDue);
+  const explicitRent = money(booking.rateApplied ?? booking.totalAmount) + money(booking.gstAmount);
+  const rent = money(Math.max(0, explicitRent || recordedDue - deposit));
+  const original = money(deposit + rent);
   const earned = paidDays ? money(rent * Math.max(0, usedDays - freeDays) / paidDays) : 0;
   const finalDue = money(deposit + earned);
   const received = money(booking.receivedAmount);
@@ -140,7 +145,11 @@ export function gstForRentalPayment(booking: ScheduleBooking, previousReceived: 
   const requiredDeposit = money(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT);
   const carried = money(booking.securityDepositCarried);
   const held = money(booking.securityDepositHeld ?? booking.securityDeposit);
-  const depositGap = money(Math.max(0, requiredDeposit - Math.max(carried, held)));
+  const depositAccepted = booking.securityDepositAccepted === true ||
+    Math.max(carried, held) + 0.009 >= Math.min(requiredDeposit, MINIMUM_SECURITY_DEPOSIT);
+  const depositGap = paymentAllocation === "DEPOSIT" || !depositAccepted
+    ? money(Math.max(0, requiredDeposit - Math.max(carried, held)))
+    : 0;
   const depositPaidNow = paymentAllocation === "RENT" ? 0 : Math.min(depositGap, money(paidNow));
   const previous = money(previousReceived);
   const paid = money(paidNow);

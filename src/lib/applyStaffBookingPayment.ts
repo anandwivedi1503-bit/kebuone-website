@@ -173,6 +173,7 @@ export async function applyStaffBookingPayment(
       paymentDue: depositSettlement.paymentDue,
       securityDepositHeld: depositSettlement.securityDepositHeld,
       securityDepositShortfall: depositSettlement.securityDepositShortfall,
+      securityDepositAccepted: depositSettlement.securityDepositAccepted,
     };
     const progress = nextPaymentProgress(
       settledBooking,
@@ -195,6 +196,9 @@ export async function applyStaffBookingPayment(
       userId: String(booking.userId || booking.userPhone || "Rider"),
       userName: booking.userName || "Rider",
       amount: paidAmount,
+      securityDepositAmount: depositSettlement.depositPaymentAmount,
+      rentalAmount: depositSettlement.rentalPaymentAmount,
+      paymentAllocation: input.paymentAllocation || "AUTO",
       gstAmount: taxOnPayment.gstAmount,
       cgstAmount: taxOnPayment.cgstAmount,
       sgstAmount: taxOnPayment.sgstAmount,
@@ -270,6 +274,7 @@ export async function applyStaffBookingPayment(
           securityDepositHeld: depositSettlement.securityDepositHeld,
           securityDepositCollected: Number(booking.securityDepositCarried || 0) > 0 ? Number(depositSettlement.securityDepositCollected || 0) : Math.max(Number(booking.securityDepositCollected || 0), depositSettlement.securityDepositHeld),
           securityDepositShortfall: depositSettlement.securityDepositShortfall,
+          securityDepositAccepted: depositSettlement.securityDepositAccepted,
           paymentMode: channel,
           paymentDate: new Date(),
           paymentVerifiedAt: new Date(),

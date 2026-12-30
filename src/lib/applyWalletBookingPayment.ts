@@ -234,6 +234,7 @@ export async function applyWalletBookingPayment(
       paymentDue: depositSettlement.paymentDue,
       securityDepositHeld: depositSettlement.securityDepositHeld,
       securityDepositShortfall: depositSettlement.securityDepositShortfall,
+      securityDepositAccepted: depositSettlement.securityDepositAccepted,
     };
     const progress = nextPaymentProgress(
       settledBooking,
@@ -253,6 +254,9 @@ export async function applyWalletBookingPayment(
       userId: String(booking.userId || booking.userPhone || "Rider"),
       userName: booking.userName || "Rider",
       amount: paidAmount,
+      securityDepositAmount: depositSettlement.depositPaymentAmount,
+      rentalAmount: depositSettlement.rentalPaymentAmount,
+      paymentAllocation: "AUTO",
       gstAmount: taxOnPayment.gstAmount,
       cgstAmount: taxOnPayment.cgstAmount,
       sgstAmount: taxOnPayment.sgstAmount,
@@ -334,6 +338,7 @@ export async function applyWalletBookingPayment(
           securityDepositHeld: depositSettlement.securityDepositHeld,
           securityDepositCollected: Number(booking.securityDepositCarried || 0) > 0 ? Number(depositSettlement.securityDepositCollected || 0) : Math.max(Number(booking.securityDepositCollected || 0), depositSettlement.securityDepositHeld),
           securityDepositShortfall: depositSettlement.securityDepositShortfall,
+          securityDepositAccepted: depositSettlement.securityDepositAccepted,
           paymentMode: "Wallet",
           paymentDate: new Date(),
           paymentVerifiedAt: new Date(),

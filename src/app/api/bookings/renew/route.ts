@@ -64,6 +64,7 @@ export async function POST(req: Request) {
     }
     const depositRequired = carriedDeposit > 0 ? COMPANY_SECURITY_DEPOSIT : requestedDeposit;
     const depositShortfall = money(Math.max(0, depositRequired - carriedDeposit));
+    const depositAccepted = carriedDeposit >= MINIMUM_SECURITY_DEPOSIT;
 
     const refunds = await Refund.find(depositRefundFilter(previousId)).session(session);
     if (refunds.some(refund => ["PROCESSING", "REFUNDED"].includes(String(refund.refundStatus || "").toUpperCase()) ||
@@ -87,7 +88,7 @@ export async function POST(req: Request) {
       currentBookingId: { $in: ["", null] },
       assignedRider: { $in: ["", null] },
       isActive: { $ne: false }, isDeleted: { $ne: true },
-    }, { $set: { vehicleStatus: depositShortfall > 0.009 ? "Booked" : "Ready For Pickup",
+    }, { $set: { vehicleStatus: depositAccepted ? "Ready For Pickup" : "Booked",
       assignedRider: rider.riderId, currentRiderId: rider.riderId } }, { new: true, session });
     if (!vehicle) throw new Error("The previous scooter is not available at the yard now. Refresh Fleet before renewing this booking.");
     const riderClaim = await Rider.updateOne({ _id: rider._id, activeRide: { $ne: true }, currentBookingId: { $in: ["", null] }, bookingEnabled: true },
@@ -106,9 +107,9 @@ export async function POST(req: Request) {
     const now = new Date();
     const end = rentalEndAtStart(now, quote.mode, undefined, undefined, quote.units);
     if (!end) throw new Error("Could not calculate this renewal end date.");
-    const pickupOTP = depositShortfall <= 0.009 ? generateSixDigitOtp() : "";
-    const initialStatus = depositShortfall <= 0.009 ? "Ready For Pickup" : "Booked";
-    const payable = money(quote.rentalTotal + depositShortfall);
+    const pickupOTP = depositAccepted ? generateSixDigitOtp() : "";
+    const initialStatus = depositAccepted ? "Ready For Pickup" : "Booked";
+    const payable = money(quote.rentalTotal + (depositAccepted ? 0 : depositRequired));
     const created = await Booking.create([{
       bookingId, bookingRequestId: crypto.randomUUID(), riderId: rider.riderId, userId: rider._id,
       userName: rider.fullName, userPhone: rider.phone, userEmail: rider.email,
@@ -132,6 +133,7 @@ export async function POST(req: Request) {
       securityDeposit: depositRequired, securityDepositRequired: depositRequired,
       securityDepositHeld: carriedDeposit, securityDepositCollected: carriedDeposit,
       securityDepositCarried: carriedDeposit, securityDepositShortfall: depositShortfall,
+      securityDepositAccepted: depositAccepted,
       depositOriginBookingId: previous.depositOriginBookingId || previousId, renewedFromBookingId: previousId,
       securityDepositHoldReleased: false, bookingSource: "Admin Panel", updatedBy: gate.session?.username || "yard staff",
     }], { session });
@@ -161,8 +163,8 @@ export async function POST(req: Request) {
       riderName: rider.fullName, vehicleId: vehicle.vehicleId, rentalAmount: quote.rentalTotal,
       depositRequired, carriedDeposit, depositShortfall, pendingAmount: payable,
       pickupOTP: pickupOTP || undefined, rideStatus: initialStatus,
-      message: depositShortfall > 0.009
-        ? `Renewal created on the same scooter. ₹${depositShortfall.toFixed(2)} deposit top-up is required before pickup; rent is tracked separately.`
+      message: !depositAccepted
+        ? `Renewal created on the same scooter. Collect the refundable deposit before pickup; rent is tracked separately.`
         : `Renewal created on the same scooter. The deposit carries forward; rent is due on the selected schedule.` });
   } catch (error) {
     if (session) { try { await session.abortTransaction(); } catch {} await session.endSession(); }

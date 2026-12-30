@@ -33,7 +33,7 @@ import { publicApiError } from "@/lib/publicError";
 import { applyCreatedCursor, applyOpsListFilters, listResponseFromPage, parseListQuery, redactBookingOtps, withNextCursor } from "@/lib/listQuery";
 import { applyHubScope, resolveHubScope } from "@/lib/staffHubScope";
 import { REVENUE_TRANSACTION_TYPES } from "@/lib/opsRevenue";
-import { REAL_OPS_BOOKING_FILTER } from "@/lib/realOpsBookings";
+import { BOOKING_DESK_FILTER, REAL_OPS_BOOKING_FILTER } from "@/lib/realOpsBookings";
 import { writeAudit } from "@/lib/writeAudit";
 import { nextBookingId } from "@/lib/nextBookingId";
 import { clientIp, rateLimitAllowed } from "@/lib/rateLimit";
@@ -107,6 +107,8 @@ function bookingClientPayload(booking: {
   securityDepositHeld?: number;
   securityDepositCollected?: number;
   securityDepositPending?: number;
+  securityDepositAccepted?: boolean;
+  securityDepositShortfall?: number;
   rideStatus?: string;
   pickupOTPVerified?: boolean;
   handoverIdentityVerifiedAt?: Date | string;
@@ -152,11 +154,19 @@ function bookingClientPayload(booking: {
     securityDepositRequired: booking.securityDepositRequired,
     securityDepositHeld: booking.securityDepositHeld,
     securityDepositCollected: booking.securityDepositCollected,
-    securityDepositPending: Number(booking.securityDepositPending ?? Math.max(
+    securityDepositAccepted: booking.securityDepositAccepted === true || Math.max(
+      Number(booking.securityDepositHeld || 0), Number(booking.securityDepositCarried || 0), Number(booking.securityDepositCollected || 0)
+    ) + 0.009 >= Math.min(Number(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT), MINIMUM_SECURITY_DEPOSIT),
+    securityDepositShortfall: Math.max(Number(booking.securityDepositShortfall || 0), Math.max(
       0,
-      Number(booking.securityDepositRequired ?? booking.securityDeposit ?? 0) -
-        Number(booking.securityDepositCollected ?? booking.securityDepositHeld ?? 0)
+      Number(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT) -
+        Math.max(Number(booking.securityDepositHeld || 0), Number(booking.securityDepositCarried || 0), Number(booking.securityDepositCollected || 0))
     )),
+    securityDepositPending: Math.max(
+      0,
+      Math.min(Number(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT), MINIMUM_SECURITY_DEPOSIT) -
+        Math.max(Number(booking.securityDepositHeld || 0), Number(booking.securityDepositCarried || 0), Number(booking.securityDepositCollected || 0))
+    ),
     rideStatus: booking.rideStatus,
     pickupOTPVerified: booking.pickupOTPVerified,
     handoverIdentityVerifiedAt: booking.handoverIdentityVerifiedAt,
@@ -219,7 +229,7 @@ export async function GET(req: Request) {
     const { page, limit, skip, cursor, q, rideStatus, paymentStatus, rentalMode } = parsed;
     const filter: Record<string, unknown> = {
       ...NOT_DELETED_FILTER,
-      ...REAL_OPS_BOOKING_FILTER,
+      ...BOOKING_DESK_FILTER,
     };
     if (rideStatus) filter.rideStatus = rideStatus;
     if (paymentStatus) filter.paymentStatus = paymentStatus;
@@ -336,12 +346,17 @@ export async function GET(req: Request) {
           return {
             ...redactBookingOtps(booking),
             securityDepositPending: Math.max(0,
-              Number(paymentBooking.securityDepositRequired ?? paymentBooking.securityDeposit ?? 0) -
-              Math.max(
+              Math.min(
+                Number(paymentBooking.securityDepositRequired ?? paymentBooking.securityDeposit ?? 2500),
+                MINIMUM_SECURITY_DEPOSIT
+              ) - Math.max(
                 Number(paymentBooking.securityDepositHeld || 0),
                 Number(paymentBooking.securityDepositCarried || 0),
                 Number(paymentBooking.securityDepositCollected || 0)
               )),
+            securityDepositAccepted: paymentBooking.securityDepositAccepted === true || Math.max(
+              Number(paymentBooking.securityDepositHeld || 0), Number(paymentBooking.securityDepositCarried || 0), Number(paymentBooking.securityDepositCollected || 0)
+            ) + 0.009 >= MINIMUM_SECURITY_DEPOSIT,
             vehicleStickerCode: getVehicleStickerCode(booking),
             pickupOtpTestMode: isPickupOtpTestRider(paymentBooking),
             pickupPaymentMinimumMet: hasPickupPaymentMinimum(paymentBooking),

@@ -741,6 +741,11 @@ Payment
 
 </p>
 
+{selectedTransaction.transactionType === "Booking Payment" ? <>
+<p><b>Security deposit recorded :</b> ₹{Number(selectedTransaction.securityDepositAmount || 0).toLocaleString("en-IN")}</p>
+<p><b>Rental recorded :</b> ₹{Number(selectedTransaction.rentalAmount || 0).toLocaleString("en-IN")}</p>
+</> : null}
+
 <p>
 
 <b>GST :</b>

@@ -48,9 +48,7 @@ export function pickupPaymentThreshold(booking: PickupPaymentSource) {
   const actualHeld = booking.securityDepositHeld == null
     ? Math.max(money(booking.securityDepositCarried), money(booking.securityDepositCollected))
     : money(booking.securityDepositHeld);
-  const depositTarget = Number(booking.securityDepositCarried || 0) > 0
-    ? requiredDeposit
-    : MINIMUM_SECURITY_DEPOSIT;
+  const depositTarget = Math.min(requiredDeposit, MINIMUM_SECURITY_DEPOSIT);
   // Deposit is the pickup gate. Rental charges can be paid in full, partially,
   // daily, or at the end of the selected plan period.
   return Math.min(totalPayable, money(Math.max(0, depositTarget - actualHeld)));
@@ -72,8 +70,9 @@ export function hasPickupPaymentMinimum(
   // their already-settled state; new bookings must satisfy the deposit ledger.
   if (!hasDepositLedger && totalPayable > 0.009 && money(receivedAmount) + 0.009 >= totalPayable) return true;
   if (Number(booking.securityDepositCarried || 0) > 0) {
-    const required = money(
-      booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT
+    const required = Math.min(
+      money(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT),
+      MINIMUM_SECURITY_DEPOSIT
     );
     const held = booking.securityDepositHeld == null
       ? Math.max(money(booking.securityDepositCarried), money(booking.securityDepositCollected))

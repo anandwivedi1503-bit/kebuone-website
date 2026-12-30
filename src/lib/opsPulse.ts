@@ -2,6 +2,7 @@ import { API_DASHBOARDS } from "@/lib/adminCan";
 import { sessionHasAnyDashboard, type AdminSessionInfo } from "@/lib/adminAuth";
 import { connectDB } from "@/lib/mongodb";
 import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
+import { REAL_OPS_BOOKING_FILTER } from "@/lib/realOpsBookings";
 import type { OpsStat } from "@/lib/opsSearch";
 import Booking from "@/models/Booking";
 import Refund from "@/models/Refund";
@@ -31,7 +32,7 @@ export async function getOpsPulse(session: AdminSessionInfo): Promise<OpsStat[]>
   const hubs = await resolveHubScope(session);
   const bookingIds = await scopedBookingIds(session);
   const riderIds = await scopedRiderIds(session);
-  const bookingBase = applyHubScope({ ...NOT_DELETED_FILTER }, hubs, [
+  const bookingBase = applyHubScope({ ...NOT_DELETED_FILTER, ...REAL_OPS_BOOKING_FILTER }, hubs, [
     "currentHub",
     "startHub",
   ]);

@@ -1,7 +1,40 @@
-/**
- * CRM reports include the full booking history, including legacy records and
- * cancelled attempts. Only records explicitly marked deleted are hidden.
- */
+/** Keep genuine operational history, while hiding known seeded demo riders
+ * and cancelled attempts that never recorded a payment. */
+const KNOWN_DEMO_BOOKING_NAMES = [
+  /^\s*arvind chaudhary\s*$/i,
+  /^\s*akanxa maurya\s*$/i,
+  /^\s*shayma khan\s*$/i,
+  /^\s*nitin kumar dwivedi\s*$/i,
+  /^\s*yashvardhan\s*$/i,
+  /^\s*yashika\s*$/i,
+];
+
 export const REAL_OPS_BOOKING_FILTER = {
   isDeleted: { $ne: true },
+  isLegacyDemo: { $ne: true },
+  $and: [
+    {
+      $or: [
+        { rideStatus: { $ne: "Cancelled" } },
+        { receivedAmount: { $gt: 0 } },
+      ],
+    },
+    ...KNOWN_DEMO_BOOKING_NAMES.map((name) => ({ userName: { $not: name } })),
+  ],
+};
+
+/** Booking desk hides every cancelled or unpaid attempt, but keeps live
+ * deposit-secured/paid rides and completed rides operationally visible. */
+export const BOOKING_DESK_FILTER = {
+  ...REAL_OPS_BOOKING_FILTER,
+  $and: [
+    ...REAL_OPS_BOOKING_FILTER.$and,
+    { rideStatus: { $ne: "Cancelled" } },
+    {
+      $or: [
+        { receivedAmount: { $gt: 0 } },
+        { rideStatus: "Completed" },
+      ],
+    },
+  ],
 };

@@ -37,6 +37,7 @@ import {
 } from "@/lib/ensureRiderWallet";
 import { walletSpendable } from "@/lib/walletMoney";
 import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
+import { MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 import {
   normalizePickupCityAck,
   pickupCityAckError,
@@ -2179,8 +2180,12 @@ export async function GET(req: Request) {
             securityDepositHeld: activeBooking ? held : null,
             securityDepositCollected: activeBooking ? collected : null,
             securityDepositPending: activeBooking
-              ? Math.max(0, Number((required - collected).toFixed(2)))
+              ? activeBooking.securityDepositRefunded === true || held + 0.009 >= Math.min(required, MINIMUM_SECURITY_DEPOSIT)
+                ? 0
+                : Math.max(0, Number((Math.min(required, MINIMUM_SECURITY_DEPOSIT) - held).toFixed(2)))
               : null,
+            securityDepositAccepted: activeBooking ? held + 0.009 >= Math.min(required, MINIMUM_SECURITY_DEPOSIT) : false,
+            securityDepositShortfall: activeBooking ? Math.max(0, Number((required - held).toFixed(2))) : 0,
             securityDepositRefunded: activeBooking?.securityDepositRefunded === true,
           };
         }

@@ -32,6 +32,11 @@ amount: {
   min: 0,
 },
 
+    /** Split of this receipt across the refundable hold and rental ledger. */
+    securityDepositAmount: { type: Number, min: 0, default: 0 },
+    rentalAmount: { type: Number, min: 0, default: 0 },
+    paymentAllocation: { type: String, enum: ["AUTO", "DEPOSIT", "RENT"], default: "AUTO" },
+
     gstAmount: {
       type: Number,
       default: 0,
