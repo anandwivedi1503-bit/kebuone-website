@@ -64,7 +64,7 @@ export async function POST(req: Request) {
     }
     const depositRequired = carriedDeposit > 0 ? COMPANY_SECURITY_DEPOSIT : requestedDeposit;
     const depositShortfall = money(Math.max(0, depositRequired - carriedDeposit));
-    const depositAccepted = carriedDeposit >= MINIMUM_SECURITY_DEPOSIT;
+    const depositAccepted = carriedDeposit + 0.009 >= depositRequired;
 
     const refunds = await Refund.find(depositRefundFilter(previousId)).session(session);
     if (refunds.some(refund => ["PROCESSING", "REFUNDED"].includes(String(refund.refundStatus || "").toUpperCase()) ||
@@ -109,7 +109,7 @@ export async function POST(req: Request) {
     if (!end) throw new Error("Could not calculate this renewal end date.");
     const pickupOTP = depositAccepted ? generateSixDigitOtp() : "";
     const initialStatus = depositAccepted ? "Ready For Pickup" : "Booked";
-    const payable = money(quote.rentalTotal + (depositAccepted ? 0 : depositRequired));
+    const payable = money(quote.rentalTotal + depositShortfall);
     const created = await Booking.create([{
       bookingId, bookingRequestId: crypto.randomUUID(), riderId: rider.riderId, userId: rider._id,
       userName: rider.fullName, userPhone: rider.phone, userEmail: rider.email,

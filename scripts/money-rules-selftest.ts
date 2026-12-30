@@ -122,14 +122,14 @@ assert.equal(
 const partialFirstRide = settleSecurityDepositAfterPayment(firstRideFreeBooking, 1500, {
   allowRiderFirstRidePartialDeposit: true,
 });
-assert.equal(partialFirstRide.paymentDue, 2500);
-assert.equal(partialFirstRide.pendingAmount, 1000);
+assert.equal(partialFirstRide.paymentDue, 1500);
+assert.equal(partialFirstRide.pendingAmount, 0);
 assert.equal(partialFirstRide.securityDepositHeld, 1500);
 assert.equal(partialFirstRide.securityDepositShortfall, 1000);
 const partialFirstRideProgress = nextPaymentProgress(
   { ...firstRideFreeBooking, ...partialFirstRide },
   1500,
-  1000
+  partialFirstRide.pendingAmount
 );
 assert.equal(partialFirstRideProgress.rideStatus, "Ready For Pickup");
 assert.ok(partialFirstRideProgress.pickupOTP);
@@ -658,6 +658,7 @@ assert.equal(rentalPaymentSnapshot({ ...weeklySchedule, rentalPaymentMode: "TERM
 assert.equal(rentalPaymentSnapshot({ ...weeklySchedule, rentalPaymentMode: "DAILY", firstRideFree: true }, rideStart.getTime() + dayMs).dueNow, 0);
 assert.deepEqual(bookingPaymentBreakdown({ ...weeklySchedule, rateApplied: 1393, rentalPaymentMode: "DAILY" }), {
   rentTotal: 1393, rentPaid: 0, rentPending: 1393, depositRequired: 2500, depositPaid: 2500, depositPending: 0,
+  depositTargetGap: 0, depositAccepted: true,
 });
 assert.equal(bookingRentalCollected({ ...weeklySchedule, rateApplied: 1393, rentalPaymentMode: "DAILY" }), 0);
 assert.equal(bookingPaymentBreakdown({ ...weeklySchedule, rateApplied: 1393, receivedAmount: 3000, rentalPaymentMode: "DAILY" }).rentPaid, 500);

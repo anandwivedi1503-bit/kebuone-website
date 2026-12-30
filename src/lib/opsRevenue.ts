@@ -47,7 +47,10 @@ export function bookingPaymentBreakdown(booking: BookingMoney) {
     return Number.isFinite(n) ? Math.max(0, Math.round(n * 100) / 100) : 0;
   };
   const received = amount(booking.receivedAmount);
-  const depositRequired = amount(booking.securityDepositRequired ?? booking.securityDeposit);
+  const depositRequired = Math.max(
+    MINIMUM_SECURITY_DEPOSIT,
+    amount(booking.securityDepositRequired ?? booking.securityDeposit)
+  );
   const explicitRent = (amount(booking.rateApplied) || amount(booking.totalAmount)) + amount(booking.gstAmount);
   const rentTotal = amount(explicitRent || Math.max(0, amount(booking.paymentDue) - depositRequired));
   const deferred = ["DAILY", "PERIOD_END", "TERM_END"].includes(String(booking.rentalPaymentMode || "UPFRONT").toUpperCase());
@@ -61,9 +64,12 @@ export function bookingPaymentBreakdown(booking: BookingMoney) {
       : amount(Math.min(depositRequired, received, deferred ? received : Math.max(recordedHeld, received - rentTotal)));
   const carriedTopUpPaid = carried > 0 ? amount(Math.max(0, depositPaid - carried)) : depositPaid;
   const rentPaid = amount(Math.min(rentTotal, Math.max(0, received - carriedTopUpPaid)));
-  const depositAccepted = booking.securityDepositAccepted === true || depositPaid + 0.009 >= Math.min(depositRequired, MINIMUM_SECURITY_DEPOSIT);
+  const depositAccepted = carried > 0.009
+    ? depositPaid + 0.009 >= depositRequired
+    : booking.securityDepositAccepted === true || depositPaid + 0.009 >= Math.min(depositRequired, MINIMUM_SECURITY_DEPOSIT);
+  const depositPaymentTarget = carried > 0.009 ? depositRequired : Math.min(depositRequired, MINIMUM_SECURITY_DEPOSIT);
   return { rentTotal, rentPaid, rentPending: amount(rentTotal - rentPaid), depositRequired,
-    depositPaid, depositPending: depositAccepted ? 0 : amount(Math.min(depositRequired, MINIMUM_SECURITY_DEPOSIT) - depositPaid),
+    depositPaid, depositPending: depositAccepted ? 0 : amount(depositPaymentTarget - depositPaid),
     depositTargetGap: amount(depositRequired - depositPaid), depositAccepted };
 }
 

@@ -26,7 +26,7 @@ type DepositBooking = {
 export function getRequiredSecurityDeposit(booking: DepositBooking) {
   const configured = Number(booking.securityDepositRequired ?? booking.securityDeposit);
   return Number.isFinite(configured) && configured > 0
-    ? money(configured)
+    ? money(Math.max(configured, MINIMUM_SECURITY_DEPOSIT))
     : COMPANY_SECURITY_DEPOSIT;
 }
 
@@ -60,7 +60,8 @@ export function getSecurityDepositPending(booking: DepositBooking) {
   const required = getRequiredSecurityDeposit(booking);
   const minimum = Math.min(required, MINIMUM_SECURITY_DEPOSIT);
   const held = Math.max(getHeldSecurityDeposit(booking), money(booking.securityDepositCarried));
-  return held + 0.009 >= minimum ? 0 : money(Math.max(0, minimum - held));
+  const target = money(booking.securityDepositCarried) > 0.009 ? required : minimum;
+  return held + 0.009 >= target ? 0 : money(Math.max(0, target - held));
 }
 
 export function getRentalChargeDue(booking: DepositBooking) {
@@ -118,9 +119,11 @@ export function settleSecurityDepositAfterPayment(
     money(booking.securityDepositCarried),
     money(booking.securityDepositCollected)
   ));
+  const carried = money(booking.securityDepositCarried);
   const gap = money(Math.max(0, required - existingHeld));
   const previouslyAccepted = booking.securityDepositAccepted === true;
-  const wasAlreadyAtPickupMinimum = existingHeld + 0.009 >= minimum;
+  const acceptanceTarget = carried > 0.009 ? required : minimum;
+  const wasAlreadyAtPickupMinimum = existingHeld + 0.009 >= acceptanceTarget;
   // AUTO fills the selected deposit target during the initial payment. Once
   // the company has accepted a deposit at/above the pickup minimum, later
   // AUTO receipts go to rent. Staff can still explicitly top up the deposit.
@@ -132,7 +135,7 @@ export function settleSecurityDepositAfterPayment(
         ? 0
         : Math.min(gap, paymentAmount);
   const held = money(Math.min(required, existingHeld + depositPayment));
-  const accepted = held + 0.009 >= minimum;
+  const accepted = held + 0.009 >= acceptanceTarget;
   const targetGap = money(Math.max(0, required - held));
   const dueAfterAcceptance = accepted && !previouslyAccepted
     ? Math.max(0, oldDue - targetGap)
@@ -140,7 +143,6 @@ export function settleSecurityDepositAfterPayment(
   const paymentDue = previouslyAccepted && options.paymentAllocation === "DEPOSIT"
     ? money(dueAfterAcceptance + depositPayment)
     : money(dueAfterAcceptance);
-  const carried = money(booking.securityDepositCarried);
   const actualDepositPayment = options.paymentAllocation === "RENT" ? 0 : Math.min(paymentAmount, depositPayment);
   return {
     paymentDue,

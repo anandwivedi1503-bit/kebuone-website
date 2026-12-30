@@ -42,13 +42,19 @@ export function pickupPaymentThreshold(booking: PickupPaymentSource) {
   if (totalPayable <= 0.009) return 0;
   if (isRentToOwnBooking(booking)) return totalPayable;
   if (isPickupOtpTestRider(booking)) return 0;
-  const requiredDeposit = money(
+  const requiredDeposit = Math.max(MINIMUM_SECURITY_DEPOSIT, money(
     booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT
-  );
+  ));
   const actualHeld = booking.securityDepositHeld == null
     ? Math.max(money(booking.securityDepositCarried), money(booking.securityDepositCollected))
     : money(booking.securityDepositHeld);
-  const depositTarget = Math.min(requiredDeposit, MINIMUM_SECURITY_DEPOSIT);
+  const carriedDeposit = money(booking.securityDepositCarried);
+  // A new booking can be accepted with the approved minimum deposit. A
+  // renewal carries the prior hold and collects only the gap to the standard
+  // ₹2,500 target, as agreed for carried deposits such as Amit's ₹1,802.
+  const depositTarget = carriedDeposit > 0.009
+    ? requiredDeposit
+    : Math.min(requiredDeposit, MINIMUM_SECURITY_DEPOSIT);
   // Deposit is the pickup gate. Rental charges can be paid in full, partially,
   // daily, or at the end of the selected plan period.
   return Math.min(totalPayable, money(Math.max(0, depositTarget - actualHeld)));
@@ -70,10 +76,9 @@ export function hasPickupPaymentMinimum(
   // their already-settled state; new bookings must satisfy the deposit ledger.
   if (!hasDepositLedger && totalPayable > 0.009 && money(receivedAmount) + 0.009 >= totalPayable) return true;
   if (Number(booking.securityDepositCarried || 0) > 0) {
-    const required = Math.min(
-      money(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT),
-      MINIMUM_SECURITY_DEPOSIT
-    );
+    const required = Math.max(MINIMUM_SECURITY_DEPOSIT, money(
+      booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT
+    ));
     const held = booking.securityDepositHeld == null
       ? Math.max(money(booking.securityDepositCarried), money(booking.securityDepositCollected))
       : money(booking.securityDepositHeld);

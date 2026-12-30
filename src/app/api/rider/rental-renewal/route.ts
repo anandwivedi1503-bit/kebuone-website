@@ -91,7 +91,7 @@ export async function POST(req: Request) {
       ? COMPANY_SECURITY_DEPOSIT
       : requestedDeposit ?? COMPANY_SECURITY_DEPOSIT;
     const depositShortfall = Math.max(0, Number((requiredDeposit - carriedDeposit).toFixed(2)));
-    const depositAccepted = carriedDeposit >= MINIMUM_SECURITY_DEPOSIT;
+    const depositAccepted = carriedDeposit + 0.009 >= requiredDeposit;
     const bookingId = await nextBookingId("BK", session);
     const refunds = await Refund.find(depositRefundFilter(previousId)).session(session);
     if (refunds.some(r => ["PROCESSING", "REFUNDED"].includes(r.refundStatus) || r.razorpayRefundId || r.razorpayRefunds?.length || r.processedAt))
@@ -121,7 +121,7 @@ export async function POST(req: Request) {
     const end = rentalEndAtStart(now, quote.mode, undefined, undefined, quote.units)!;
     const deferredPaymentMode = quote.mode === "Daily" ? "DAILY" : "PERIOD_END";
     const pickupOTP = depositAccepted ? generateSixDigitOtp() : "";
-    const payable = money(quote.rentalTotal + (depositAccepted ? 0 : requiredDeposit));
+    const payable = money(quote.rentalTotal + depositShortfall);
     await Booking.create([{
       bookingId, bookingRequestId: crypto.randomUUID(), riderId: rider.riderId, userId: rider._id,
       userName: rider.fullName, userPhone: rider.phone, userEmail: rider.email,

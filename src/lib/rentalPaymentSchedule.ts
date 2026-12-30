@@ -41,14 +41,11 @@ export function isLegacyPartialRentalDeposit(booking: ScheduleBooking) {
 export function scheduledRentalDeposit(booking: ScheduleBooking, totalValue: unknown = booking.paymentDue) {
   const total = money(totalValue);
   if (money(booking.securityDepositCarried) > 0) {
-    const requiredDeposit = money(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT);
+    const requiredDeposit = Math.max(MINIMUM_SECURITY_DEPOSIT, money(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT));
     const carried = money(booking.securityDepositCarried);
-    const minimum = Math.min(requiredDeposit, MINIMUM_SECURITY_DEPOSIT);
-    return carried + 0.009 >= minimum
-      ? 0
-      : Math.min(total, money(Math.max(0, minimum - carried)));
+    return Math.min(total, money(Math.max(0, requiredDeposit - carried)));
   }
-  const required = Math.min(total, money(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT));
+  const required = Math.min(total, Math.max(MINIMUM_SECURITY_DEPOSIT, money(booking.securityDepositRequired ?? booking.securityDeposit ?? COMPANY_SECURITY_DEPOSIT)));
   const held = money(booking.securityDepositHeld ?? booking.securityDepositCollected ?? booking.securityDeposit);
   return held + 0.009 >= Math.min(required, MINIMUM_SECURITY_DEPOSIT)
     ? Math.min(required, held)
