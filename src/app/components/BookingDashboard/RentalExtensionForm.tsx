@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { renewalUnitLimit } from "@/lib/rentalRenewal";
+import { renewalUnitLimit } from "@/lib/rentalSchedule";
 
 export default function RentalExtensionForm({ booking, onDone }: { booking: any; onDone: () => void }) {
   const [units, setUnits] = useState("1");

@@ -1,5 +1,6 @@
 import { gstBreakdownInclusive, money } from "@/lib/gst";
 import { resolveCatalogRate, resolveRentalPlans, type ManagedRentalCatalogValues } from "@/lib/managedRentalCatalog";
+import { renewalUnitLimit } from "@/lib/rentalSchedule";
 import { getRenewableSecurityDeposit } from "@/lib/securityDepositPolicy";
 import { COMPANY_SECURITY_DEPOSIT, MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 
@@ -39,17 +40,6 @@ export function renewalDepositTerms(carriedValue: unknown, requestedValue: unkno
     depositShortfall: money(Math.max(0, depositRequired - carriedDeposit)),
     depositAccepted: !needsDepositTopUp,
   };
-}
-
-// One action may renew up to a year of weekly periods or three years of
-// monthly periods; riders can renew again later if they want to continue.
-export function renewalUnitLimit(mode: unknown) {
-  switch (String(mode || "")) {
-    case "Daily": return 30;
-    case "Weekly": return 52;
-    case "Monthly": return 36;
-    default: return 0;
-  }
 }
 
 export function renewalQuote(config: ManagedRentalCatalogValues, planId: unknown, mode: unknown, units: unknown) {

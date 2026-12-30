@@ -18,6 +18,16 @@ export function rentalUnitLabel(rentalMode: string) {
   }
 }
 
+/** Limits for one staff-created plan extension or renewal action. */
+export function renewalUnitLimit(mode: unknown) {
+  switch (String(mode || "")) {
+    case "Daily": return 30;
+    case "Weekly": return 52;
+    case "Monthly": return 36;
+    default: return 0;
+  }
+}
+
 export function rentalEndAtStart(
   startedAt: Date,
   rentalMode: string,

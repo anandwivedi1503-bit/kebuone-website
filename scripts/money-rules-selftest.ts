@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { effectiveRideReturnAt, rideReturnTiming } from "../src/lib/rideReturnTiming";
 import { rentalEndAtStart } from "../src/lib/rentalSchedule";
-import { renewalUnitLimit } from "../src/lib/rentalRenewal";
+import { renewalUnitLimit } from "../src/lib/rentalSchedule";
 import { periodicRentalReturnPatch, rentalPaymentSnapshot } from "../src/lib/rentalPaymentSchedule";
 import { bookingPaymentBreakdown, bookingRentalCollected } from "../src/lib/opsRevenue";
 

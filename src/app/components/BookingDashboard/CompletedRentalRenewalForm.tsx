@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { renewalUnitLimit } from "@/lib/rentalRenewal";
+import { renewalUnitLimit } from "@/lib/rentalSchedule";
 
 const planOptions = [
   { id: "lite", name: "EVUDDY Lite" },
