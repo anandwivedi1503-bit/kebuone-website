@@ -134,8 +134,15 @@ async function main() {
   );
   const finalBatch = await vehicles.find({ chassisNumber: { $in: chassisNumbers } }, { projection: { vehicleId: 1, registrationNumber: 1, stickerCode: 1, chassisNumber: 1, currentHub: 1, vehicleStatus: 1 } }).toArray();
   assert(finalBatch.length === planned.length, `Only ${finalBatch.length}/${planned.length} scooters are linked after import.`);
-  assert(finalBatch.every((row) => row.currentHub === HUB_CODE && row.vehicleStatus === "Available"), "The new batch did not finish as Available at the Vishesh Khand hub.");
-  console.log(JSON.stringify({ result: "batch linked", batch: "2026-52", hub: HUB_CODE, inserted, totalLinked: finalBatch.length, availableAtHub: availableCount, stickerCodes: planned.map((row) => `EVS-${row.stickerCode}`) }, null, 2));
+  const validLifecycleStatuses = new Set(["Available", "In Ride", "Ready For Pickup", "Booked", "Maintenance", "Damaged", "Low Battery"]);
+  assert(finalBatch.every((row) => row.currentHub === HUB_CODE && validLifecycleStatuses.has(String(row.vehicleStatus || ""))),
+    "A scooter is missing from the Vishesh Khand hub or has an unknown fleet status.");
+  const batchAvailable = finalBatch.filter((row) => row.vehicleStatus === "Available").length;
+  const batchAssigned = finalBatch.filter((row) => ["In Ride", "Ready For Pickup", "Booked"].includes(String(row.vehicleStatus || ""))).length;
+  const batchHeld = finalBatch.filter((row) => ["Maintenance", "Damaged", "Low Battery"].includes(String(row.vehicleStatus || ""))).length;
+  console.log(JSON.stringify({ result: "batch linked", batch: "2026-52", hub: HUB_CODE, inserted, totalLinked: finalBatch.length,
+    availableInBatch: batchAvailable, assignedOrReservedInBatch: batchAssigned, heldForInspectionInBatch: batchHeld,
+    availableAtHub, stickerCodes: planned.map((row) => `EVS-${row.stickerCode}`) }, null, 2));
 }
 
 main()

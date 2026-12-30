@@ -152,6 +152,14 @@ useEffect(() => {
 }, []);
 
 useEffect(() => {
+  if (typeof window === "undefined") return;
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  window.requestAnimationFrame(() => {
+    window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
+  });
+}, [step]);
+
+useEffect(() => {
   if (submitted) return;
   if (!registrationDraftReady.current) {
     registrationDraftReady.current = true;

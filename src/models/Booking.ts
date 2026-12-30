@@ -905,6 +905,8 @@ rideEndClosedBy: { type: String, trim: true, maxlength: 80, default: "" },
 rideEndCloseReason: { type: String, trim: true, maxlength: 400, default: "" },
 rideEndRiderConfirmedAt: Date,
 rideEndStaffClosedAt: Date,
+rideEndVehicleStatus: { type: String, enum: ["Available", "Maintenance", "Damaged"], default: "Available" },
+rideEndVehicleStatusNote: { type: String, trim: true, maxlength: 400, default: "" },
 
 paymentVerifiedAt: Date,
 

@@ -44,6 +44,8 @@ export async function POST(req: Request) {
     const staffClose = body.staffClose === true;
     const staffCloseReason = String(body.staffCloseReason || "").trim().slice(0, 400);
     const riderConfirmed = body.riderConfirmed === true;
+    const returnVehicleStatus = String(body.returnVehicleStatus || "Available").trim();
+    const returnVehicleStatusNote = String(body.returnVehicleStatusNote || "").trim().slice(0, 400);
     const observedReturnBattery = Number(batteryPercentageAtReturn);
     if (!endHub?.trim()) {
       return NextResponse.json(
@@ -70,6 +72,12 @@ export async function POST(req: Request) {
         { success: false, message: "Confirm that the rider agreed to the return and enter a short close reason." },
         { status: 400 }
       );
+    }
+    if (!["Available", "Maintenance", "Damaged"].includes(returnVehicleStatus)) {
+      return NextResponse.json({ success: false, message: "Choose Available, Maintenance, or Damaged for the scooter's yard status." }, { status: 400 });
+    }
+    if (returnVehicleStatus !== "Available" && returnVehicleStatusNote.length < 5) {
+      return NextResponse.json({ success: false, message: "Add a short maintenance or damage note before closing this ride." }, { status: 400 });
     }
 
     if (
@@ -353,6 +361,8 @@ export async function POST(req: Request) {
     booking.rideEndCloseReason = staffClose ? staffCloseReason : "";
     booking.rideEndRiderConfirmedAt = staffClose ? new Date() : undefined;
     booking.rideEndStaffClosedAt = staffClose ? new Date() : undefined;
+    booking.rideEndVehicleStatus = returnVehicleStatus;
+    booking.rideEndVehicleStatusNote = returnVehicleStatusNote;
     booking.rideEndOTP = "";
     booking.rideEndOTPExpiry = null;
 
@@ -392,7 +402,7 @@ export async function POST(req: Request) {
         // Ride-end handover releases the scooter back to the yard inventory.
         // Yard staff can explicitly hold it as Damaged or Maintenance after
         // inspection; battery percentage alone must not strand it as Low Battery.
-        vehicleStatus: "Available",
+        vehicleStatus: returnVehicleStatus,
         currentHub: endHub || booking.startHub,
         currentBookingId: "",
         currentRiderId: "",
@@ -434,8 +444,8 @@ export async function POST(req: Request) {
       success: true,
       rideCompleted: true,
       message: staffClose
-        ? "Staff-confirmed scooter return recorded. The ride is closed and the scooter is back in yard inventory."
-        : "Scooter received. Thank you for riding with EVUDDY — we hope to see you again soon.",
+        ? `Staff-confirmed scooter return recorded. The ride is closed; the scooter is marked ${returnVehicleStatus}.`
+        : `Scooter received. The ride is closed; the scooter is marked ${returnVehicleStatus}. Thank you for riding with EVUDDY — we hope to see you again soon.`,
       pendingAmount: pending,
       paymentStatus: booking.paymentStatus,
       expectedReturnAt: returnTiming.expectedReturnAt,

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { effectiveRideReturnAt, rideReturnTiming } from "../src/lib/rideReturnTiming";
+import { rentalEndAtStart } from "../src/lib/rentalSchedule";
+import { renewalUnitLimit } from "../src/lib/rentalRenewal";
 import { periodicRentalReturnPatch, rentalPaymentSnapshot } from "../src/lib/rentalPaymentSchedule";
 import { bookingPaymentBreakdown, bookingRentalCollected } from "../src/lib/opsRevenue";
 
@@ -38,6 +40,7 @@ import {
 } from "../src/lib/bookingReserveTimeout";
 import { hasPickupPaymentMinimum, pickupPaymentThreshold, pickupPaymentTopUp } from "../src/lib/pickupPaymentRule";
 import { settleSecurityDepositAfterPayment } from "../src/lib/securityDepositPolicy";
+import { renewalDepositTerms, renewalUnavailableReason } from "../src/lib/rentalRenewal";
 import {
   isRecentCompletedRide,
   isUnpaidGhostAfterCompleted,
@@ -231,6 +234,26 @@ const carriedRenewal = {
   rentalMode: "Weekly",
   rentalPaymentMode: "PERIOD_END",
 };
+const carriedDepositRenewal = renewalDepositTerms(1802, 2500, "CARRY");
+assert.equal(carriedDepositRenewal.depositRequired, 1802, "An unrefunded accepted deposit carries at its original amount");
+assert.equal(carriedDepositRenewal.depositShortfall, 0, "A carried deposit does not create a second collection");
+assert.equal(carriedDepositRenewal.depositAccepted, true, "A carried deposit at or above policy minimum unlocks pickup");
+const optionalDepositTopUp = renewalDepositTerms(1802, 2500, "TOP_UP");
+assert.equal(optionalDepositTopUp.depositRequired, 2500);
+assert.equal(optionalDepositTopUp.depositShortfall, 698, "An operator may still choose a top-up to the company target");
+const freshDepositAfterRefund = renewalDepositTerms(0, 1800, "CARRY");
+assert.equal(freshDepositAfterRefund.depositRequired, 1800, "A refunded deposit can be replaced with any accepted new deposit");
+assert.equal(freshDepositAfterRefund.depositAccepted, false, "A new deposit is not accepted until a yard payment is recorded");
+const topUpBelowMinimumDeposit = renewalDepositTerms(1200, 1800, "CARRY");
+assert.equal(topUpBelowMinimumDeposit.depositRequired, 1800, "A previously held sub-minimum deposit is credited toward the renewal target");
+assert.equal(topUpBelowMinimumDeposit.depositShortfall, 600, "Only the missing deposit amount is due");
+assert.equal(topUpBelowMinimumDeposit.depositAccepted, false, "A carried amount below the policy floor cannot unlock pickup");
+assert.equal(renewalUnitLimit("Daily"), 30);
+assert.equal(renewalUnitLimit("Weekly"), 52);
+assert.equal(renewalUnitLimit("Monthly"), 36);
+assert.equal(rentalEndAtStart(new Date("2026-01-01T00:00:00Z"), "Weekly", undefined, undefined, 52, 52)?.toISOString(), "2026-12-31T00:00:00.000Z");
+assert.equal(renewalUnavailableReason({ rideStatus: "Completed", rentalMode: "Weekly", pendingAmount: 0, securityDepositRefunded: true }), "", "A completed ride may renew after its old deposit was refunded");
+assert.match(renewalUnavailableReason({ rideStatus: "Completed", rentalMode: "Weekly", pendingAmount: 0, depositTransferredToBookingId: "BK-000001" }), /latest booking/);
 assert.equal(pickupPaymentThreshold(carriedRenewal), 698);
 const renewalRentReceipt = settleSecurityDepositAfterPayment(carriedRenewal, 600, {
   paymentAmount: 600,

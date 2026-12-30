@@ -23,12 +23,17 @@ export function rentalEndAtStart(
   rentalMode: string,
   rentalHours?: number,
   rentToOwnMonths?: number,
-  rentalUnits?: number
+  rentalUnits?: number,
+  unitLimitOverride?: number
 ) {
   const end = new Date(startedAt);
   const rawUnits = rentalMode === "Hourly" ? rentalHours : rentalUnits;
+  const configuredLimit = rentalUnitLimit(rentalMode);
+  const maxUnits = Number.isInteger(unitLimitOverride) && Number(unitLimitOverride) > 0
+    ? Number(unitLimitOverride)
+    : configuredLimit;
   const units = Math.min(
-    rentalUnitLimit(rentalMode),
+    maxUnits,
     Math.max(1, Math.round(Number(rawUnits) || 1))
   );
   switch (String(rentalMode || "")) {

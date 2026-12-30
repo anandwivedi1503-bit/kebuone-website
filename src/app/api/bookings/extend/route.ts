@@ -6,8 +6,8 @@ import { requireAdminDashboards } from "@/lib/adminAuth";
 import { API_DASHBOARDS } from "@/lib/adminCan";
 import { connectDB } from "@/lib/mongodb";
 import { getManagedRentalCatalog } from "@/lib/managedRentalCatalog";
-import { renewalQuote } from "@/lib/rentalRenewal";
-import { rentalEndAtStart, rentalUnitLimit } from "@/lib/rentalSchedule";
+import { renewalQuote, renewalUnitLimit } from "@/lib/rentalRenewal";
+import { rentalEndAtStart } from "@/lib/rentalSchedule";
 import { money } from "@/lib/gst";
 import { MINIMUM_SECURITY_DEPOSIT, COMPANY_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 import { hubForbiddenResponse, staffCanAccessBooking } from "@/lib/staffHubScope";
@@ -41,8 +41,8 @@ export async function POST(req: Request) {
     if (booking.rideStatus !== "In Ride" || !["Daily", "Weekly", "Monthly"].includes(mode)) {
       throw new Error("Only an active daily, weekly, or monthly rental can be extended here.");
     }
-    if (!Number.isInteger(units) || units < 1 || units > rentalUnitLimit(mode)) {
-      throw new Error(`Choose 1–${rentalUnitLimit(mode)} ${mode.toLowerCase()} rental unit(s).`);
+    if (!Number.isInteger(units) || units < 1 || units > renewalUnitLimit(mode)) {
+      throw new Error(`Choose 1–${renewalUnitLimit(mode)} ${mode.toLowerCase()} rental unit(s).`);
     }
     const paymentSchedule = ["UPFRONT", "DAILY", "PERIOD_END", "TERM_END"].includes(String(body.paymentSchedule))
       ? String(body.paymentSchedule) as "UPFRONT" | "DAILY" | "PERIOD_END" | "TERM_END"
@@ -54,7 +54,7 @@ export async function POST(req: Request) {
     const now = new Date();
     const currentEnd = booking.rentalEndDate ? new Date(booking.rentalEndDate) : now;
     const startsAt = Number.isFinite(currentEnd.getTime()) && currentEnd > now ? currentEnd : now;
-    const endsAt = rentalEndAtStart(startsAt, mode, undefined, undefined, units);
+    const endsAt = rentalEndAtStart(startsAt, mode, undefined, undefined, units, renewalUnitLimit(mode));
     if (!endsAt || endsAt <= startsAt) throw new Error("Could not calculate the extension end date.");
 
     const priorHeld = booking.securityDepositRefunded || booking.securityDepositHoldReleased

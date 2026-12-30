@@ -28,6 +28,14 @@ export default function RiderReferralsDashboard() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
+  const [referrerRiderId, setReferrerRiderId] = useState("");
+  const [referredRiderId, setReferredRiderId] = useState("");
+  const [referralDate, setReferralDate] = useState(() => {
+    const date = new Date();
+    date.setDate(date.getDate() - 1);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  });
+  const [linkBusy, setLinkBusy] = useState(false);
   const [message, setMessage] = useState("");
 
   const load = useCallback(async () => {
@@ -80,6 +88,35 @@ export default function RiderReferralsDashboard() {
     }
   };
 
+  const linkStaffReferral = async () => {
+    const referrerId = referrerRiderId.trim().toUpperCase();
+    const referredId = referredRiderId.trim().toUpperCase();
+    if (!/^RDR-\d{6}$/.test(referrerId) || !/^RDR-\d{6}$/.test(referredId) || referrerId === referredId) {
+      setMessage("Enter two different rider IDs in the RDR-000000 format.");
+      return;
+    }
+    setLinkBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/referrals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "link", referrerRiderId: referrerId, referredRiderId: referredId, referralDate, note: "Staff-reported referral" }),
+      });
+      const json = await response.json();
+      if (!response.ok || json.success !== true) throw new Error(json.message || "Could not link this referral.");
+      const successMessage = json.data?.alreadyLinked
+        ? `This pair is already linked (${json.data.status}). No duplicate was created.`
+        : `Referral recorded as ${json.data.status}. ${Number(json.data?.qualifyingPaidDays || 0).toFixed(2)} of 7 required paid ride days are complete; the policy reward will appear after eligibility and approval.`;
+      await load();
+      setMessage(successMessage);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not link this referral.");
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
   return (
     <section className="space-y-5">
       <header className="flex flex-col gap-3 rounded-3xl border border-emerald-100 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-7">
@@ -92,6 +129,17 @@ export default function RiderReferralsDashboard() {
           <RefreshCw size={16} /> Refresh
         </button>
       </header>
+
+      <section className="rounded-2xl border border-sky-200 bg-sky-50 p-4 sm:p-5" aria-label="Record an offline referral">
+        <h2 className="font-bold text-sky-950">Record a phone or yard referral</h2>
+        <p className="mt-1 text-sm leading-6 text-sky-900">Use this when staff confirms that a new rider was referred offline. This records attribution only; rewards remain gated by the policy qualification and the review button below.</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_180px_auto]">
+          <input aria-label="Referring rider ID" value={referrerRiderId} onChange={event => setReferrerRiderId(event.target.value.toUpperCase())} placeholder="Referrer · RDR-000000" className="min-h-11 rounded-xl border border-sky-200 bg-white px-3 text-sm" />
+          <input aria-label="Referred rider ID" value={referredRiderId} onChange={event => setReferredRiderId(event.target.value.toUpperCase())} placeholder="New rider · RDR-000000" className="min-h-11 rounded-xl border border-sky-200 bg-white px-3 text-sm" />
+          <input aria-label="Referral date" type="date" value={referralDate} onChange={event => setReferralDate(event.target.value)} className="min-h-11 rounded-xl border border-sky-200 bg-white px-3 text-sm" />
+          <button type="button" disabled={linkBusy} onClick={() => void linkStaffReferral()} className="rounded-xl bg-sky-800 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{linkBusy ? "Recording…" : "Record referral"}</button>
+        </div>
+      </section>
 
       <div className="grid gap-3 sm:grid-cols-3">
         {[

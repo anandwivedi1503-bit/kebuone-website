@@ -6,7 +6,7 @@ import { requireAdminDashboards } from "@/lib/adminAuth";
 import { API_DASHBOARDS } from "@/lib/adminCan";
 import { connectDB } from "@/lib/mongodb";
 import { getManagedRentalCatalog } from "@/lib/managedRentalCatalog";
-import { renewalQuote, renewalUnavailableReason } from "@/lib/rentalRenewal";
+import { renewalDepositTerms, renewalQuote, renewalUnavailableReason, renewalUnitLimit } from "@/lib/rentalRenewal";
 import { getRenewableSecurityDeposit } from "@/lib/securityDepositPolicy";
 import { rentalEndAtStart } from "@/lib/rentalSchedule";
 import { money } from "@/lib/gst";
@@ -43,6 +43,7 @@ export async function POST(req: Request) {
     const schedule = ["UPFRONT", "DAILY", "PERIOD_END", "TERM_END"].includes(String(body.paymentSchedule))
       ? String(body.paymentSchedule) as "UPFRONT" | "DAILY" | "PERIOD_END" | "TERM_END"
       : quote.mode === "Daily" ? "DAILY" : "PERIOD_END";
+    const depositMode = String(body.depositMode || "CARRY").toUpperCase() === "TOP_UP" ? "TOP_UP" : "CARRY";
     const requestedDeposit = body.securityDeposit == null || body.securityDeposit === "" ? COMPANY_SECURITY_DEPOSIT : Number(body.securityDeposit);
     if (!Number.isFinite(requestedDeposit) || requestedDeposit < MINIMUM_SECURITY_DEPOSIT || requestedDeposit > COMPANY_SECURITY_DEPOSIT) {
       return NextResponse.json({ success: false, message: `Choose a deposit from ₹${MINIMUM_SECURITY_DEPOSIT} to ₹${COMPANY_SECURITY_DEPOSIT}.` }, { status: 400 });
@@ -59,16 +60,16 @@ export async function POST(req: Request) {
     const unavailable = renewalUnavailableReason(previous.toObject());
     if (unavailable) throw new Error(unavailable);
     const carriedDeposit = getRenewableSecurityDeposit(previous.toObject());
-    if (carriedDeposit > 0 && carriedDeposit < MINIMUM_SECURITY_DEPOSIT) {
-      throw new Error("The old deposit is below ₹1,500. Select a new deposit between ₹1,500 and ₹2,500.");
-    }
-    const depositRequired = carriedDeposit > 0 ? COMPANY_SECURITY_DEPOSIT : requestedDeposit;
-    const depositShortfall = money(Math.max(0, depositRequired - carriedDeposit));
-    const depositAccepted = carriedDeposit + 0.009 >= depositRequired;
+    const { depositRequired, depositShortfall, depositAccepted } = renewalDepositTerms(carriedDeposit, requestedDeposit, depositMode);
 
     const refunds = await Refund.find(depositRefundFilter(previousId)).session(session);
-    if (refunds.some(refund => ["PROCESSING", "REFUNDED"].includes(String(refund.refundStatus || "").toUpperCase()) ||
-      refund.razorpayRefundId || refund.razorpayRefunds?.length || refund.processedAt)) {
+    const refundInFlight = refunds.some(refund => ["PROCESSING", "PENDING", "APPROVED"].includes(String(refund.refundStatus || "").toUpperCase()));
+    const refundWasPaid = refunds.some(refund => String(refund.refundStatus || "").toUpperCase() === "REFUNDED" ||
+      refund.razorpayRefundId || refund.razorpayRefunds?.length || refund.processedAt);
+    if (refundInFlight && carriedDeposit === 0) {
+      throw new Error("Resolve the open deposit refund first. Then create a new renewal deposit from ₹1,500 to ₹2,500.");
+    }
+    if (refundWasPaid && carriedDeposit > 0) {
       throw new Error("This deposit refund is already processing or completed, so it cannot be carried into a renewal.");
     }
     for (const refund of refunds) {
@@ -82,15 +83,23 @@ export async function POST(req: Request) {
 
     const rider = await Rider.findOne({ riderId: previous.riderId, isDeleted: { $ne: true } }).session(session);
     if (!rider) throw new Error("Rider account was not found.");
-    const vehicle = await Vehicle.findOneAndUpdate({
-      vehicleId: previous.vehicleId,
+    const requestedVehicleId = String(body.vehicleId || previous.vehicleId || "").trim().toUpperCase();
+    if (!requestedVehicleId || requestedVehicleId.length > 80) throw new Error("Choose a valid scooter ID.");
+    const previousHub = String(previous.currentHub || previous.startHub || "").trim().toUpperCase();
+    const vehicleFilter: Record<string, unknown> = {
+      vehicleId: requestedVehicleId,
       vehicleStatus: { $in: ["Available", "available"] },
       currentBookingId: { $in: ["", null] },
+      currentRiderId: { $in: ["", null] },
       assignedRider: { $in: ["", null] },
       isActive: { $ne: false }, isDeleted: { $ne: true },
-    }, { $set: { vehicleStatus: depositAccepted ? "Ready For Pickup" : "Booked",
+    };
+    if (previousHub) vehicleFilter.currentHub = previousHub;
+    const vehicle = await Vehicle.findOneAndUpdate(vehicleFilter, { $set: { vehicleStatus: depositAccepted ? "Ready For Pickup" : "Booked",
       assignedRider: rider.riderId, currentRiderId: rider.riderId } }, { new: true, session });
-    if (!vehicle) throw new Error("The previous scooter is not available at the yard now. Refresh Fleet before renewing this booking.");
+    if (!vehicle) throw new Error(requestedVehicleId === String(previous.vehicleId || "").toUpperCase()
+      ? "The previous scooter is not available at this yard. Refresh Fleet or choose an available replacement scooter."
+      : "That replacement scooter is not available at the same yard. Check its fleet status and try again.");
     const riderClaim = await Rider.updateOne({ _id: rider._id, activeRide: { $ne: true }, currentBookingId: { $in: ["", null] }, bookingEnabled: true },
       { $set: { currentBookingId: "RENEWAL_PENDING" } }, { session });
     if (!riderClaim.modifiedCount) throw new Error("This rider has another active booking or is not currently eligible to book.");
@@ -105,7 +114,7 @@ export async function POST(req: Request) {
 
     const bookingId = await nextBookingId("BK", session);
     const now = new Date();
-    const end = rentalEndAtStart(now, quote.mode, undefined, undefined, quote.units);
+    const end = rentalEndAtStart(now, quote.mode, undefined, undefined, quote.units, renewalUnitLimit(quote.mode));
     if (!end) throw new Error("Could not calculate this renewal end date.");
     const pickupOTP = depositAccepted ? generateSixDigitOtp() : "";
     const initialStatus = depositAccepted ? "Ready For Pickup" : "Booked";
@@ -158,14 +167,15 @@ export async function POST(req: Request) {
     await session.commitTransaction();
     await session.endSession(); session = null;
     void writeAudit({ actor: String(gate.session?.username || "yard staff"), action: "RENTAL_RENEWED_BY_STAFF", entity: "Booking", entityId: bookingId,
-      riderId: rider.riderId, bookingId, detail: `${previousId} → ${bookingId}; ${quote.plan.name}, ${quote.mode} ${quote.units}; carried deposit ₹${carriedDeposit}; deposit gap ₹${depositShortfall}.` });
+      riderId: rider.riderId, bookingId, detail: `${previousId} → ${bookingId}; ${quote.plan.name}, ${quote.mode} ${quote.units}; scooter ${previous.vehicleId} → ${vehicle.vehicleId}; carried deposit ₹${carriedDeposit}; deposit mode ${depositMode}; deposit gap ₹${depositShortfall}.` });
     return NextResponse.json({ success: true, bookingId, previousBookingId: previousId,
       riderName: rider.fullName, vehicleId: vehicle.vehicleId, rentalAmount: quote.rentalTotal,
       depositRequired, carriedDeposit, depositShortfall, pendingAmount: payable,
       pickupOTP: pickupOTP || undefined, rideStatus: initialStatus,
+      depositMode,
       message: !depositAccepted
         ? `Renewal created on the same scooter. Collect the refundable deposit before pickup; rent is tracked separately.`
-        : `Renewal created on the same scooter. The deposit carries forward; rent is due on the selected schedule.` });
+        : `Renewal created on ${vehicle.vehicleId}. The accepted deposit carries forward; rent is due on the selected schedule.` });
   } catch (error) {
     if (session) { try { await session.abortTransaction(); } catch {} await session.endSession(); }
     const message = error instanceof Error ? error.message : "Could not create this renewal.";

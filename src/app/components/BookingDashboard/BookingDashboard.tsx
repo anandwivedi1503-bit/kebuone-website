@@ -119,6 +119,8 @@ useState("");
 const [staffClosingRide, setStaffClosingRide] = useState(false);
 const [staffCloseConfirmed, setStaffCloseConfirmed] = useState(false);
 const [staffCloseReason, setStaffCloseReason] = useState("");
+const [returnVehicleStatus, setReturnVehicleStatus] = useState<"Available" | "Maintenance" | "Damaged">("Available");
+const [returnVehicleStatusNote, setReturnVehicleStatusNote] = useState("");
 
 const [enteredEndHub, setEnteredEndHub] =
 useState("");
@@ -382,7 +384,9 @@ const endRide = async (
   returnBatteryPercentage: string,
   staffClose = false,
   closeReason = "",
-  riderConfirmed = false
+  riderConfirmed = false,
+  returnedStatus: "Available" | "Maintenance" | "Damaged" = "Available",
+  vehicleStatusNote: string = ""
 ) => {
 
   if (!staffClose && !rideEndOTP) {
@@ -409,6 +413,11 @@ const endRide = async (
     observedReturnBattery > 100
   ) {
     alert("Record the returned scooter's displayed battery percentage (0–100) before closing the ride.");
+    return;
+  }
+
+  if (returnedStatus !== "Available" && vehicleStatusNote.trim().length < 5) {
+    alert("Add a short maintenance or damage note before keeping this scooter out of the bookable fleet.");
     return;
   }
 
@@ -443,6 +452,8 @@ const endRide = async (
           staffClose,
           staffCloseReason: closeReason,
           riderConfirmed,
+          returnVehicleStatus: returnedStatus,
+          returnVehicleStatusNote: vehicleStatusNote.trim(),
           endHub,
           batteryPercentageAtReturn: observedReturnBattery,
         }),
@@ -472,6 +483,9 @@ setEnteredRideEndOTP("");
 setStaffClosingRide(false);
 setStaffCloseConfirmed(false);
 setStaffCloseReason("");
+setReturnVehicleStatus("Available");
+setReturnVehicleStatusNote("");
+setEnteredReturnBatteryPct("");
 
 setEnteredEndHub("");
 
@@ -1588,6 +1602,8 @@ setEnteredRideEndOTP("");
 setStaffClosingRide(false);
 setStaffCloseConfirmed(false);
 setStaffCloseReason("");
+setReturnVehicleStatus("Available");
+setReturnVehicleStatusNote("");
 
 setEnteredEndHub(
 booking.startHub || ""
@@ -1619,6 +1635,8 @@ disabled:cursor-not-allowed
   setStaffClosingRide(true);
   setStaffCloseConfirmed(false);
   setStaffCloseReason("");
+  setReturnVehicleStatus("Available");
+  setReturnVehicleStatusNote("");
   setRideEndModalOpen(true);
 }} className="rounded-lg border border-orange-300 bg-orange-50 px-3 py-2 font-semibold text-orange-950 disabled:opacity-50">
   Staff-confirmed return
@@ -1914,6 +1932,7 @@ Booking Details
 <p><b>End Hub :</b> {selectedBooking.endHub || "-"}</p>
 
 <p><b>Ride Status :</b> {selectedBooking.rideStatus}</p>
+{selectedBooking.rideEndVehicleStatus ? <p><b>Yard scooter status :</b> {selectedBooking.rideEndVehicleStatus}{selectedBooking.rideEndVehicleStatusNote ? ` · ${selectedBooking.rideEndVehicleStatusNote}` : ""}</p> : null}
 {Array.isArray(selectedBooking.rentalExtensions) && selectedBooking.rentalExtensions.length > 0 ? <div className="mt-3 rounded-xl bg-violet-50 p-3 text-sm">
   <b>Plan extensions</b>
   {selectedBooking.rentalExtensions.map((extension: any) => <p key={extension.extensionId} className="mt-2 border-t border-violet-100 pt-2">
@@ -2565,6 +2584,16 @@ focus:ring-emerald-400
 
 </div>
 
+<div className="mt-4">
+  <label className="mb-2 block font-semibold">Scooter status after yard inspection</label>
+  <select value={returnVehicleStatus} onChange={event => setReturnVehicleStatus(event.target.value as "Available" | "Maintenance" | "Damaged")} className="w-full rounded-xl border bg-white p-4 outline-none focus:ring-2 focus:ring-emerald-400">
+    <option value="Available">Available for the next booking</option>
+    <option value="Maintenance">Send to maintenance</option>
+    <option value="Damaged">Mark damaged</option>
+  </select>
+  {returnVehicleStatus !== "Available" ? <label className="mt-3 block font-semibold">Maintenance / damage note<textarea value={returnVehicleStatusNote} onChange={event => setReturnVehicleStatusNote(event.target.value)} maxLength={400} rows={2} className="mt-1 w-full rounded-xl border p-3 font-normal" placeholder="Briefly describe the issue found at the yard" /></label> : <p className="mt-2 text-xs text-slate-500">Available scooters return to the rider booking list immediately after the ride closes.</p>}
+</div>
+
 <div className="mt-8 flex justify-end gap-3">
 
 <button
@@ -2572,6 +2601,8 @@ onClick={()=>{
 setRideEndModalOpen(false);
 setSelectedEndRideBooking(null);
 setStaffClosingRide(false);
+setReturnVehicleStatus("Available");
+setReturnVehicleStatusNote("");
 }}
 className="
 rounded-xl
@@ -2596,7 +2627,9 @@ enteredEndHub,
 enteredReturnBatteryPct,
 staffClosingRide,
 staffCloseReason,
-staffCloseConfirmed
+  staffCloseConfirmed,
+  returnVehicleStatus,
+  returnVehicleStatusNote
 );
 
 }}

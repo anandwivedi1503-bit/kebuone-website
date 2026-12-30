@@ -155,8 +155,61 @@ export async function POST(req: Request) {
     if (!gate.session) return unauthorizedResponse();
     await connectDB();
     const body = await req.json();
-    const riderId = String(body.riderId || "").trim().toUpperCase();
     const action = String(body.action || "").trim().toLowerCase();
+    if (action === "link") {
+      const referrerId = String(body.referrerRiderId || "").trim().toUpperCase();
+      const referredId = String(body.referredRiderId || "").trim().toUpperCase();
+      const note = String(body.note || "").trim().slice(0, 500);
+      const referralDateText = String(body.referralDate || "").trim();
+      const referralDate = referralDateText
+        ? /^\d{4}-\d{2}-\d{2}$/.test(referralDateText) ? new Date(`${referralDateText}T12:00:00.000Z`) : new Date(NaN)
+        : new Date();
+      if (!Number.isFinite(referralDate.getTime()) || referralDate.getTime() > Date.now() || referralDate.getTime() < Date.now() - 90 * 86_400_000) {
+        return NextResponse.json({ success: false, message: "Choose a valid referral date from the last 90 days." }, { status: 400 });
+      }
+      if (!/^RDR-\d{6}$/.test(referrerId) || !/^RDR-\d{6}$/.test(referredId) || referrerId === referredId) {
+        return NextResponse.json({ success: false, message: "Enter two different, valid rider IDs." }, { status: 400 });
+      }
+      const result = await runMongoTransaction(async (session) => {
+        const referrer = await Rider.findOne({ riderId: referrerId, isDeleted: { $ne: true } }).session(session);
+        const referred = await Rider.findOne({ riderId: referredId, isDeleted: { $ne: true } }).session(session);
+        if (!referrer || !referred) throw new Error("Both active rider records must exist before linking a referral.");
+        if (!referralOnboardingComplete(referrer.toObject())) throw new Error("The referring rider must have approved onboarding and KYC.");
+        if (String(referred.referredByRiderId || "").trim()) {
+          if (String(referred.referredByRiderId).toUpperCase() === referrerId) {
+            return { alreadyLinked: true, referralCode: String(referred.referralCodeUsed || referrer.referralCode || ""), status: String(referred.referralStatus || "In Progress") };
+          }
+          throw new Error("This rider is already linked to a different referrer. Referral attribution cannot be overwritten.");
+        }
+        if (["Approved", "Rejected"].includes(String(referred.referralStatus || ""))) {
+          throw new Error("This referral has already been reviewed and cannot be relinked.");
+        }
+        const referralCode = String(referrer.referralCode || newReferralCode()).toUpperCase();
+        referrer.referralCode = referralCode;
+        const bookings = await Booking.find({
+          riderId: referredId,
+          rideStatus: "Completed",
+          paymentStatus: "Paid",
+          rentalMode: { $ne: "Rent To Own" },
+          isDeleted: { $ne: true },
+        }).select("rideStatus paymentStatus pendingAmount rentalMode actualRideStart actualRideEnd").session(session).lean<Array<Record<string, unknown>>>();
+        const paidDays = completedPaidRideDays(bookings);
+        referred.referredByRiderId = referrerId;
+        referred.referralCodeUsed = referralCode;
+        referred.referralClaimedAt = referralDate;
+        referred.referralQualifiedDays = paidDays;
+        referred.referralStatus = paidDays >= 7 && referralOnboardingComplete(referred.toObject()) ? "Eligible" : "In Progress";
+        await referrer.save({ session });
+        await referred.save({ session });
+        return { alreadyLinked: false, referralCode, status: String(referred.referralStatus), qualifyingPaidDays: paidDays };
+      });
+      if (!result.alreadyLinked) {
+        void writeAudit({ actor: gate.session.username, action: "RIDER_REFERRAL_LINKED_BY_STAFF", entity: "RiderReferral", entityId: referredId,
+          riderId: referredId, detail: `${referredId} attributed to referrer ${referrerId}; reported date ${referralDate.toISOString()}. ${note}`.trim() });
+      }
+      return NextResponse.json({ success: true, data: result });
+    }
+    const riderId = String(body.riderId || "").trim().toUpperCase();
     const note = String(body.note || "").trim().slice(0, 500);
     if (!/^RDR-\d{6}$/.test(riderId) || !["approve", "reject"].includes(action)) {
       return NextResponse.json({ success: false, message: "Choose a referral record and a valid review action." }, { status: 400 });

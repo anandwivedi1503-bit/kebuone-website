@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { renewalUnitLimit } from "@/lib/rentalRenewal";
 
 export default function RentalExtensionForm({ booking, onDone }: { booking: any; onDone: () => void }) {
   const [units, setUnits] = useState("1");
@@ -9,7 +10,7 @@ export default function RentalExtensionForm({ booking, onDone }: { booking: any;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const mode = String(booking.rentalMode || "Daily");
-  const maxUnits = mode === "Daily" ? 30 : mode === "Weekly" ? 4 : 6;
+  const maxUnits = renewalUnitLimit(mode);
   const held = booking.securityDepositRefunded || booking.securityDepositHoldReleased
     ? 0
     : Math.max(Number(booking.securityDepositHeld || 0), Number(booking.securityDepositCarried || 0), Number(booking.securityDepositCollected || 0));
@@ -35,9 +36,10 @@ export default function RentalExtensionForm({ booking, onDone }: { booking: any;
   };
 
   return <details className="rounded-lg border border-violet-200 bg-violet-50 p-2 text-xs text-slate-900">
-    <summary className="cursor-pointer font-bold text-violet-950">Extend same scooter plan</summary>
+    <summary className="cursor-pointer font-bold text-violet-950">Extend current plan on this scooter</summary>
     <div className="mt-3 grid gap-2">
-      <p>Current plan: <strong>{booking.rentalPlanName || booking.rentalPlanId || "Rental plan"}</strong> · {mode}. Scooter remains {booking.vehicleId}.</p>
+      <p>Current plan: <strong>{booking.rentalPlanName || booking.rentalPlanId || "Rental plan"}</strong> · {mode}. Scooter remains {booking.vehicleId}. The extension starts at the scheduled end; if that time has passed, it starts now.</p>
+      <p className="rounded-lg border border-violet-200 bg-white p-2 text-slate-700">To switch plan tiers, close the returned ride first, then open <strong>Renew or change plan after return</strong> on that completed booking. This keeps each plan’s price and swap allowance attached to the correct booking.</p>
       <label>Additional {mode.toLowerCase()} units (1–{maxUnits})<input type="number" min="1" max={maxUnits} value={units} onChange={event => setUnits(event.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2" /></label>
       <label>Rent schedule<select value={schedule} onChange={event => setSchedule(event.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2"><option value="UPFRONT">Pay now (full or partial; can also pay later)</option><option value="DAILY">Daily</option>{mode !== "Daily" ? <option value="PERIOD_END">At each plan-period end</option> : null}<option value="TERM_END">At extension end</option></select></label>
       {needsNewDeposit ? <label>New refundable deposit (₹1,500–₹2,500)<input type="number" min="1500" max="2500" step="50" value={deposit} onChange={event => setDeposit(event.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2" /><span className="mt-1 block text-slate-600">Existing deposit was refunded or is below ₹1,500. The new deposit becomes due and gates a new pickup.</span></label> : <p className="rounded-lg bg-white p-2 text-slate-700">Deposit carries forward: <strong>₹{held.toLocaleString("en-IN")}</strong>. No second deposit is added.</p>}
