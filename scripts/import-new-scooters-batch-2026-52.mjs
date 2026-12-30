@@ -142,7 +142,7 @@ async function main() {
   const batchHeld = finalBatch.filter((row) => ["Maintenance", "Damaged", "Low Battery"].includes(String(row.vehicleStatus || ""))).length;
   console.log(JSON.stringify({ result: "batch linked", batch: "2026-52", hub: HUB_CODE, inserted, totalLinked: finalBatch.length,
     availableInBatch: batchAvailable, assignedOrReservedInBatch: batchAssigned, heldForInspectionInBatch: batchHeld,
-    availableAtHub, stickerCodes: planned.map((row) => `EVS-${row.stickerCode}`) }, null, 2));
+    availableAtHub: availableCount, stickerCodes: planned.map((row) => `EVS-${row.stickerCode}`) }, null, 2));
 }
 
 main()
