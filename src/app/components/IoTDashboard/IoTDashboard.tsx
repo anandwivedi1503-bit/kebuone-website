@@ -387,10 +387,6 @@ const pollIotUpdates = async () => {
 };
 
 const refreshIotDashboard = () => {
-  if (Date.now() - riderSafetyLastRefreshAtRef.current >= 15_000) {
-    riderSafetyLastRefreshAtRef.current = Date.now();
-    void loadRiderSafety();
-  }
   if (!iotFullLoadCompleteRef.current || Date.now() - iotLastReconcileAtRef.current >= IOT_FULL_RECONCILE_MS) {
     void loadIotData();
     return;
@@ -583,7 +579,10 @@ const loadGoogleMapsScript = useCallback(() => {
 }, [googleMapsApiKey]);
 useEffect(() => {
   void loadIotData();
-  return startOpsPoll(refreshIotDashboard, IOT_DASHBOARD_POLL_MS);
+  void loadRiderSafety();
+  const stopFleet = startOpsPoll(refreshIotDashboard, IOT_DASHBOARD_POLL_MS);
+  const stopPhones = startOpsPoll(loadRiderSafety, 5_000);
+  return () => { stopFleet(); stopPhones(); };
 }, []);
 
 useEffect(() => {
@@ -1001,7 +1000,7 @@ subtitle="Provider polling, queue progress and recent sync health"
     <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
       <span>{riderSafety.length} active ride(s)</span>
       <span>{riderSafety.filter((row) => row.hasPhoneGps).length} with saved phone coordinates</span>
-      <span>{riderSafety.filter((row) => row.riderPhoneGpsFresh).length} updated within 5 minutes</span>
+      <span>{riderSafety.filter((row) => row.riderPhoneGpsFresh).length} updated within 30 seconds</span>
       {riderSafetyUpdatedAt ? <span>Checked {formatIoTTime(riderSafetyUpdatedAt)}</span> : null}
     </div>
     {riderSafetyError ? <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{riderSafetyError} The last successful location list remains visible.</p> : null}

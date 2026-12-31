@@ -31,6 +31,7 @@ import CompletedRentalRenewalForm from "./CompletedRentalRenewalForm";
 import ActivePlanChangeForm from "./ActivePlanChangeForm";
 import BookingDialog from "./BookingDialog";
 import BookingReceipts from "./BookingReceipts";
+import BookingPlanTimeline, { RideTimer } from "./BookingPlanTimeline";
 import CashHandoverPanel from "../TransactionDashboard/CashHandoverPanel";
 import OpsContactRail from "../DashboardUI/OpsContactRail";
 import { maskOtpDigits } from "@/lib/maskOtp";
@@ -74,6 +75,7 @@ function batteryReadingLabel(snapshot: BatteryRideSnapshotView | null | undefine
 }
 
 export default function BookingDashboard() {
+
 
 const requestRideReturn = async (bookingId: string) => {
   const reason = window.prompt("Reason for requesting the scooter return?");
@@ -153,6 +155,11 @@ const data=await res.json();
 if(data.success){
 
 const rows = data.data || [];
+if (mode !== "append") {
+  setSelectedBooking((current: any) => current
+    ? rows.find((row: any) => row.bookingId === current.bookingId) || current
+    : current);
+}
 if (data.summary) setBookingSummary(data.summary);
 if (mode === "append") {
   loadedMoreRef.current = true;
@@ -1363,6 +1370,7 @@ booking.actualRideStart
 booking.actualRideEnd
 ).toLocaleString("en-IN")
 : "-"}
+<RideTimer booking={booking} />
 
 </div>
 
@@ -1954,12 +1962,7 @@ Booking Details
 
 <p><b>Ride Status :</b> {selectedBooking.rideStatus}</p>
 {selectedBooking.rideEndVehicleStatus ? <p><b>Yard scooter status :</b> {selectedBooking.rideEndVehicleStatus}{selectedBooking.rideEndVehicleStatusNote ? ` · ${selectedBooking.rideEndVehicleStatusNote}` : ""}</p> : null}
-{Array.isArray(selectedBooking.rentalExtensions) && selectedBooking.rentalExtensions.length > 0 ? <div className="mt-3 rounded-xl bg-violet-50 p-3 text-sm">
-  <b>Plan extensions</b>
-  {selectedBooking.rentalExtensions.map((extension: any) => <p key={extension.extensionId} className="mt-2 border-t border-violet-100 pt-2">
-    {extension.units} {extension.mode?.toLowerCase()} · rent {rupees(extension.rentalAmount)} · through {extension.endsAt ? new Date(extension.endsAt).toLocaleString("en-IN") : "—"} · {extension.createdBy || "staff"}
-  </p>)}
-</div> : null}
+<BookingPlanTimeline booking={selectedBooking} />
 {Array.isArray(selectedBooking.vehicleAssignmentHistory) && selectedBooking.vehicleAssignmentHistory.length > 0 ? <div className="mt-3 rounded-xl bg-rose-50 p-3 text-sm">
   <b>Scooter changes</b>
   {selectedBooking.vehicleAssignmentHistory.map((change: any, index: number) => <p key={`${change.fromVehicleId}-${change.toVehicleId}-${index}`} className="mt-2 border-t border-rose-100 pt-2">

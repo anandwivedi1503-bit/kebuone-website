@@ -19,7 +19,13 @@ export default function BookingReceipts({ bookingId }: { bookingId: string }) {
     <b>Payment receipts</b>
     {error ? <p role="status">{error}</p> : !details ? <p>Loading receipts…</p> : rows.length === 0 ? <p>No recorded payments for this booking.</p> :
       rows.map(row => <div key={row.transactionId} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-        <span>{row.paymentMethod} · ₹{Number(row.amount || 0).toLocaleString("en-IN")} · {row.createdAt ? new Date(row.createdAt).toLocaleDateString("en-IN") : ""}</span>
+        <div>
+          <p className="font-semibold">{row.paymentMethod} · ₹{Number(row.amount || 0).toLocaleString("en-IN")}</p>
+          <p className="text-xs text-slate-600">{row.transactionId} · {row.createdAt ? new Date(row.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "Date not recorded"}</p>
+          {Number(row.securityDepositAmount || 0) > 0 || Number(row.rentalAmount || 0) > 0
+            ? <p className="text-xs">Deposit ₹{Number(row.securityDepositAmount || 0).toLocaleString("en-IN")} · Rental ₹{Number(row.rentalAmount || 0).toLocaleString("en-IN")}</p>
+            : <p className="text-xs text-slate-500">Payment split not recorded</p>}
+        </div>
         <button type="button" onClick={() => downloadTransactionInvoice({ ...row, bookingDetails: details })} className="rounded-lg bg-emerald-700 px-3 py-2 font-semibold text-white">Download receipt</button>
       </div>)}
   </div>;

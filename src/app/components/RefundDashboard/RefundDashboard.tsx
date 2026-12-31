@@ -34,6 +34,7 @@ const [razorpayModal, setRazorpayModal] = useState<any | null>(null);
 const [razorpayModalMsg, setRazorpayModalMsg] = useState("");
 const [notifyRiderOnRefund, setNotifyRiderOnRefund] = useState(true);
 const [loading, setLoading] = useState(true);
+const [refundLoadError, setRefundLoadError] = useState("");
 const [historical, setHistorical] = useState<any[]>([]);
 const [historicalPage, setHistoricalPage] = useState(0);
 const [historicalMore, setHistoricalMore] = useState(false);
@@ -82,6 +83,9 @@ const fetchRefunds = async (loadOlder = false) => {
     const data = await res.json();
     const summaryData = summaryRes ? await summaryRes.json() : null;
 
+    if (!res.ok || !data.success) throw new Error("Refund records could not be loaded.");
+    if (summaryRes && (!summaryRes.ok || !summaryData?.success)) throw new Error("Refund totals could not be loaded.");
+    setRefundLoadError("");
     if (data.success) {
       const rows = Array.isArray(data.data) ? data.data : [];
       setRefunds((current) => {
@@ -113,7 +117,7 @@ const fetchRefunds = async (loadOlder = false) => {
 
   } catch (error) {
 
-    console.error(error);
+    setRefundLoadError(error instanceof Error ? error.message : "Refund records could not be loaded.");
 
   } finally {
 
@@ -156,6 +160,7 @@ const filteredRefunds = refunds.filter((refund) => {
     refund.ticketId?.toLowerCase().includes(keyword) ||
 
     refund.riderId?.toLowerCase().includes(keyword) ||
+    refund.bookingSnapshot?.userName?.toLowerCase().includes(keyword) ||
 
     refund.gatewayTxnId?.toLowerCase().includes(keyword);
 
@@ -413,6 +418,7 @@ color="yellow"
 
 </KPIGrid>
 
+{refundLoadError && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-amber-900">{refundLoadError} Previously loaded records may be out of date.</p>}
 {(historical.length > 0 || historicalError) && <DashboardCard>
   <SectionHeader title="Historical security deposit refunds" subtitle="Completed refunds recorded on bookings before a refund record was created." />
   {historicalError && <p role="alert">{historicalError}</p>}
@@ -648,6 +654,7 @@ transition
 
 <td className="px-6 py-5">
 {refund.bookingId || "-"}
+{refund.bookingSnapshot?.userName && <div className="text-xs text-slate-600">{refund.bookingSnapshot.userName} · {refund.bookingSnapshot.vehicleId || "—"}</div>}
 {refund.bookingSnapshot?.isLegacyDemo && (
   <div className="mt-1 text-[11px] font-bold text-amber-700">
     Legacy fleet · refund follow-up
@@ -946,7 +953,10 @@ Refund Information
 
 <p><b>Ticket ID :</b> {selectedRefund.ticketId}</p>
 
-<p><b>Rider ID :</b> {selectedRefund.riderId}</p>
+<p><b>Rider ID :</b> {selectedRefund.riderId || selectedRefund.bookingSnapshot?.riderId || "—"}</p>
+<p><b>Rider :</b> {selectedRefund.bookingSnapshot?.userName || "Not recorded"}</p>
+<p><b>Scooter :</b> {selectedRefund.bookingSnapshot?.vehicleId || "Not recorded"}</p>
+<p><b>Refund type :</b> {selectedRefund.refundKind === "SecurityDeposit" ? "Security deposit" : "Manual / other"}</p>
 
 </div>
 

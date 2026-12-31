@@ -208,8 +208,18 @@ export async function GET(req: Request) {
 
     const parsed = parseListQuery(req);
     const { page, limit, skip, q, cursor } = parsed;
+    // Older refunded bookings may lack a receivedAmount.
+    const refundBookingIds = await Refund.distinct("bookingId", {
+      ...NOT_DELETED_FILTER, bookingId: { $nin: ["", null] },
+    });
     const visibleBookings = applyHubScope(
-      { ...NOT_DELETED_FILTER, ...REAL_OPS_BOOKING_FILTER },
+      { ...NOT_DELETED_FILTER, ...REAL_OPS_BOOKING_FILTER, $and: [
+        ...REAL_OPS_BOOKING_FILTER.$and.slice(1),
+        { $or: [
+          { rideStatus: { $ne: "Cancelled" } }, { receivedAmount: { $gt: 0 } },
+          { securityDepositRefunded: true }, { bookingId: { $in: refundBookingIds } },
+        ] },
+      ] },
       await resolveHubScope(gate.session),
       ["currentHub", "startHub"]
     );

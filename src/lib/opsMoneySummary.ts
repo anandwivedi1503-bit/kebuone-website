@@ -380,14 +380,14 @@ export async function attachBookingSnapshotsToRefunds(
     return rows.map((row) => ({
       ...row,
       bookingSnapshot: null,
-      refundKind: String(row.remarks || "").toLowerCase().includes("security deposit")
+      refundKind: (String(row.refundSource || "").toLowerCase() === "security deposit" || String(row.remarks || "").toLowerCase().includes("security deposit"))
         ? "SecurityDeposit"
         : "Manual",
     }));
   }
 
   const bookings = await Booking.find({ bookingId: { $in: bookingIds } })
-    .select("bookingId receivedAmount pendingAmount paymentStatus rideStatus isLegacyDemo securityDeposit securityDepositRequired securityDepositHeld depositRefunded securityDepositRefunded")
+    .select("bookingId userName riderId vehicleId receivedAmount pendingAmount paymentStatus rideStatus isLegacyDemo securityDeposit securityDepositRequired securityDepositHeld depositRefunded securityDepositRefunded")
     .lean();
   const byId = new Map(bookings.map((booking) => [String(booking.bookingId).toUpperCase(), booking]));
 
@@ -397,6 +397,7 @@ export async function attachBookingSnapshotsToRefunds(
     const amount = Number(row.amount || 0);
     const remarks = String(row.remarks || "").toLowerCase();
     const isDeposit =
+      String(row.refundSource || "").toLowerCase() === "security deposit" ||
       remarks.includes("security deposit") || (deposit > 0 && Math.abs(deposit - amount) < 0.02);
 
     return {
@@ -404,6 +405,7 @@ export async function attachBookingSnapshotsToRefunds(
       bookingSnapshot: booking
         ? {
             bookingId: booking.bookingId,
+            userName: booking.userName, riderId: booking.riderId, vehicleId: booking.vehicleId,
             isLegacyDemo: Boolean(booking.isLegacyDemo),
             receivedAmount: Number(booking.receivedAmount || 0),
             pendingAmount: Number(booking.pendingAmount || 0),

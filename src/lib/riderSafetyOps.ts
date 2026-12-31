@@ -3,7 +3,7 @@ import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
 import { applyHubScope, resolveHubScope } from "@/lib/staffHubScope";
 import type { AdminSessionInfo } from "@/lib/adminAuth";
 import Booking from "@/models/Booking";
-import { rentalEndAtStart } from "@/lib/rentalSchedule";
+import { rideTiming } from "@/lib/rideTiming";
 import { applyCreatedCursor, listResponse, withNextCursor } from "@/lib/listQuery";
 
 export type RiderSafetyAlertLevel = "ok" | "warning" | "siren" | "overdue" | "unknown";
@@ -58,11 +58,6 @@ export async function listRiderSafetyForAdmin(
     {
       ...NOT_DELETED_FILTER,
       rideStatus: "In Ride",
-      rentalMode: { $ne: "Rent To Own" },
-      $or: [
-        { actualRideStart: { $type: "date" } },
-        { rentalEndDate: { $type: "date" } },
-      ],
     },
     hubCodes,
     ["currentHub", "startHub"]
@@ -71,7 +66,7 @@ export async function listRiderSafetyForAdmin(
 
   const rows = await Booking.find(filter)
     .select(
-      "bookingId userName userPhone vehicleId rentalMode rentalHours rentalUnits rentToOwnMonths rideStatus rentalEndDate actualRideStart riderPhoneLat riderPhoneLng riderPhoneAccuracyM riderPhoneUpdatedAt createdAt"
+      "bookingId userName userPhone vehicleId rentalMode rentalHours rentalUnits rentToOwnMonths rideStatus rentalEndDate expectedReturnDate actualRideStart riderPhoneLat riderPhoneLng riderPhoneAccuracyM riderPhoneUpdatedAt createdAt"
     )
     .sort({ createdAt: -1, _id: -1 })
     .skip(cursor ? 0 : skip)
@@ -88,22 +83,13 @@ export async function listRiderSafetyForAdmin(
     const gpsIsFresh =
       Number.isFinite(updatedAt) &&
       updatedAt <= Date.now() + 2 * 60_000 &&
-      Date.now() - updatedAt <= 5 * 60_000;
+      Date.now() - updatedAt <= 30_000;
     const hasPhoneGps =
       row.riderPhoneLat != null && row.riderPhoneLng != null &&
       Number.isFinite(lat) &&
       Number.isFinite(lng) &&
       Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0);
-    const actualEnd = row.actualRideStart
-      ? rentalEndAtStart(
-          new Date(row.actualRideStart),
-          String(row.rentalMode || ""),
-          Number(row.rentalHours || 1),
-          Number(row.rentToOwnMonths || 20),
-          Number(row.rentalUnits || row.rentalHours || 1)
-        )
-      : null;
-    const end = actualEnd;
+    const { end } = rideTiming(row as unknown as Parameters<typeof rideTiming>[0]);
     const minutes = end ? minutesUntil(end) : 99999;
     return {
       bookingId: String(row.bookingId || ""),
@@ -122,8 +108,8 @@ export async function listRiderSafetyForAdmin(
       riderPhoneAccuracyM: hasPhoneGps && Number.isFinite(Number(row.riderPhoneAccuracyM))
         ? Number(row.riderPhoneAccuracyM)
         : null,
-      riderPhoneUpdatedAt: row.riderPhoneUpdatedAt
-        ? new Date(row.riderPhoneUpdatedAt).toISOString()
+      riderPhoneUpdatedAt: Number.isFinite(updatedAt)
+        ? new Date(updatedAt).toISOString()
         : null,
       hasPhoneGps,
       riderPhoneGpsFresh: hasPhoneGps && gpsIsFresh,
