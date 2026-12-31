@@ -69,7 +69,8 @@ export default function RentalExtensionForm({ booking, onDone, initialOpen = fal
     <summary className="cursor-pointer font-bold text-violet-950">Extend current plan on this scooter</summary>
     <div className="mt-3 grid gap-2">
       {!result && <>
-      <p>Current plan: <strong>{booking.rentalPlanName || booking.rentalPlanId || "Rental plan"}</strong> · {booking.rentalMode}. Scooter remains {booking.vehicleId}. The extension starts at the scheduled end; if that time has passed, it starts now.</p>
+      <p>Current plan: <strong>{booking.rentalPlanName || booking.rentalPlanId || "Rental plan"}</strong> · {booking.rentalMode}. The extension starts at the scheduled end; if that time has passed, it starts now.</p>
+      <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-emerald-950"><strong>Allocated scooter · {booking.vehicleId}</strong> remains with this rider. To use a different scooter, replace it above before extending.</p>
       <p className="rounded-lg border border-violet-200 bg-white p-2 text-slate-700">To switch plan tiers while keeping the scooter, use <strong>Change plan</strong> on the active booking.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <label>Duration type<select value={mode} onChange={event => { setMode(event.target.value as typeof mode); setAmount(""); if (schedule === "PERIOD_END" && event.target.value === "Daily") setSchedule("DAILY"); }} className="mt-1 w-full rounded-lg border bg-white p-2"><option value="Daily">Daily</option><option value="Weekly">Weekly</option><option value="Monthly">Monthly</option></select></label>

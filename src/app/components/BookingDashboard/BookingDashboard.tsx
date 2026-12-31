@@ -103,6 +103,19 @@ const [modeFilter, setModeFilter] = useState("ALL");
 const [extraFilter, setExtraFilter] = useState<"NONE" | "ACTIVE" | "TODAY">("NONE");
 const [selectedBooking, setSelectedBooking] = useState<any | null>(null);
 const [planAction, setPlanAction] = useState<{ kind: "renew" | "extend" | "change"; booking: any } | null>(null);
+const updatePlanScooter = (vehicleId: string, stickerCode?: string) => {
+  setPlanAction(current => current ? { ...current, booking: { ...current.booking, vehicleId, vehicleStickerCode: stickerCode || "" } } : current);
+  void fetchBookings("poll");
+};
+const continueFromStaffReturn = (kind: "extend" | "change") => {
+  if (!selectedEndRideBooking || !staffCloseConfirmed || staffCloseReason.trim().length < 5) return;
+  setPlanAction({ kind, booking: selectedEndRideBooking });
+  setRideEndModalOpen(false);
+  setSelectedEndRideBooking(null);
+  setStaffClosingRide(false);
+  setStaffCloseConfirmed(false);
+  setStaffCloseReason("");
+};
 const [processingId, setProcessingId] = useState("");
 const [generatedPickupOTP, setGeneratedPickupOTP] =
 useState<Record<string, string>>({});
@@ -1720,11 +1733,11 @@ View
 </DashboardCard>
 
 {planAction ? (
-  <BookingDialog wide title={planAction.kind === "extend" ? "Extend current plan" : "Renew or change plan"} onClose={() => setPlanAction(null)}>
+  <BookingDialog wide title={planAction.kind === "extend" ? "Extend current plan" : planAction.kind === "change" ? "Change current plan" : "Renew or change plan"} onClose={() => setPlanAction(null)}>
       <p className="text-sm font-semibold text-slate-600">{planAction.booking.userName} · {planAction.booking.bookingId} · {planAction.booking.vehicleId}</p>
-      {planAction.kind === "change" ? <ActivePlanChangeForm booking={planAction.booking} onDone={() => void fetchBookings("poll")} onExchange={() => { setPlanAction(null); void fetchBookings("poll"); }} /> : planAction.kind === "renew"
+      {planAction.kind === "change" ? <ActivePlanChangeForm booking={planAction.booking} onDone={() => void fetchBookings("poll")} onExchange={updatePlanScooter} /> : planAction.kind === "renew"
         ? <CompletedRentalRenewalForm booking={planAction.booking} initialOpen onDone={() => void fetchBookings("poll")} />
-        : <div className="mt-4 space-y-3"><ReplaceScooterForm booking={planAction.booking} onDone={() => { setPlanAction(null); void fetchBookings("poll"); }} /><RentalExtensionForm booking={planAction.booking} initialOpen onDone={() => void fetchBookings("poll")} /></div>}
+        : <div className="mt-4 space-y-3"><ReplaceScooterForm booking={planAction.booking} onDone={updatePlanScooter} /><RentalExtensionForm booking={planAction.booking} initialOpen onDone={() => void fetchBookings("poll")} /></div>}
   </BookingDialog>
 ) : null}
 
@@ -2565,6 +2578,17 @@ focus:ring-emerald-400
   <p className="text-sm font-semibold text-orange-950">Use only after speaking with the rider and physically receiving the scooter. This records a staff-confirmed return; it does not create or verify a rider OTP.</p>
   <label className="flex items-start gap-2 text-sm text-slate-800"><input type="checkbox" checked={staffCloseConfirmed} onChange={event => setStaffCloseConfirmed(event.target.checked)} /> Rider confirmed the return by phone or in person, and yard staff have the scooter.</label>
   <label className="block text-sm font-semibold text-slate-800">Reason / confirmation note<textarea value={staffCloseReason} onChange={event => setStaffCloseReason(event.target.value)} maxLength={400} rows={2} className="mt-1 w-full rounded-xl border p-3 font-normal" placeholder="Example: Rider confirmed by phone; scooter received at hub." /></label>
+  {["Daily", "Weekly", "Monthly"].includes(String(selectedEndRideBooking.rentalMode)) && (
+    <div className="space-y-3 rounded-xl border border-emerald-200 bg-white p-3">
+      <p className="font-bold text-emerald-950">Rider wants to continue?</p>
+      <p className="text-sm text-slate-600">Keep {selectedEndRideBooking.vehicleId} allocated to this rider while you extend or change the plan. The scooter stays out of the booking list. If a replacement is needed, use Replace scooter in the next form.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={!staffCloseConfirmed || staffCloseReason.trim().length < 5} onClick={() => continueFromStaffReturn("extend")} className="rounded-lg bg-violet-700 px-3 py-2 font-semibold text-white disabled:opacity-50">Keep scooter & extend</button>
+        <button type="button" disabled={!staffCloseConfirmed || staffCloseReason.trim().length < 5} onClick={() => continueFromStaffReturn("change")} className="rounded-lg bg-emerald-700 px-3 py-2 font-semibold text-white disabled:opacity-50">Keep scooter & change plan</button>
+      </div>
+      <p className="text-xs text-slate-500">To end the ride and release the scooter instead, complete the return details below.</p>
+    </div>
+  )}
 </div>}
 
 <div className="mt-4">

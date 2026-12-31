@@ -9,7 +9,7 @@ import ReplaceScooterForm from "./ReplaceScooterForm";
 
 const rupees = (value: number) => `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
-export default function ActivePlanChangeForm({ booking, onDone, onExchange }: { booking: any; onDone: () => void; onExchange: () => void }) {
+export default function ActivePlanChangeForm({ booking, onDone, onExchange }: { booking: any; onDone: () => void; onExchange: (vehicleId: string, stickerCode?: string) => void }) {
   const [plans, setPlans] = useState<readonly HomeCatalogRentalPlan[]>([]);
   const [planId, setPlanId] = useState(String(booking.rentalPlanId || ""));
   const [mode, setMode] = useState<"Daily" | "Weekly" | "Monthly">(booking.rentalMode || "Daily");
@@ -55,7 +55,10 @@ export default function ActivePlanChangeForm({ booking, onDone, onExchange }: { 
       <p>Payment is deferred according to the selected schedule. Record receipts from the new booking when payment is received.</p>}
   </div>;
   return <div className="mt-4 space-y-3 text-sm text-slate-800">
-    <p className="rounded-xl bg-emerald-50 p-3">The rider keeps {booking.vehicleId}. The current plan closes and a linked plan starts immediately. The previous contracted charge stays on its booking and the held deposit carries forward.</p>
+    <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+      <p className="font-bold text-emerald-950">Allocated scooter · {booking.vehicleId}</p>
+      <p className="mt-1">The current plan closes and a linked plan starts on this scooter. The previous contracted charge stays on its booking and the held deposit carries forward. Replace the scooter below first if needed.</p>
+    </div>
     <ReplaceScooterForm booking={booking} onDone={onExchange} />
     {Number(booking.pendingAmount || 0) > 0 ? <p className="rounded-xl bg-amber-50 p-3 font-semibold">Previous balance {rupees(Number(booking.pendingAmount))} must be recorded before changing plans.</p> : null}
     <div className="grid gap-3 sm:grid-cols-2">

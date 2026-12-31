@@ -30,6 +30,7 @@ import {
 import { MicSlot, PREMIUM_BTN, PREMIUM_FIELD } from "../FormVoice/FormVoiceDock";
 import { BOOKING_BTN_OUTLINE, BOOKING_BTN_PRIMARY, BOOKING_BTN_SECONDARY } from "@/lib/bookingUi";
 import RideSwipeControl from "./RideSwipeControl";
+import YellowScooterImg from "../Brand/YellowScooterImg";
 import BatteryEvidenceCapture from "./BatteryEvidenceCapture";
 import BatterySwapCapture from "./BatterySwapCapture";
 import RiderComplaintTicket from "./RiderComplaintTicket";
@@ -3007,6 +3008,11 @@ className="text-white"
 
 )}
                           </div>
+                          {(!bike.vehicleType || bike.vehicleType === "Electric Scooter") && (
+                            <div className="mt-4 flex h-36 items-center justify-center overflow-hidden rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-amber-50">
+                              <YellowScooterImg className="h-full w-full p-2 transition-transform duration-300 group-hover:scale-105" alt="EVUDDY yellow electric scooter illustration" />
+                            </div>
+                          )}
                           <p
 className="
 mt-2
