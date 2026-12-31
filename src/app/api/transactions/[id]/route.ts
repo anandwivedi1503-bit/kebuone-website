@@ -102,7 +102,7 @@ export async function GET(
           isDeleted: { $ne: true },
         })
           .select(
-            "bookingId riderId vehicleId vehicleNumber rentalMode rentalUnits rentalHours rentToOwnMonths rentalStartDate rentalEndDate bookingDate securityDeposit securityDepositCollected securityDepositHeld rateApplied totalAmount gstAmount cgstAmount sgstAmount receivedAmount pendingAmount paymentStatus rideStatus"
+            "bookingId riderId vehicleId vehicleNumber rentalMode rentalPlanName rentalUnits rentalHours rentToOwnMonths rentalStartDate rentalEndDate bookingDate securityDeposit securityDepositRequired securityDepositCollected securityDepositHeld securityDepositCarried rateApplied totalAmount gstAmount cgstAmount sgstAmount receivedAmount pendingAmount paymentStatus rideStatus"
           )
           .lean<BookingReceiptDetails | null>()
       : null;

@@ -28,6 +28,9 @@ import KotakConfirmForm from "./KotakConfirmForm";
 import RentalExtensionForm from "./RentalExtensionForm";
 import ReplaceScooterForm from "./ReplaceScooterForm";
 import CompletedRentalRenewalForm from "./CompletedRentalRenewalForm";
+import ActivePlanChangeForm from "./ActivePlanChangeForm";
+import BookingDialog from "./BookingDialog";
+import BookingReceipts from "./BookingReceipts";
 import CashHandoverPanel from "../TransactionDashboard/CashHandoverPanel";
 import OpsContactRail from "../DashboardUI/OpsContactRail";
 import { maskOtpDigits } from "@/lib/maskOtp";
@@ -1709,37 +1712,12 @@ View
 </DashboardCard>
 
 {planAction ? (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-    <div role="dialog" aria-modal="true" aria-label={planAction.kind === "extend" ? "Extend plan" : "Renew or change plan"} className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-5 md:p-7">
-      <div className="flex items-start justify-between gap-3">
-        <div><p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Booking Management</p>
-          <h2 className="mt-1 text-2xl font-black text-slate-950">{planAction.kind === "extend" ? "Extend current plan" : "Renew or change plan"}</h2>
-          <p className="mt-1 text-sm text-slate-600">{planAction.booking.userName} · {planAction.booking.bookingId} · {planAction.booking.vehicleId}</p>
-        </div>
-        <button type="button" onClick={() => setPlanAction(null)} className="rounded-xl border border-slate-200 px-3 py-2 font-bold text-slate-700">Close</button>
-      </div>
-      {planAction.kind === "change" ? <div className="mt-4 space-y-3 text-sm text-slate-700">
-        <p>To change the plan for an active ride, first confirm the return at the yard. Then select Renew / change plan on the completed booking to choose the new plan and duration.</p>
-        <p>The renewal can keep the same scooter and carry the eligible held deposit forward. Closing the ride updates its status, so only confirm a return when the vehicle has actually been received.</p>
-        <button type="button" className="rounded-xl bg-orange-600 px-4 py-3 font-bold text-white" onClick={() => {
-          const booking = planAction.booking;
-          setPlanAction(null);
-          setSelectedEndRideBooking(booking);
-          setEnteredRideEndOTP("");
-          setEnteredEndHub(booking.currentHub || booking.startHub || "");
-          setEnteredReturnBatteryPct("");
-          setStaffClosingRide(true);
-          setStaffCloseConfirmed(false);
-          setStaffCloseReason("");
-          setReturnVehicleStatus("Available");
-          setReturnVehicleStatusNote("");
-          setRideEndModalOpen(true);
-        }}>Open staff-confirmed return</button>
-      </div> : planAction.kind === "renew"
+  <BookingDialog wide title={planAction.kind === "extend" ? "Extend current plan" : "Renew or change plan"} onClose={() => setPlanAction(null)}>
+      <p className="text-sm font-semibold text-slate-600">{planAction.booking.userName} · {planAction.booking.bookingId} · {planAction.booking.vehicleId}</p>
+      {planAction.kind === "change" ? <ActivePlanChangeForm booking={planAction.booking} onDone={() => void fetchBookings("poll")} onExchange={() => { setPlanAction(null); void fetchBookings("poll"); }} /> : planAction.kind === "renew"
         ? <CompletedRentalRenewalForm booking={planAction.booking} initialOpen onDone={() => void fetchBookings("poll")} />
-        : <div className="mt-4"><RentalExtensionForm booking={planAction.booking} initialOpen onDone={() => void fetchBookings("poll")} /></div>}
-    </div>
-  </div>
+        : <div className="mt-4 space-y-3"><ReplaceScooterForm booking={planAction.booking} onDone={() => { setPlanAction(null); void fetchBookings("poll"); }} /><RentalExtensionForm booking={planAction.booking} initialOpen onDone={() => void fetchBookings("poll")} /></div>}
+  </BookingDialog>
 ) : null}
 
 {selectedBooking && (
@@ -1990,6 +1968,8 @@ Booking Details
 </div> : null}
 {selectedBooking.rideEndCloseMethod === "STAFF_CONFIRMED" ? <p className="mt-3 rounded-xl bg-orange-50 p-3 text-sm"><b>Return recorded by staff:</b> {selectedBooking.rideEndClosedBy || "yard staff"} · {selectedBooking.rideEndCloseReason || "No note"} · {selectedBooking.rideEndStaffClosedAt ? new Date(selectedBooking.rideEndStaffClosedAt).toLocaleString("en-IN") : ""}</p> : null}
 <CompletedRentalRenewalForm booking={selectedBooking} onDone={() => void fetchBookings("poll")} />
+{selectedBooking.planTransitionToBookingId ? <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm">Plan continued in {selectedBooking.planTransitionToBookingId} · {selectedBooking.planTransitionBy} · {selectedBooking.planTransitionReason}</p> : null}
+{selectedBooking.renewedFromBookingId ? <p className="mt-3 text-sm text-slate-600">Previous booking · {selectedBooking.renewedFromBookingId}</p> : null}
 
 </div>
 
@@ -1998,6 +1978,7 @@ Booking Details
 <h3 className="mb-4 text-xl font-bold text-[#18B368]">
 Payment Details
 </h3>
+<BookingReceipts bookingId={selectedBooking.bookingId} />
 
 {(() => {
   const b = bookingPaymentBreakdown(selectedBooking);
@@ -2528,13 +2509,11 @@ Verify & Start Ride
 
 {rideEndModalOpen && selectedEndRideBooking && (
 
-<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-
-<div className="w-full max-w-md rounded-3xl bg-white p-8 shadow-2xl">
-
-<h2 className="text-2xl font-bold text-[#0A1134]">
-{staffClosingRide ? "Staff-confirmed return" : "Complete Ride"}
-</h2>
+<BookingDialog title={staffClosingRide ? "Staff-confirmed return" : "Complete ride"} onClose={() => {
+  setRideEndModalOpen(false); setSelectedEndRideBooking(null); setStaffClosingRide(false);
+  setStaffCloseConfirmed(false); setStaffCloseReason("");
+  setEnteredReturnBatteryPct(""); setReturnVehicleStatus("Available"); setReturnVehicleStatusNote("");
+}}>
 
 <p className="mt-2 text-gray-500">
 Booking :
@@ -2661,8 +2640,6 @@ Cancel
 <button
 onClick={async()=>{
 
-setRideEndModalOpen(false);
-
 await endRide(
 selectedEndRideBooking,
 enteredRideEndOTP,
@@ -2692,9 +2669,7 @@ text-white
 
 </div>
 
-</div>
-
-</div>
+</BookingDialog>
 
 )}
 

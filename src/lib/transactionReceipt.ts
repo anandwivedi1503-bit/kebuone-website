@@ -7,6 +7,7 @@ type ReceiptBooking = {
   vehicleId?: string;
   vehicleNumber?: string;
   rentalMode?: string;
+  rentalPlanName?: string;
   rentalUnits?: number;
   rentalHours?: number;
   rentToOwnMonths?: number;
@@ -16,6 +17,8 @@ type ReceiptBooking = {
   securityDeposit?: number;
   securityDepositCollected?: number;
   securityDepositHeld?: number;
+  securityDepositRequired?: number;
+  securityDepositCarried?: number;
   depositAppliedToPayment?: number;
   rateApplied?: number;
   totalAmount?: number;
@@ -173,18 +176,19 @@ export function downloadTransactionInvoice(txn: ReceiptTransaction) {
   ].filter(Boolean).join(" · ");
   const bookingBreakdown = booking
     ? [
-        row("Rental plan", rentalPlan),
+        row("Rental plan", [booking.rentalPlanName, rentalPlan].filter(Boolean).join(" · ")),
         row("Vehicle", [booking.vehicleNumber, booking.vehicleId].filter(Boolean).join(" · ")),
         row("Booking status", booking.rideStatus),
         row("Booking payment status", booking.paymentStatus),
         row("Booking created (IST)", istDate(booking.bookingDate)),
         row("Rental starts (IST)", istDate(booking.rentalStartDate)),
         row("Rental ends (IST)", istDate(booking.rentalEndDate)),
-        row("Rental charge", money(booking.rateApplied)),
+        row("Rental charge before GST", money(booking.rateApplied)),
         row("Booking GST", money(booking.gstAmount)),
-        row("Booking security deposit", money(booking.securityDeposit)),
-        row("Security deposit collected / held", money(booking.securityDepositCollected ?? booking.securityDepositHeld)),
-        row("Booking total", money(booking.totalAmount)),
+        row("Rental including GST", money(Number(booking.rateApplied ?? booking.totalAmount ?? 0) + Number(booking.gstAmount || 0))),
+        row("Required security deposit", money(booking.securityDepositRequired ?? booking.securityDeposit)),
+        row("Security deposit held", money(booking.securityDepositHeld ?? booking.securityDepositCollected)),
+        booking.securityDepositCarried ? row("Deposit carried forward", money(booking.securityDepositCarried)) : "",
         row("Paid to date", money(booking.receivedAmount)),
         row("Balance due", money(booking.pendingAmount)),
       ].join("")

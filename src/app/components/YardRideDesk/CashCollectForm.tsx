@@ -8,19 +8,25 @@ export default function CashCollectForm({
   bookingId,
   pendingAmount,
   onDone,
+  initialAmount,
+  initialOpen = false,
+  initialAllocation = "AUTO",
 }: {
   bookingId: string;
   pendingAmount: number;
   dueNowAmount?: number;
   onDone?: () => void;
+  initialAmount?: number;
+  initialOpen?: boolean;
+  initialAllocation?: "AUTO" | "DEPOSIT" | "RENT";
 }) {
   const [amount, setAmount] = useState(
-    Number(pendingAmount) > 0
-      ? String(Number(Number(pendingAmount).toFixed(2)))
+    Number(initialAmount ?? pendingAmount) > 0
+      ? String(Number(Number(initialAmount ?? pendingAmount).toFixed(2)))
       : ""
   );
   const [notes, setNotes] = useState("");
-  const [paymentAllocation, setPaymentAllocation] = useState<"AUTO" | "DEPOSIT" | "RENT">("AUTO");
+  const [paymentAllocation, setPaymentAllocation] = useState<"AUTO" | "DEPOSIT" | "RENT">(initialAllocation);
   const [photo, setPhoto] = useState<File | null>(null);
   const [yardConfirmed, setYardConfirmed] = useState(false);
   const [photoUrl, setPhotoUrl] = useState("");
@@ -120,7 +126,7 @@ export default function CashCollectForm({
 
   return (
     <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5">
-      <details className="group">
+      <details open={initialOpen || undefined} className="group">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-1 py-1 text-xs font-bold text-amber-950 marker:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
           <span>{recorded ? "Cash recorded · receipt saved" : "Yard manager · confirm cash at yard"}</span>
           <span className="shrink-0 rounded-full bg-white/80 px-2 py-1 tabular-nums">₹{pending.toFixed(2)}</span>

@@ -182,7 +182,7 @@ chassisNumber: {
       type: [{
         extensionId: { type: String, trim: true, maxlength: 80 },
         mode: { type: String, enum: ["Daily", "Weekly", "Monthly"] },
-        units: { type: Number, min: 1, max: 30 },
+        units: { type: Number, min: 1, max: 52 },
         startsAt: Date,
         endsAt: Date,
         rentalAmount: { type: Number, min: 0 },
@@ -196,6 +196,10 @@ chassisNumber: {
       }],
       default: [],
     },
+    planTransitionToBookingId: { type: String, trim: true, default: "" },
+    planTransitionAt: Date,
+    planTransitionBy: { type: String, trim: true, maxlength: 80, default: "" },
+    planTransitionReason: { type: String, trim: true, maxlength: 400, default: "" },
     vehicleAssignmentHistory: {
       type: [{
         fromVehicleId: { type: String, trim: true, maxlength: 80 },

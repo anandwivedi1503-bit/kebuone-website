@@ -33,6 +33,7 @@ export const BOOKING_DESK_FILTER = {
     {
       $or: [
         { receivedAmount: { $gt: 0 } },
+        { rideStatus: "In Ride", securityDepositCarried: { $gte: 1500 } },
         { rideStatus: "Completed" },
       ],
     },

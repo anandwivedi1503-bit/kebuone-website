@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 
-export default function KotakConfirmForm({ bookingId, dueNow, onDone }: {
-  bookingId: string; dueNow: number; onDone: () => void;
+export default function KotakConfirmForm({ bookingId, dueNow, onDone, initialAmount, initialOpen = false, initialAllocation = "AUTO" }: {
+  bookingId: string; dueNow: number; onDone: () => void; initialAmount?: number; initialOpen?: boolean; initialAllocation?: "AUTO" | "DEPOSIT" | "RENT";
 }) {
-  const [amount, setAmount] = useState(String(dueNow));
+  const [amount, setAmount] = useState(String(initialAmount ?? dueNow));
   const [reference, setReference] = useState("");
   const [referenceUnavailable, setReferenceUnavailable] = useState(false);
-  const [paymentAllocation, setPaymentAllocation] = useState<"AUTO" | "DEPOSIT" | "RENT">("AUTO");
+  const [paymentAllocation, setPaymentAllocation] = useState<"AUTO" | "DEPOSIT" | "RENT">(initialAllocation);
   const [confirmed, setConfirmed] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,7 +27,7 @@ export default function KotakConfirmForm({ bookingId, dueNow, onDone }: {
       setMessage(error instanceof Error ? error.message : "Check Transactions before retrying.");
     } finally { setBusy(false); }
   };
-  return <details className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-slate-900">
+  return <details open={initialOpen || undefined} className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-slate-900">
     <summary className="cursor-pointer font-bold text-red-900">Kotak UPI · confirm bank receipt</summary>
     <div className="mt-3 space-y-2">
       <p>Check the company bank statement for the amount and reference before recording.</p>
