@@ -275,6 +275,7 @@ export async function GET(req: Request) {
     if (
       booking?.rideStatus === "In Ride" &&
       booking.actualRideStart &&
+      !booking.rentalEndDate &&
       booking.rentalMode !== "Rent To Own"
     ) {
       const actualEnd = rentalEndAtStart(

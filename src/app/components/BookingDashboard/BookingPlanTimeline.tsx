@@ -64,7 +64,7 @@ export default function BookingPlanTimeline({ booking }: { booking: any }) {
         <p className="font-semibold">Rental including GST</p>
         <p>Total · {money(b.rentTotal)}</p><p>Paid · {money(b.rentPaid)}</p>
         <p className="font-semibold text-amber-800">Remaining · {money(b.rentPending)}</p>
-        <p>Current schedule · {scheduleLabel(booking.rentalPaymentMode)}</p>
+        <p>{extensions.length ? "Original schedule" : "Current schedule"} · {scheduleLabel(booking.rentalPaymentMode)}</p>
       </div>
     </div>
     {extensions.map((extension: any, index: number) => <div key={extension.extensionId || index} className="mt-3 rounded-xl border border-violet-100 bg-white p-3">

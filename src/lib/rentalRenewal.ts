@@ -42,13 +42,16 @@ export function renewalDepositTerms(carriedValue: unknown, requestedValue: unkno
   };
 }
 
-export function renewalQuote(config: ManagedRentalCatalogValues, planId: unknown, mode: unknown, units: unknown) {
+export function renewalQuote(config: ManagedRentalCatalogValues, planId: unknown, mode: unknown, units: unknown, extension = false) {
   const duration = String(mode || "");
   const count = Number(units);
   const plan = resolveRentalPlans(config).find(p => p.id === String(planId || "").toLowerCase());
-  if (!plan || !["Daily", "Weekly", "Monthly"].includes(duration) || !Number.isInteger(count) || count < 1 || count > renewalUnitLimit(duration)) return null;
+  if (!plan || !["Daily", "Weekly", "Monthly"].includes(duration) || !Number.isSafeInteger(count) || count < 1 || (!extension && count > renewalUnitLimit(duration))) return null;
   const modeTyped = duration as "Daily" | "Weekly" | "Monthly";
-  const listed = money(resolveCatalogRate(config, modeTyped, plan.id) * count);
+  const rawListed = resolveCatalogRate(config, modeTyped, plan.id) * count;
+  if (!Number.isFinite(rawListed) || !Number.isSafeInteger(Math.round(rawListed * 100))) return null;
+  const listed = money(rawListed);
+  if (!Number.isSafeInteger(Math.round(listed * 100))) return null;
   const tax = gstBreakdownInclusive(listed);
   return { plan, mode: modeTyped, units: count, rentalTotal: tax.totalWithGst, tax,
     days: count * (duration === "Daily" ? 1 : duration === "Weekly" ? 7 : 30) };

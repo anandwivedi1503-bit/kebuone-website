@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { recordJobHeartbeat } from "@/lib/jobHeartbeat";
 import { notifyRentalEndReminder } from "@/lib/notify/rentalEndReminder";
-import { rentalEndAtStart } from "@/lib/rentalSchedule";
+import { rideTiming } from "@/lib/rideTiming";
 import { providedSecretMatches } from "@/lib/timingSafe";
 import Booking from "@/models/Booking";
 
@@ -47,20 +47,12 @@ export async function POST(req: Request) {
     })
       .sort({ actualRideStart: 1 })
       .limit(500)
-      .select("bookingId userName userPhone userEmail rentalMode rentalHours rentalUnits rentToOwnMonths actualRideStart")
+      .select("bookingId userName userPhone userEmail rentalMode rentalHours rentalUnits rentToOwnMonths actualRideStart rentalEndDate expectedReturnDate")
       .lean();
     const candidates = activeRides
       .map((booking) => ({
         booking,
-        rentalEndDate: booking.actualRideStart
-          ? rentalEndAtStart(
-              new Date(booking.actualRideStart),
-              String(booking.rentalMode || ""),
-              Number(booking.rentalHours || 1),
-              Number(booking.rentToOwnMonths || 20),
-              Number(booking.rentalUnits || booking.rentalHours || 1)
-            )
-          : null,
+        rentalEndDate: rideTiming(booking as unknown as Parameters<typeof rideTiming>[0]).end,
       }))
       .filter(
         (candidate) =>
@@ -81,6 +73,7 @@ export async function POST(req: Request) {
             rideStatus: "In Ride",
             rentalMode: NOT_RTO,
             actualRideStart: candidate.booking.actualRideStart,
+            rentalEndDate: candidate.booking.rentalEndDate,
             riderEndReminderSentAt: NOT_SENT,
             $or: [
               { riderEndReminderClaimedAt: { $in: [null] } },

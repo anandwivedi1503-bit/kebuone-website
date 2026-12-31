@@ -38,7 +38,7 @@ export async function GET(req: Request) {
 
     const rows = await Booking.find(filter)
       .select(
-        "bookingId userName userPhone vehicleId vehicleNumber rentalMode rentalUnits rentalPaymentMode firstRideFree actualRideStart rentalConfirmedThrough paymentDue securityDeposit securityDepositRequired securityDepositHeld receivedAmount pendingAmount paymentStatus rideStatus startHub currentHub cashAtYardRequestedAt createdAt"
+        "bookingId userName userPhone vehicleId vehicleNumber rentalMode rentalUnits rentalPaymentMode rentalBaseAmount rentalBaseEndDate rentalExtensions firstRideFree actualRideStart rentalConfirmedThrough paymentDue securityDeposit securityDepositRequired securityDepositHeld receivedAmount pendingAmount paymentStatus rideStatus startHub currentHub cashAtYardRequestedAt createdAt"
       )
       .sort({ createdAt: -1, _id: -1 })
       .skip(cursor ? 0 : skip)

@@ -176,13 +176,15 @@ chassisNumber: {
       default: "UPFRONT",
     },
     rentalConfirmedThrough: Date,
+    rentalBaseAmount: { type: Number, min: 0 },
+    rentalBaseEndDate: Date,
     rentalContractTotal: Number,
     rentalReturnCredit: { type: Number, default: 0 },
     rentalExtensions: {
       type: [{
         extensionId: { type: String, trim: true, maxlength: 80 },
         mode: { type: String, enum: ["Daily", "Weekly", "Monthly"] },
-        units: { type: Number, min: 1, max: 52 },
+        units: { type: Number, min: 1 },
         startsAt: Date,
         endsAt: Date,
         rentalAmount: { type: Number, min: 0 },

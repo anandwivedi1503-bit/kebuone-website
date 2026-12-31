@@ -7,7 +7,7 @@ import { API_DASHBOARDS } from "@/lib/adminCan";
 import { connectDB } from "@/lib/mongodb";
 import { getManagedRentalCatalog } from "@/lib/managedRentalCatalog";
 import { renewalQuote } from "@/lib/rentalRenewal";
-import { rentalEndAtStart, renewalUnitLimit } from "@/lib/rentalSchedule";
+import { rentalEndAtStart } from "@/lib/rentalSchedule";
 import { money } from "@/lib/gst";
 import { MINIMUM_SECURITY_DEPOSIT, COMPANY_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 import { hubForbiddenResponse, staffCanAccessBooking } from "@/lib/staffHubScope";
@@ -37,25 +37,26 @@ export async function POST(req: Request) {
       session = null;
       return hubForbiddenResponse();
     }
-    const mode = String(booking.rentalMode || "") as "Daily" | "Weekly" | "Monthly";
-    if (booking.rideStatus !== "In Ride" || !["Daily", "Weekly", "Monthly"].includes(mode)) {
+    const originalMode = String(booking.rentalMode || "");
+    const mode = String(body.mode || originalMode) as "Daily" | "Weekly" | "Monthly";
+    if (booking.rideStatus !== "In Ride" || !["Daily", "Weekly", "Monthly"].includes(originalMode) || !["Daily", "Weekly", "Monthly"].includes(mode)) {
       throw new Error("Only an active daily, weekly, or monthly rental can be extended here.");
     }
-    if (!Number.isInteger(units) || units < 1 || units > renewalUnitLimit(mode)) {
-      throw new Error(`Choose 1–${renewalUnitLimit(mode)} ${mode.toLowerCase()} rental unit(s).`);
+    if (!Number.isSafeInteger(units) || units < 1) {
+      throw new Error("Choose a positive whole number of days, weeks, or months.");
     }
     const paymentSchedule = ["UPFRONT", "DAILY", "PERIOD_END", "TERM_END"].includes(String(body.paymentSchedule))
       ? String(body.paymentSchedule) as "UPFRONT" | "DAILY" | "PERIOD_END" | "TERM_END"
       : String(booking.rentalPaymentMode || "PERIOD_END") as "UPFRONT" | "DAILY" | "PERIOD_END" | "TERM_END";
     const catalog = await getManagedRentalCatalog();
-    const quote = renewalQuote(catalog, booking.rentalPlanId, mode, units);
+    const quote = renewalQuote(catalog, booking.rentalPlanId, mode, units, true);
     if (!quote) throw new Error("The current rental tier is unavailable in the managed price list. Ask an administrator to check the plan rates.");
 
     const now = new Date();
     const currentEnd = booking.rentalEndDate ? new Date(booking.rentalEndDate) : now;
     const startsAt = Number.isFinite(currentEnd.getTime()) && currentEnd > now ? currentEnd : now;
-    const endsAt = rentalEndAtStart(startsAt, mode, undefined, undefined, units, renewalUnitLimit(mode));
-    if (!endsAt || endsAt <= startsAt) throw new Error("Could not calculate the extension end date.");
+    const endsAt = rentalEndAtStart(startsAt, mode, undefined, undefined, units, Number.MAX_SAFE_INTEGER);
+    if (!endsAt || !Number.isFinite(endsAt.getTime()) || endsAt.getUTCFullYear() > 9999 || endsAt <= startsAt) throw new Error("Could not calculate the extension end date.");
 
     const priorHeld = booking.securityDepositRefunded || booking.securityDepositHoldReleased
       ? 0
@@ -75,6 +76,15 @@ export async function POST(req: Request) {
       depositRequired = requestedDeposit;
     }
     const depositGapAdded = money(Math.max(0, depositRequired - priorHeld));
+    const previousExtensions = (Array.isArray(booking.rentalExtensions) ? booking.rentalExtensions : []) as
+      { units?: number; rentalAmount?: number; startsAt?: Date }[];
+    const baseUnits = booking.rentalBaseAmount != null ? Number(booking.rentalUnits || 1)
+      : Math.max(1, Number(booking.rentalUnits || 1) - previousExtensions.reduce((sum, e) => sum + Number(e.units || 0), 0));
+    const baseAmount = booking.rentalBaseAmount != null ? Number(booking.rentalBaseAmount)
+      : money(Number(booking.rateApplied ?? booking.totalAmount ?? 0) + Number(booking.gstAmount || 0) -
+          previousExtensions.reduce((sum, e) => sum + Number(e.rentalAmount || 0), 0));
+    const baseEnd = booking.rentalBaseEndDate || previousExtensions[0]?.startsAt || currentEnd;
+
     const extensionId = `EXT-${crypto.randomUUID().toUpperCase()}`;
     const oldDue = money(booking.paymentDue);
     const oldPending = money(booking.pendingAmount);
@@ -96,7 +106,9 @@ export async function POST(req: Request) {
         $set: {
           rentalEndDate: endsAt,
           expectedReturnDate: endsAt,
-          rentalPaymentMode: paymentSchedule,
+          rentalUnits: baseUnits,
+          rentalBaseAmount: baseAmount,
+          rentalBaseEndDate: baseEnd,
           securityDeposit: depositRequired,
           securityDepositRequired: depositRequired,
           securityDepositHeld: priorHeld,
@@ -110,7 +122,7 @@ export async function POST(req: Request) {
           pendingAmount: nextPending,
           paymentStatus: nextPending > 0.009 ? "Partial" : "Paid",
         },
-        $inc: { rentalUnits: units },
+        $unset: { riderEndReminderSentAt: "", riderEndReminderClaimedAt: "" },
         $push: { rentalExtensions: {
           extensionId,
           mode,

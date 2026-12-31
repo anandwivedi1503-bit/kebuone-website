@@ -50,7 +50,7 @@ export async function getYardQueue(session: AdminSessionInfo) {
         })
       )
         .select(
-          "bookingId vehicleId vehicleStickerCode chassisNumber riderId userName userPhone rideStatus paymentStatus receivedAmount pendingAmount paymentDue rateApplied totalAmount gstAmount securityDeposit securityDepositRequired securityDepositHeld rentalMode rentalUnits rentalPaymentMode firstRideFree actualRideStart rentalConfirmedThrough currentHub startHub currentBookingId createdAt pickupOTP pickupOTPExpiry pickupOTPVerified rideEndOTP riderReturnedAt"
+          "bookingId vehicleId vehicleStickerCode chassisNumber riderId userName userPhone rideStatus paymentStatus receivedAmount pendingAmount paymentDue rateApplied totalAmount gstAmount securityDeposit securityDepositRequired securityDepositHeld rentalMode rentalUnits rentalPaymentMode rentalBaseAmount rentalBaseEndDate rentalExtensions firstRideFree actualRideStart rentalConfirmedThrough currentHub startHub currentBookingId createdAt pickupOTP pickupOTPExpiry pickupOTPVerified rideEndOTP riderReturnedAt"
         )
         .sort({ updatedAt: -1 })
         .limit(120)

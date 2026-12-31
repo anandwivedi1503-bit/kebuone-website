@@ -1,3 +1,4 @@
+import { rentalSegments, segmentAccrual, segmentEarnedOnReturn } from "@/lib/rentalSegments";
 import { gstBreakdownInclusive, gstShareForPayment, money } from "@/lib/gst";
 import { COMPANY_SECURITY_DEPOSIT, MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 
@@ -10,6 +11,9 @@ export function rentalPaymentMode(value: unknown): RentalPaymentMode {
 }
 
 type ScheduleBooking = {
+  rentalBaseAmount?: unknown;
+  rentalBaseEndDate?: Date | string | null;
+  rentalExtensions?: unknown;
   rentalPaymentMode?: unknown;
   rentalMode?: unknown;
   rentalUnits?: unknown;
@@ -53,6 +57,8 @@ export function scheduledRentalDeposit(booking: ScheduleBooking, totalValue: unk
 }
 
 export function isDeferredRental(booking: ScheduleBooking) {
+  const segments = rentalSegments(booking);
+  if (segments) return segments.some(s => rentalPaymentMode(s.schedule) !== "UPFRONT");
   return ["Daily", "Weekly", "Monthly"].includes(String(booking.rentalMode || "")) &&
     rentalPaymentMode(booking.rentalPaymentMode) !== "UPFRONT";
 }
@@ -65,6 +71,22 @@ export function rentalPaymentSnapshot(booking: ScheduleBooking, now = Date.now()
   const received = money(booking.receivedAmount);
   const deposit = scheduledRentalDeposit(booking, total);
   const remaining = money(Math.max(0, total - received));
+  const segments = rentalSegments(booking);
+  if (segments) {
+    const schedule = segmentAccrual(segments, now, booking.rentalConfirmedThrough);
+    const active = segments.find(s => now >= s.start && now < s.end);
+    const activeMode = rentalPaymentMode(active?.schedule || mode);
+    const carried = money(booking.securityDepositCarried);
+    const held = money(booking.securityDepositHeld ?? booking.securityDepositCollected ?? booking.securityDeposit);
+    const depositPaid = money(Math.max(0, held - carried));
+    const depositDue = money(Math.max(0, deposit - depositPaid));
+    const rentPaid = money(Math.max(0, received - depositPaid));
+    const dueNow = booking.rideStatus === "Completed" ? remaining : Math.min(remaining, money(depositDue + Math.max(0, schedule.accrued - rentPaid)));
+    return { mode: activeMode, dueNow, remaining, nextDueAt: booking.rideStatus === "Completed" ? null : schedule.nextDueAt,
+      continuationRequired: booking.rideStatus === "In Ride" && schedule.continuationRequired,
+      continueThrough: schedule.continueThrough, hasDeferred: isDeferredRental(booking),
+      hasPeriodic: segments.some(s => ["DAILY", "PERIOD_END"].includes(s.schedule)) };
+  }
   if (!isDeferredRental(booking)) {
     return { mode, dueNow: remaining, nextDueAt: null as string | null, remaining, continuationRequired: false, continueThrough: null as string | null };
   }
@@ -102,6 +124,20 @@ export function rentalPaymentSnapshot(booking: ScheduleBooking, now = Date.now()
 // Periodic plans charge each started day/week/month on an early return.
 // Any prepaid excess is recorded for a credit review; no refund is issued here.
 export function periodicRentalReturnPatch(booking: ScheduleBooking, returnedAt: Date) {
+  const segments = rentalSegments(booking);
+  if (segments && segments.some(s => ["DAILY", "PERIOD_END"].includes(s.schedule))) {
+    const deposit = scheduledRentalDeposit(booking);
+    const earned = segmentEarnedOnReturn(segments, returnedAt.getTime());
+    const original = money(deposit + segments.reduce((sum, s) => sum + s.amount, 0));
+    const finalDue = money(deposit + earned);
+    const received = money(booking.receivedAmount);
+    const pending = money(Math.max(0, finalDue - received));
+    const tax = gstBreakdownInclusive(earned);
+    return { rentalContractTotal: original, rentalReturnCredit: money(Math.max(0, received - finalDue)),
+      paymentDue: finalDue, pendingAmount: pending, paymentStatus: pending <= 0 ? "Paid" : "Partial",
+      rateApplied: tax.taxableAmount, totalAmount: tax.taxableAmount, gstAmount: tax.gstAmount,
+      cgstAmount: tax.cgstAmount, sgstAmount: tax.sgstAmount };
+  }
   const mode = rentalPaymentMode(booking.rentalPaymentMode);
   if (!isDeferredRental(booking) || (mode !== "DAILY" && mode !== "PERIOD_END")) return {};
   const start = booking.actualRideStart ? new Date(booking.actualRideStart).getTime() : NaN;
@@ -130,6 +166,8 @@ export function periodicRentalReturnPatch(booking: ScheduleBooking, returnedAt: 
 }
 
 export function isPeriodicRental(booking: ScheduleBooking) {
+  const segments = rentalSegments(booking);
+  if (segments) return segments.some(s => ["DAILY", "PERIOD_END"].includes(s.schedule));
   return isDeferredRental(booking) && ["DAILY", "PERIOD_END"].includes(rentalPaymentMode(booking.rentalPaymentMode));
 }
 

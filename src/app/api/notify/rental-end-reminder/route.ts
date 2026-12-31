@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { connectDB } from "@/lib/mongodb";
 import { notifyRentalEndReminder } from "@/lib/notify/rentalEndReminder";
-import { rentalEndAtStart } from "@/lib/rentalSchedule";
+import { rideTiming } from "@/lib/rideTiming";
 import { clientIp, rateLimitAllowed } from "@/lib/rateLimit";
 import {
   firebaseUserOwnsRider,
@@ -89,15 +89,7 @@ export async function POST(req: Request) {
       });
     }
 
-    const endsAt = booking.actualRideStart
-      ? rentalEndAtStart(
-          new Date(booking.actualRideStart),
-          String(booking.rentalMode || ""),
-          Number(booking.rentalHours || 1),
-          Number(booking.rentToOwnMonths || 20),
-          Number(booking.rentalUnits || booking.rentalHours || 1)
-        )
-      : null;
+    const endsAt = rideTiming(booking).end;
     const now = new Date();
     if (
       booking.rideStatus !== "In Ride" ||
@@ -117,6 +109,7 @@ export async function POST(req: Request) {
         _id: booking._id,
         rideStatus: "In Ride",
         actualRideStart: booking.actualRideStart,
+        rentalEndDate: booking.rentalEndDate,
         riderEndReminderSentAt: { $exists: false },
         $or: [
           { riderEndReminderClaimedAt: { $exists: false } },
