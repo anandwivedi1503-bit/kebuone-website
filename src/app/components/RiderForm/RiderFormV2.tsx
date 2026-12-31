@@ -1097,12 +1097,20 @@ const validateStep = () => {
   }
 
   if (step === 4) {
-    if (reference1Name.trim() && !nameRegex.test(cleanName(reference1Name))) {
+    if (!reference1Name.trim()) {
+      setError("Enter Reference Person 1 name to continue.");
+      return false;
+    }
+    if (!reference1Phone.trim()) {
+      setError("Enter Reference Person 1 mobile number to continue.");
+      return false;
+    }
+    if (!nameRegex.test(cleanName(reference1Name))) {
       setError("Enter a valid Reference Person 1 name");
       return false;
     }
 
-    if (reference1Phone.trim() && !phoneRegex.test(cleanDigits(reference1Phone))) {
+    if (!phoneRegex.test(cleanDigits(reference1Phone))) {
       setError("Enter a valid Reference Person 1 phone number");
       return false;
     }
@@ -2306,8 +2314,8 @@ Enter the 6-digit code sent to your mobile. It may appear automatically above yo
                     <VoiceField label="Instagram (optional)" maxLength={100} value={instagramId} onChange={(value) => setInstagramId(value.slice(0, 100))} placeholder="Instagram ID" />
                     <VoiceField label="Facebook (optional)" maxLength={100} value={facebookId} onChange={(value) => setFacebookId(value.slice(0, 100))} placeholder="Facebook ID" />
                     <VoiceField label="Current address (optional)" maxLength={500} value={currentAddress} onChange={(value) => setCurrentAddress(value.slice(0, 500))} placeholder="Where you currently live" />
-                    <VoiceField label="Reference 1 name (optional)" value={reference1Name} onChange={setReference1Name} placeholder="Full name" />
-                    <VoiceField label="Reference 1 phone (optional)" type="tel" numeric inputMode="numeric" value={reference1Phone} onChange={setReference1Phone} placeholder="10-digit mobile" />
+                    <VoiceField label="Reference 1 name (required)" value={reference1Name} onChange={setReference1Name} placeholder="Full name" />
+                    <VoiceField label="Reference 1 phone (required)" type="tel" numeric inputMode="numeric" value={reference1Phone} onChange={setReference1Phone} placeholder="10-digit mobile" />
                     <VoiceField label="Reference 1 home address (optional)" maxLength={500} value={reference1Address} onChange={(value) => setReference1Address(value.slice(0, 500))} placeholder="Reference 1 address" />
                     <VoiceField label="Reference 2 name (optional)" value={reference2Name} onChange={setReference2Name} placeholder="Full name" />
                     <VoiceField label="Reference 2 phone (optional)" type="tel" numeric inputMode="numeric" value={reference2Phone} onChange={setReference2Phone} placeholder="10-digit mobile" />

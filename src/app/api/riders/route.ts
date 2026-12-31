@@ -560,8 +560,15 @@ export async function POST(req: Request) {
     }
 
     /* =====================================================
-       OPTIONAL PHONE VALIDATION
+       REFERENCE PHONE VALIDATION
     ===================================================== */
+
+    if (!reference1Name) {
+      errors.push("Reference 1 name is required.");
+    }
+    if (!reference1Phone) {
+      errors.push("Reference 1 phone number is required.");
+    }
 
     if (
       emergencyContactPhone &&
@@ -724,7 +731,7 @@ export async function POST(req: Request) {
     }
 
     /* =====================================================
-       OPTIONAL NAME VALIDATION
+       NAME VALIDATION
     ===================================================== */
 
     if (
