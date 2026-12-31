@@ -8,10 +8,13 @@ export type RentalSegment = {
   end: number;
   schedule: string;
   freeDays: number;
+  closedAt?: number;
 };
 
 type SegmentSource = {
   rentalBaseAmount?: unknown; rentalBaseEndDate?: Date | string | null;
+  rentalBaseMode?: unknown; rentalBaseUnits?: unknown; rentalBasePaymentMode?: unknown;
+  rentalBaseClosedAt?: Date | string | null;
   rentalMode?: unknown; rentalUnits?: unknown; rentalPaymentMode?: unknown;
   actualRideStart?: Date | string | null; firstRideFree?: unknown;
   rentalExtensions?: unknown;
@@ -27,16 +30,18 @@ export function rentalSegments(booking: SegmentSource): RentalSegment[] | null {
   const start = timestamp(booking.actualRideStart);
   const end = timestamp(booking.rentalBaseEndDate);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
-  const base: RentalSegment = { mode: String(booking.rentalMode), units: Math.max(1, Number(booking.rentalUnits) || 1),
-    amount: money(booking.rentalBaseAmount), start, end, schedule: String(booking.rentalPaymentMode || "UPFRONT"),
-    freeDays: booking.firstRideFree === true ? 1 : 0 };
+  const base: RentalSegment = { mode: String(booking.rentalBaseMode || booking.rentalMode), units: Math.max(1, Number(booking.rentalBaseUnits || booking.rentalUnits) || 1),
+    amount: money(booking.rentalBaseAmount), start, end, schedule: String(booking.rentalBasePaymentMode || booking.rentalPaymentMode || "UPFRONT"),
+    freeDays: booking.firstRideFree === true ? 1 : 0,
+    closedAt: booking.rentalBaseClosedAt ? timestamp(booking.rentalBaseClosedAt) : undefined };
   const extensions = Array.isArray(booking.rentalExtensions) ? booking.rentalExtensions : [];
   const segments = [base];
   for (const ext of extensions) {
     const from = timestamp(ext.startsAt), to = timestamp(ext.endsAt);
     if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) continue;
     segments.push({ mode: String(ext.mode), units: Math.max(1, Number(ext.units) || 1), amount: money(ext.rentalAmount),
-      start: from, end: to, schedule: String(ext.paymentSchedule || "UPFRONT"), freeDays: 0 });
+      start: from, end: to, schedule: String(ext.paymentSchedule || "UPFRONT"), freeDays: 0,
+      closedAt: ext.closedAt ? timestamp(ext.closedAt) : undefined });
   }
   return segments;
 }
@@ -48,6 +53,7 @@ export function segmentAccrual(segments: RentalSegment[], now: number, confirmed
   let continueThrough = Infinity;
   const confirmed = timestamp(confirmedThrough);
   for (const s of segments) {
+    if (s.closedAt != null && now >= s.closedAt) { accrued += s.amount; continue; }
     const days = rentalDayCount(s.mode) * s.units;
     const interval = s.schedule === "DAILY" ? 1 : s.schedule === "PERIOD_END" ? rentalDayCount(s.mode) : days;
     if (s.schedule === "UPFRONT") { accrued += s.amount; continue; }
@@ -71,6 +77,7 @@ export function segmentAccrual(segments: RentalSegment[], now: number, confirmed
 
 export function segmentEarnedOnReturn(segments: RentalSegment[], returnedAt: number) {
   return money(segments.reduce((sum, s) => {
+    if (s.closedAt != null && returnedAt >= s.closedAt) return sum + s.amount;
     if (returnedAt <= s.start) return sum;
     if (s.schedule !== "DAILY" && s.schedule !== "PERIOD_END") return sum + s.amount;
     const days = rentalDayCount(s.mode) * s.units;

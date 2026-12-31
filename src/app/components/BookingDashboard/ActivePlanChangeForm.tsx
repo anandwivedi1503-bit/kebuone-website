@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { HomeCatalogRentalPlan } from "@/lib/homeCatalog";
 import { renewalUnitLimit } from "@/lib/rentalSchedule";
-import CashCollectForm from "../YardRideDesk/CashCollectForm";
-import KotakConfirmForm from "./KotakConfirmForm";
+import ExtensionPaymentPanel from "./ExtensionPaymentPanel";
 import ReplaceScooterForm from "./ReplaceScooterForm";
 
 const rupees = (value: number) => `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -21,8 +20,8 @@ export default function ActivePlanChangeForm({ booking, onDone, onExchange }: { 
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [created, setCreated] = useState<{ bookingId: string; rentalAmount: number; vehicleId: string } | null>(null);
-  const [paid, setPaid] = useState(false);
+  const requestId = useRef("");
+  const [created, setCreated] = useState<{ bookingId: string; extensionId: string; rentalAmount: number; vehicleId: string } | null>(null);
   useEffect(() => {
     let active = true;
     fetch("/api/home-catalog", { cache: "no-store" }).then(response => response.json()).then(data => {
@@ -39,8 +38,9 @@ export default function ActivePlanChangeForm({ booking, onDone, onExchange }: { 
     if (busy) return;
     setBusy(true); setMessage("");
     try {
+      if (!requestId.current) requestId.current = crypto.randomUUID();
       const response = await fetch("/api/bookings/change-plan", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookingId: booking.bookingId, planId, mode, units: count, paymentSchedule: schedule, reason, riderConfirmed: confirmed }) });
+        body: JSON.stringify({ bookingId: booking.bookingId, planId, mode, units: count, paymentSchedule: schedule, reason, riderConfirmed: confirmed, changeRequestId: requestId.current }) });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || "Could not change the plan.");
       setCreated(data); onDone();
@@ -48,16 +48,14 @@ export default function ActivePlanChangeForm({ booking, onDone, onExchange }: { 
     finally { setBusy(false); }
   };
   if (created) return <div className="mt-4 space-y-3 text-sm text-slate-800">
-    <div className="rounded-xl bg-emerald-50 p-4"><b>Plan changed · {created.bookingId}</b><p>Scooter {created.vehicleId} remains assigned. Rental total {rupees(created.rentalAmount)}.</p></div>
-    {paid ? <p>Payment recorded. Open the new booking’s View to see its receipt.</p> : method === "CASH" ?
-      <CashCollectForm bookingId={created.bookingId} pendingAmount={created.rentalAmount} initialAmount={Number(amount)} initialAllocation="RENT" initialOpen onDone={() => { setPaid(true); onDone(); }} /> : method === "KOTAK" ?
-      <KotakConfirmForm bookingId={created.bookingId} dueNow={created.rentalAmount} initialAmount={Number(amount)} initialAllocation="RENT" initialOpen onDone={() => { setPaid(true); onDone(); }} /> :
-      <p>Payment is deferred according to the selected schedule. Record receipts from the new booking when payment is received.</p>}
+    <div className="rounded-xl bg-emerald-50 p-4"><b>Plan changed · {created.bookingId}</b><p>Scooter {created.vehicleId} remains assigned. New plan rental {rupees(created.rentalAmount)}.</p></div>
+    <p>Confirm any payment received below. The deposit and previous receipts remain on the same booking.</p>
+    <ExtensionPaymentPanel bookingId={created.bookingId} extensionId={created.extensionId} initialMethod={method} initialAmount={Number(amount)} onChanged={onDone} />
   </div>;
   return <div className="mt-4 space-y-3 text-sm text-slate-800">
     <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
       <p className="font-bold text-emerald-950">Allocated scooter · {booking.vehicleId}</p>
-      <p className="mt-1">The current plan closes and a linked plan starts on this scooter. The previous contracted charge stays on its booking and the held deposit carries forward. Replace the scooter below first if needed.</p>
+      <p className="mt-1">The new plan starts on this scooter. The previous charge and held deposit stay on this booking. Replace the scooter below first if needed.</p>
     </div>
     <ReplaceScooterForm booking={booking} onDone={onExchange} />
     {Number(booking.pendingAmount || 0) > 0 ? <p className="rounded-xl bg-amber-50 p-3 font-semibold">Previous balance {rupees(Number(booking.pendingAmount))} must be recorded before changing plans.</p> : null}

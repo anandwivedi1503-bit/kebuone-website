@@ -10,7 +10,6 @@ import { rentalEndAtStart, renewalUnitLimit } from "@/lib/rentalSchedule";
 import { getRenewableSecurityDeposit } from "@/lib/securityDepositPolicy";
 import { MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 import { money } from "@/lib/gst";
-import { nextBookingId } from "@/lib/nextBookingId";
 import { hubForbiddenResponse, staffCanAccessBooking } from "@/lib/staffHubScope";
 import { writeAudit } from "@/lib/writeAudit";
 import Booking from "@/models/Booking";
@@ -23,8 +22,8 @@ import { batterySwapDayRecordFilter, batterySwapDayKey, batterySwapUsageCount } 
 
 export const runtime = "nodejs";
 
-// Change the rental contract while custody of the scooter continues. Each plan
-// has its own booking and payment ledger; the existing deposit moves once.
+// Keep one active booking while custody continues. Each new plan has its own
+// timeline entry and rental receipt allocation on that booking.
 export async function POST(req: Request) {
   let session: mongoose.ClientSession | null = null;
   try {
@@ -48,6 +47,15 @@ export async function POST(req: Request) {
     if (!staffCanAccessBooking(gate.session, previous)) {
       await session.abortTransaction(); await session.endSession(); session = null;
       return hubForbiddenResponse();
+    }
+    const requestId = String(body.changeRequestId || "");
+    const extensionId = `EXT-${(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)
+      ? requestId : crypto.randomUUID()).toUpperCase()}`;
+    const existingChange = (previous.rentalExtensions || []).find((entry: any) => entry.extensionId === extensionId && entry.kind === "PLAN_CHANGE");
+    if (existingChange) {
+      await session.abortTransaction(); await session.endSession(); session = null;
+      return NextResponse.json({ success: true, bookingId, extensionId, vehicleId: previous.vehicleId,
+        rentalAmount: existingChange.rentalAmount, gstAmount: existingChange.gstAmount, rentalEndDate: existingChange.endsAt });
     }
     if (previous.rideStatus !== "In Ride" || !["Daily", "Weekly", "Monthly"].includes(previous.rentalMode)) {
       throw new Error("Only an active standard rental can change plans here.");
@@ -73,59 +81,59 @@ export async function POST(req: Request) {
       { $set: { status: "CANCELLED" }, $unset: { activeSlot: "" } }, { session });
     const end = rentalEndAtStart(now, quote.mode, undefined, undefined, quote.units, renewalUnitLimit(quote.mode));
     if (!end) throw new Error("Could not calculate the new plan end date.");
-    const nextId = await nextBookingId("BK", session);
     const staff = String(gate.session?.username || "yard staff").slice(0, 80);
-    await Booking.create([{
-      bookingId: nextId, bookingRequestId: crypto.randomUUID(), riderId: rider.riderId, userId: rider._id,
-      userName: rider.fullName, userPhone: rider.phone, userEmail: rider.email,
-      bookingDate: now, bookingTime: now, vehicleId: vehicle.vehicleId,
-      vehicleNumber: vehicle.registrationNumber, vehicleStickerCode: vehicle.stickerCode,
-      chassisNumber: vehicle.chassisNumber, vehicleType: vehicle.vehicleType || "Electric Scooter",
-      vehicleModel: vehicle.vehicleModel, batteryPercentage: vehicle.batteryPercentage,
-      batteryType: vehicle.batteryType || "Chargeable", registrationType: vehicle.registrationType || "RTO",
-      currentHub: previous.currentHub || previous.startHub, startHub: previous.startHub,
-      pickupHubName: previous.pickupHubName, pickupCity: previous.pickupCity,
-      rentalMode: quote.mode, rentalPaymentMode: schedule, rentalUnits: quote.units,
-      rentalPlanId: quote.plan.id, rentalPlanName: quote.plan.name,
-      batterySwapsIncluded: quote.plan.includedBatterySwaps, batterySwapsUnlimited: quote.plan.unlimitedBatterySwaps,
-      batterySwapsUsed: swapsUsed, batterySwapUsageDay: swapDay,
-      rentalServiceLevel: quote.plan.serviceLabel, dailyRate: quote.plan.rates.Daily,
-      weeklyRate: quote.plan.rates.Weekly, monthlyRate: quote.plan.rates.Monthly,
-      rentalStartDate: now, rentalEndDate: end, expectedReturnDate: end, actualRideStart: now,
-      rideStatus: "In Ride", pickupOTPVerified: true, pickupOTPVerifiedAt: now,
-      riderCustodyConfirmedAt: now, riderCustodyConfirmedBy: rider.riderId,
-      rateApplied: quote.tax.taxableAmount, totalAmount: quote.tax.taxableAmount,
-      gstAmount: quote.tax.gstAmount, cgstAmount: quote.tax.cgstAmount, sgstAmount: quote.tax.sgstAmount,
-      paymentDue: quote.rentalTotal, pendingAmount: quote.rentalTotal, receivedAmount: 0, paymentStatus: "Pending",
-      securityDeposit: deposit, securityDepositRequired: deposit, securityDepositHeld: deposit,
-      securityDepositCarried: deposit, securityDepositCollected: 0, securityDepositAccepted: true,
-      securityDepositShortfall: 0, securityDepositHoldReleased: false,
-      depositOriginBookingId: previous.depositOriginBookingId || bookingId, renewedFromBookingId: bookingId,
-      bookingSource: "Admin Panel", updatedBy: staff, firstRideFree: false,
-    }], { session });
-    previous.rideStatus = "Completed";
-    previous.actualRideEnd = now;
-    previous.completedAt = now;
-    previous.planTransitionToBookingId = nextId;
-    previous.planTransitionAt = now;
-    previous.planTransitionBy = staff;
-    previous.planTransitionReason = reason;
-    previous.securityDepositHeld = 0;
-    previous.securityDepositHoldReleased = true;
-    previous.depositTransferredToBookingId = nextId;
-    await previous.save({ session });
-    const vehicleMove = await Vehicle.updateOne({ _id: vehicle._id, vehicleStatus: "In Ride", currentBookingId: bookingId },
-      { $set: { currentBookingId: nextId } }, { session });
-    const riderMove = await Rider.updateOne({ _id: rider._id, activeRide: true, currentBookingId: bookingId },
-      { $set: { currentBookingId: nextId } }, { session });
-    if (!vehicleMove.modifiedCount || !riderMove.modifiedCount) throw new Error("Assignment changed. Refresh and retry.");
+    const entries = Array.isArray(previous.rentalExtensions) ? previous.rentalExtensions : [];
+    const closedEntries = (previous.toObject().rentalExtensions || []).map((entry: any) => ({
+      ...entry, closedAt: entry.closedAt || now,
+    }));
+    const baseAmount = previous.rentalBaseAmount != null ? Number(previous.rentalBaseAmount)
+      : money(Number(previous.rateApplied ?? previous.totalAmount ?? 0) + Number(previous.gstAmount || 0)
+        - entries.reduce((sum: number, entry: { rentalAmount?: number }) => sum + Number(entry.rentalAmount || 0), 0));
+    const taxable = money(Number(previous.rateApplied ?? previous.totalAmount ?? 0) + quote.tax.taxableAmount);
+    const pending = money(Number(previous.pendingAmount || 0) + quote.rentalTotal);
+    const updated = await Booking.findOneAndUpdate(
+      { _id: previous._id, rideStatus: "In Ride", rentalEndDate: previous.rentalEndDate },
+      { $set: {
+        rentalBaseAmount: baseAmount,
+        rentalBaseEndDate: previous.rentalBaseEndDate || entries[0]?.startsAt || previous.rentalEndDate,
+        rentalBaseClosedAt: previous.rentalBaseClosedAt || now,
+        rentalBasePlanId: previous.rentalBasePlanId || previous.rentalPlanId,
+        rentalBasePlanName: previous.rentalBasePlanName || previous.rentalPlanName,
+        rentalBaseMode: previous.rentalBaseMode || previous.rentalMode,
+        rentalBaseUnits: previous.rentalBaseUnits || previous.rentalUnits || 1,
+        rentalBasePaymentMode: previous.rentalBasePaymentMode || previous.rentalPaymentMode,
+        rentalPlanId: quote.plan.id, rentalPlanName: quote.plan.name,
+        rentalMode: quote.mode, rentalPaymentMode: schedule, rentalUnits: quote.units,
+        rentalEndDate: end, expectedReturnDate: end,
+        batterySwapsIncluded: quote.plan.includedBatterySwaps, batterySwapsUnlimited: quote.plan.unlimitedBatterySwaps,
+        batterySwapsUsed: swapsUsed, batterySwapUsageDay: swapDay,
+        rentalServiceLevel: quote.plan.serviceLabel, dailyRate: quote.plan.rates.Daily,
+        weeklyRate: quote.plan.rates.Weekly, monthlyRate: quote.plan.rates.Monthly,
+        rateApplied: taxable, totalAmount: taxable,
+        gstAmount: money(Number(previous.gstAmount || 0) + quote.tax.gstAmount),
+        cgstAmount: money(Number(previous.cgstAmount || 0) + quote.tax.cgstAmount),
+        sgstAmount: money(Number(previous.sgstAmount || 0) + quote.tax.sgstAmount),
+        paymentDue: money(Number(previous.paymentDue || 0) + quote.rentalTotal),
+        pendingAmount: pending, paymentStatus: pending > 0.009 ? "Partial" : "Paid", updatedBy: staff,
+        rentalExtensions: [...closedEntries, { extensionId, kind: "PLAN_CHANGE", planId: quote.plan.id,
+        planName: quote.plan.name, previousPlanId: previous.rentalPlanId, reason,
+        mode: quote.mode, units: quote.units, startsAt: now, endsAt: end,
+        rentalAmount: quote.rentalTotal, taxableAmount: quote.tax.taxableAmount, gstAmount: quote.tax.gstAmount,
+        paymentSchedule: schedule, depositRequired: deposit, depositGapAdded: 0, createdAt: now, createdBy: staff }],
+      }, $unset: { riderEndReminderSentAt: "", riderEndReminderClaimedAt: "", rentalConfirmedThrough: "" } },
+      { session, new: true }
+    );
+    if (!updated) throw new Error("The booking changed. Refresh and try again.");
     await session.commitTransaction(); await session.endSession(); session = null;
-    void writeAudit({ actor: staff, action: "ACTIVE_RENTAL_PLAN_CHANGED", entity: "Booking", entityId: nextId,
-      riderId: rider.riderId, bookingId: nextId, detail: `${bookingId} → ${nextId}; ${quote.plan.name}; ${reason}` });
-    return NextResponse.json({ success: true, bookingId: nextId, vehicleId: vehicle.vehicleId,
+    void writeAudit({ actor: staff, action: "ACTIVE_RENTAL_PLAN_CHANGED", entity: "Booking", entityId: bookingId,
+      riderId: rider.riderId, bookingId, detail: `${extensionId}; ${quote.plan.name}; ${reason}` });
+    return NextResponse.json({ success: true, bookingId, extensionId, vehicleId: vehicle.vehicleId,
       rentalAmount: quote.rentalTotal, gstAmount: quote.tax.gstAmount, carriedDeposit: deposit, rentalEndDate: end });
   } catch (error) {
     if (session) { try { await session.abortTransaction(); } catch {} await session.endSession(); }
-    return NextResponse.json({ success: false, message: error instanceof Error ? error.message : "Could not change the plan." }, { status: 400 });
+    const duplicate = typeof error === "object" && error !== null && "code" in error && error.code === 11000;
+    return NextResponse.json({ success: false, message: duplicate
+      ? "The booking changed or another active booking exists. Refresh the booking and check its plan timeline before retrying."
+      : error instanceof Error ? error.message : "Could not change the plan." }, { status: 400 });
   }
 }

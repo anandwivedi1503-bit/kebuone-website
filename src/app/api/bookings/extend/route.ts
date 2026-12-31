@@ -78,7 +78,7 @@ export async function POST(req: Request) {
     const depositGapAdded = money(Math.max(0, depositRequired - priorHeld));
     const previousExtensions = (Array.isArray(booking.rentalExtensions) ? booking.rentalExtensions : []) as
       { units?: number; rentalAmount?: number; startsAt?: Date }[];
-    const baseUnits = booking.rentalBaseAmount != null ? Number(booking.rentalUnits || 1)
+    const baseUnits = booking.rentalBaseAmount != null ? Number(booking.rentalBaseUnits || booking.rentalUnits || 1)
       : Math.max(1, Number(booking.rentalUnits || 1) - previousExtensions.reduce((sum, e) => sum + Number(e.units || 0), 0));
     const baseAmount = booking.rentalBaseAmount != null ? Number(booking.rentalBaseAmount)
       : money(Number(booking.rateApplied ?? booking.totalAmount ?? 0) + Number(booking.gstAmount || 0) -
@@ -106,9 +106,10 @@ export async function POST(req: Request) {
         $set: {
           rentalEndDate: endsAt,
           expectedReturnDate: endsAt,
-          rentalUnits: baseUnits,
+          rentalUnits: booking.rentalBaseMode ? booking.rentalUnits : baseUnits,
           rentalBaseAmount: baseAmount,
           rentalBaseEndDate: baseEnd,
+          rentalBaseUnits: baseUnits,
           securityDeposit: depositRequired,
           securityDepositRequired: depositRequired,
           securityDepositHeld: priorHeld,

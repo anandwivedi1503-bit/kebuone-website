@@ -54,7 +54,7 @@ export default function BookingPlanTimeline({ booking }: { booking: any }) {
     <h4 className="font-bold text-violet-950">Plan and payment timeline</h4>
     <div className="mt-2 grid gap-2 sm:grid-cols-2">
       <div className="rounded-xl bg-white p-3">
-        <p className="font-semibold">{booking.rentalPlanName || booking.rentalMode || "Rental plan"}</p>
+        <p className="font-semibold">{booking.rentalBasePlanName || booking.rentalPlanName || booking.rentalMode || "Rental plan"}</p>
         <p>Ride started · {dateLabel(timing.start)}</p>
         <p>{timing.estimated ? "Estimated end" : "Scheduled end"} · {dateLabel(timing.end)}</p>
         <p>Returned · {dateLabel(booking.actualRideEnd)}</p>
@@ -64,14 +64,15 @@ export default function BookingPlanTimeline({ booking }: { booking: any }) {
         <p className="font-semibold">Rental including GST</p>
         <p>Total · {money(b.rentTotal)}</p><p>Paid · {money(b.rentPaid)}</p>
         <p className="font-semibold text-amber-800">Remaining · {money(b.rentPending)}</p>
-        <p>{extensions.length ? "Original schedule" : "Current schedule"} · {scheduleLabel(booking.rentalPaymentMode)}</p>
+        <p>{extensions.length ? "Original schedule" : "Current schedule"} · {scheduleLabel(booking.rentalBasePaymentMode || booking.rentalPaymentMode)}</p>
       </div>
     </div>
     {extensions.map((extension: any, index: number) => <div key={extension.extensionId || index} className="mt-3 rounded-xl border border-violet-100 bg-white p-3">
-      <p className="font-bold">Extension {index + 1} · {extension.units} {extension.mode}</p>
+      <p className="font-bold">{extension.kind === "PLAN_CHANGE" ? `Plan change · ${extension.planName || "Rental"}` : `Extension ${index + 1}`} · {extension.units} {extension.mode}</p>
       <p>From · {dateLabel(extension.startsAt)}</p><p>Until · {dateLabel(extension.endsAt)}</p>
       <p>Rental · {money(extension.rentalAmount)} · GST included {money(extension.gstAmount)}</p>
       <p>Payment schedule · {scheduleLabel(extension.paymentSchedule)}</p>
+      {extension.reason && <p>Reason · {extension.reason}</p>}
       <p className="text-xs text-slate-600">Recorded {dateLabel(extension.createdAt)} · {extension.createdBy || "Staff"}</p>
       {extension.extensionId && <ExtensionPaymentDetails bookingId={booking.bookingId} extensionId={extension.extensionId} />}
     </div>)}

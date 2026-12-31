@@ -31,4 +31,19 @@ const upfront = { ...booking, rentalPaymentMode: "UPFRONT", rentalExtensions: [
 ] };
 assert.equal(rentalPaymentSnapshot(upfront, at(1).getTime()).dueNow, 1393);
 assert.equal(rentalPaymentSnapshot(upfront, at(8).getTime()).dueNow, 1592);
+const changed = { ...booking, rentalMode: "Monthly", rentalUnits: 2, rentalPaymentMode: "TERM_END",
+  rentalBaseMode: "Weekly", rentalBaseUnits: 1, rentalBasePaymentMode: "PERIOD_END" };
+assert.equal(rentalSegments(changed)?.[0].mode, "Weekly");
+assert.equal(rentalSegments(changed)?.[0].units, 1);
+assert.equal(rentalSegments(changed)?.[0].schedule, "PERIOD_END");
+assert.equal(rentalPaymentSnapshot(changed, at(7).getTime()).dueNow, 1393);
+const earlyChange = { ...booking, rentalMode: "Daily", rentalUnits: 2, rentalPaymentMode: "TERM_END",
+  rentalBaseMode: "Weekly", rentalBaseUnits: 1, rentalBasePaymentMode: "PERIOD_END",
+  rentalBaseClosedAt: at(3), receivedAmount: 3893,
+  rentalExtensions: [{ kind: "PLAN_CHANGE", mode: "Daily", units: 2, startsAt: at(3), endsAt: at(5),
+    rentalAmount: 398, paymentSchedule: "TERM_END" }],
+};
+assert.equal(rentalPaymentSnapshot(earlyChange, at(4).getTime()).dueNow, 0);
+assert.equal(rentalPaymentSnapshot(earlyChange, at(5).getTime()).dueNow, 398);
+assert.equal(periodicRentalReturnPatch(earlyChange, at(4)).paymentDue, 2500 + 1393 + 398);
 console.log("Rental extension duration and payment schedule self-test passed.");

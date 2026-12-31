@@ -13,6 +13,9 @@ export function rentalPaymentMode(value: unknown): RentalPaymentMode {
 type ScheduleBooking = {
   rentalBaseAmount?: unknown;
   rentalBaseEndDate?: Date | string | null;
+  rentalBaseMode?: unknown;
+  rentalBaseUnits?: unknown;
+  rentalBasePaymentMode?: unknown;
   rentalExtensions?: unknown;
   rentalPaymentMode?: unknown;
   rentalMode?: unknown;
@@ -74,7 +77,7 @@ export function rentalPaymentSnapshot(booking: ScheduleBooking, now = Date.now()
   const segments = rentalSegments(booking);
   if (segments) {
     const schedule = segmentAccrual(segments, now, booking.rentalConfirmedThrough);
-    const active = segments.find(s => now >= s.start && now < s.end);
+    const active = [...segments].reverse().find(s => now >= s.start && now < s.end && (s.closedAt == null || now < s.closedAt));
     const activeMode = rentalPaymentMode(active?.schedule || mode);
     const carried = money(booking.securityDepositCarried);
     const held = money(booking.securityDepositHeld ?? booking.securityDepositCollected ?? booking.securityDeposit);

@@ -1,7 +1,7 @@
 import { money } from "./gst";
 
 type Extension = { extensionId?: unknown; rentalAmount?: unknown; mode?: unknown; units?: unknown;
-  startsAt?: unknown; endsAt?: unknown; paymentSchedule?: unknown };
+  startsAt?: unknown; endsAt?: unknown; paymentSchedule?: unknown; kind?: unknown; planName?: unknown };
 type Receipt = { transactionId?: unknown; paymentMethod?: unknown; rentalAmount?: unknown; createdAt?: unknown; remarks?: unknown;
   rentalExtensionAllocations?: Array<{ extensionId?: unknown; amount?: unknown }> };
 
@@ -31,7 +31,7 @@ export function buildExtensionReceiptLedger(extensions: Extension[], receipts: R
     const paid = allocated.get(extensionId) || 0;
     return { extensionId, rentalAmount, paid, remaining: money(rentalAmount - paid),
       mode: extension.mode, units: extension.units, startsAt: extension.startsAt, endsAt: extension.endsAt,
-      paymentSchedule: extension.paymentSchedule };
+      paymentSchedule: extension.paymentSchedule, kind: extension.kind, planName: extension.planName };
   });
   return { extensionSummaries, extensionReceipts, unassignedRentalReceipts };
 }

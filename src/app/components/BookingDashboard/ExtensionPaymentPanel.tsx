@@ -9,7 +9,7 @@ type Method = "LATER" | "CASH" | "KOTAK";
 type Receipt = { transactionId: string; paymentMethod: string; amount: number; createdAt?: string; extensionId: string };
 type Unassigned = { transactionId: string; paymentMethod: string; availableAmount: number };
 type Summary = { extensionId: string; rentalAmount: number; paid: number; remaining: number; mode?: string; units?: number;
-  startsAt?: string; endsAt?: string; paymentSchedule?: string };
+  startsAt?: string; endsAt?: string; paymentSchedule?: string; kind?: string; planName?: string };
 const rupees = (amount: number) => `₹${Number(amount || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 export default function ExtensionPaymentPanel({ bookingId, extensionId, initialMethod = "LATER", initialAmount, onChanged }: {
@@ -59,7 +59,7 @@ export default function ExtensionPaymentPanel({ bookingId, extensionId, initialM
   const date = (value?: string) => value ? new Date(value).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "Not recorded";
   return <section className="space-y-3 rounded-xl border border-violet-200 bg-white p-3 text-sm text-slate-800">
     <div className="rounded-lg bg-slate-50 p-2">
-      <p className="font-bold">{summary.mode || "Rental"} · {summary.units || "—"} period(s)</p>
+      <p className="font-bold">{summary.kind === "PLAN_CHANGE" ? `Plan change · ${summary.planName || "Rental"}` : "Extension"} · {summary.mode || "Rental"} · {summary.units || "—"} period(s)</p>
       <p className="text-xs">From {date(summary.startsAt)} · until {date(summary.endsAt)} IST</p>
       <p className="text-xs">Payment schedule · {schedule}</p>
     </div>
