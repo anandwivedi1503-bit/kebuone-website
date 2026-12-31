@@ -2126,9 +2126,13 @@ step >= 4
               {step === 2 && (
   <>
   
-    <h3 className="rider-otp-title">
-      OTP Verification
-    </h3>
+    <div className="rider-verify-heading">
+      <span className="rider-verify-icon" aria-hidden="true"><Smartphone size={25} /></span>
+      <div>
+        <p className="rider-verify-kicker">EVUDDY · Account verification</p>
+        <h3 className="rider-otp-title">Confirm your mobile</h3>
+      </div>
+    </div>
 
     <p
 className="
@@ -2142,7 +2146,7 @@ Enter the 6-digit code sent to your mobile. It may appear automatically above yo
 </p>
 
     <div className="space-y-5">
-      <section className="evuddy-glass-panel flex items-center gap-4 rounded-2xl p-4" aria-label="Mobile number to verify">
+      <section className="rider-verify-number flex items-center gap-4 rounded-2xl p-4" aria-label="Mobile number to verify">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800"><Smartphone size={20} /></span>
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Confirm your number</p>

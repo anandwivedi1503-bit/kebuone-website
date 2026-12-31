@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { ArrowRight, X } from "lucide-react";
-import type { FestiveCampaign } from "@/lib/festiveCalendar";
+import type { FestivePresentation } from "@/lib/festiveCalendar";
 
 export default function HolidayWelcomePoster({
   campaign, onClose,
-}: { campaign: FestiveCampaign; onClose: () => void }) {
+}: { campaign: FestivePresentation; onClose: () => void }) {
   const christmas = campaign.theme === "christmas";
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -24,7 +24,7 @@ export default function HolidayWelcomePoster({
         <div className="holiday-welcome-art">
           {/* Decorative campaign image with live, accessible typography. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={christmas ? "/brand/christmas-poster-red.webp" : "/brand/newyear-poster-v2.webp"} alt="" />
+          <img src={campaign.heroImage || (christmas ? "/brand/christmas-poster-red.webp" : "/brand/newyear-poster-v2.webp")} alt="" />
           <div className="holiday-welcome-title">
             <p>EVUDDY · FESTIVE EDITION</p>
             <h2 id="holiday-welcome-title">{campaign.welcomeTitle}</h2>

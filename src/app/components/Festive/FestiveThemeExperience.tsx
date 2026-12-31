@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 
-import type { FestiveCampaign } from "@/lib/festiveCalendar";
+import type { FestiveCampaign, FestivePresentation } from "@/lib/festiveCalendar";
 import "../Diwali/diwali.css";
 import "./festive-themes.css";
 import HolidayWelcomePoster from "./HolidayWelcomePoster";
@@ -84,7 +84,7 @@ function WelcomePoster({
   );
 }
 
-export default function FestiveThemeExperience({ campaign }: { campaign: FestiveCampaign }) {
+export default function FestiveThemeExperience({ campaign }: { campaign: FestivePresentation }) {
   const [welcomeOpen, setWelcomeOpen] = useState(false);
 
   useEffect(() => {

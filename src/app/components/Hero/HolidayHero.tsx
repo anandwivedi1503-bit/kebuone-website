@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight, MapPin, Sparkles } from "lucide-react";
 import type { FestivePresentation } from "@/lib/festiveCalendar";
 
 export default function HolidayHero({ campaign }: { campaign: FestivePresentation }) {
@@ -11,9 +11,11 @@ export default function HolidayHero({ campaign }: { campaign: FestivePresentatio
           <div className="holiday-poster-copy">
             <div className="holiday-poster-kicker"><Sparkles size={16} aria-hidden="true" /> EVUDDY FESTIVE EDITION</div>
             <h1>{campaign.welcomeTitle}</h1>
-            <p className="holiday-poster-subtitle">{christmas ? "A brighter ride this Christmas." : "Ride into the new year."}</p>
             <p className="holiday-poster-body">{campaign.welcomeBody}</p>
-            <Link href="/ride-options" className="holiday-poster-action">Explore rides <ArrowRight size={18} aria-hidden="true" /></Link>
+            <div className="holiday-poster-actions">
+              <Link href="/ride-options" className="holiday-poster-action">Explore rides <ArrowRight size={18} aria-hidden="true" /></Link>
+              <span className="holiday-poster-location"><MapPin size={16} aria-hidden="true" /> Vishesh Khand Hub</span>
+            </div>
           </div>
           <div className="holiday-poster-art">
             {/* Campaign artwork is shared with the EVUDDY app. */}
