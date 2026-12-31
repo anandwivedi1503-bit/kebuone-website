@@ -139,16 +139,35 @@ export default function DashboardContainer() {
   const [activeDashboard, setActiveDashboard] = useState("admin");
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 20000);
+    let active = true;
     const load = async () => {
-      const res = await fetch("/api/admin/me", { cache: "no-store" });
-      const data = await res.json();
-      if (data.success) setSession(data.data);
-      setSessionReady(true);
+      try {
+        const res = await fetch("/api/admin/me", { cache: "no-store", signal: controller.signal });
+        const data = await res.json();
+        if (!res.ok || !data.success || !data.data) throw new Error("Dashboard could not be loaded");
+        if (active) {
+          setSession(data.data);
+          setSessionReady(true);
+        }
+      } catch {
+        if (active) setLoadError(true);
+      } finally {
+        window.clearTimeout(timeout);
+      }
     };
     void load();
-  }, []);
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [loadAttempt]);
 
   useEffect(() => {
     const onOpen = (event: Event) => {
@@ -195,7 +214,16 @@ export default function DashboardContainer() {
               allowedIds={isSuper ? null : allowed}
             />
           ) : null}
-          {!sessionReady ? (
+          {loadError ? (
+            <section role="alert" className="rounded-3xl bg-white p-8 text-slate-700">
+              <h2 className="text-lg font-bold text-slate-950">Dashboard could not be loaded</h2>
+              <p className="mt-2">The dashboard request failed or took too long. Please try again.</p>
+              <button type="button" className="mt-4 rounded-xl bg-slate-900 px-4 py-2 font-semibold text-white"
+                onClick={() => { setLoadError(false); setSessionReady(false); setLoadAttempt(attempt => attempt + 1); }}>
+                Retry dashboard
+              </button>
+            </section>
+          ) : !sessionReady ? (
             <p className="rounded-3xl bg-white p-8 text-slate-600">Loading ops access…</p>
           ) : (
             <div key={activeDashboard} className="ops-desk-stage">
