@@ -97,7 +97,7 @@ const [paymentFilter, setPaymentFilter] = useState("ALL");
 const [modeFilter, setModeFilter] = useState("ALL");
 const [extraFilter, setExtraFilter] = useState<"NONE" | "ACTIVE" | "TODAY">("NONE");
 const [selectedBooking, setSelectedBooking] = useState<any | null>(null);
-const [planAction, setPlanAction] = useState<{ kind: "renew" | "extend"; booking: any } | null>(null);
+const [planAction, setPlanAction] = useState<{ kind: "renew" | "extend" | "change"; booking: any } | null>(null);
 const [processingId, setProcessingId] = useState("");
 const [generatedPickupOTP, setGeneratedPickupOTP] =
 useState<Record<string, string>>({});
@@ -1582,7 +1582,10 @@ View
 )}
 
 {["Daily", "Weekly", "Monthly"].includes(String(booking.rentalMode)) ? (
+  <>
   <button type="button" onClick={() => setPlanAction({ kind: "extend", booking })} className="rounded-lg bg-violet-700 px-3 py-2 font-semibold text-white">Extend plan</button>
+  <button type="button" onClick={() => setPlanAction({ kind: "change", booking })} className="rounded-lg bg-emerald-700 px-3 py-2 font-semibold text-white">Change plan</button>
+  </>
 ) : null}
 <ReplaceScooterForm booking={booking} onDone={() => void fetchBookings("poll")} />
 
@@ -1707,15 +1710,32 @@ View
 
 {planAction ? (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-    <div role="dialog" aria-modal="true" aria-label={planAction.kind === "renew" ? "Renew or change plan" : "Extend plan"} className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-5 md:p-7">
+    <div role="dialog" aria-modal="true" aria-label={planAction.kind === "extend" ? "Extend plan" : "Renew or change plan"} className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-5 md:p-7">
       <div className="flex items-start justify-between gap-3">
         <div><p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Booking Management</p>
-          <h2 className="mt-1 text-2xl font-black text-slate-950">{planAction.kind === "renew" ? "Renew or change plan" : "Extend current plan"}</h2>
+          <h2 className="mt-1 text-2xl font-black text-slate-950">{planAction.kind === "extend" ? "Extend current plan" : "Renew or change plan"}</h2>
           <p className="mt-1 text-sm text-slate-600">{planAction.booking.userName} · {planAction.booking.bookingId} · {planAction.booking.vehicleId}</p>
         </div>
         <button type="button" onClick={() => setPlanAction(null)} className="rounded-xl border border-slate-200 px-3 py-2 font-bold text-slate-700">Close</button>
       </div>
-      {planAction.kind === "renew"
+      {planAction.kind === "change" ? <div className="mt-4 space-y-3 text-sm text-slate-700">
+        <p>To change the plan for an active ride, first confirm the return at the yard. Then select Renew / change plan on the completed booking to choose the new plan and duration.</p>
+        <p>The renewal can keep the same scooter and carry the eligible held deposit forward. Closing the ride updates its status, so only confirm a return when the vehicle has actually been received.</p>
+        <button type="button" className="rounded-xl bg-orange-600 px-4 py-3 font-bold text-white" onClick={() => {
+          const booking = planAction.booking;
+          setPlanAction(null);
+          setSelectedEndRideBooking(booking);
+          setEnteredRideEndOTP("");
+          setEnteredEndHub(booking.currentHub || booking.startHub || "");
+          setEnteredReturnBatteryPct("");
+          setStaffClosingRide(true);
+          setStaffCloseConfirmed(false);
+          setStaffCloseReason("");
+          setReturnVehicleStatus("Available");
+          setReturnVehicleStatusNote("");
+          setRideEndModalOpen(true);
+        }}>Open staff-confirmed return</button>
+      </div> : planAction.kind === "renew"
         ? <CompletedRentalRenewalForm booking={planAction.booking} initialOpen onDone={() => void fetchBookings("poll")} />
         : <div className="mt-4"><RentalExtensionForm booking={planAction.booking} initialOpen onDone={() => void fetchBookings("poll")} /></div>}
     </div>
