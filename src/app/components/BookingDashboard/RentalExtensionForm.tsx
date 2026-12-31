@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import { renewalUnitLimit } from "@/lib/rentalSchedule";
 import type { HomeCatalogRentalPlan } from "@/lib/homeCatalog";
-import CashCollectForm from "../YardRideDesk/CashCollectForm";
-import KotakConfirmForm from "./KotakConfirmForm";
+import ExtensionPaymentPanel from "./ExtensionPaymentPanel";
+import BookingReceipts from "./BookingReceipts";
+import { bookingPaymentBreakdown } from "@/lib/opsRevenue";
 
 export default function RentalExtensionForm({ booking, onDone, initialOpen = false }: { booking: any; onDone: () => void; initialOpen?: boolean }) {
   const [units, setUnits] = useState("1");
@@ -13,8 +14,9 @@ export default function RentalExtensionForm({ booking, onDone, initialOpen = fal
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [plans, setPlans] = useState<readonly HomeCatalogRentalPlan[]>([]);
-  const [result, setResult] = useState<{ pendingAmount: number } | null>(null);
-  const [paymentRecorded, setPaymentRecorded] = useState(false);
+  const [result, setResult] = useState<{ extensionId: string; rentalAmount: number; pendingAmount: number } | null>(null);
+  const [method, setMethod] = useState<"LATER" | "CASH" | "KOTAK">("LATER");
+  const [amount, setAmount] = useState("");
   useEffect(() => {
     let active = true;
     fetch("/api/home-catalog", { cache: "no-store" }).then(r => r.json()).then(data => {
@@ -28,6 +30,14 @@ export default function RentalExtensionForm({ booking, onDone, initialOpen = fal
     ? 0
     : Math.max(Number(booking.securityDepositHeld || 0), Number(booking.securityDepositCarried || 0), Number(booking.securityDepositCollected || 0));
   const needsNewDeposit = held < 1500;
+  const plan = plans.find(p => p.id === booking.rentalPlanId);
+  const count = Number(units);
+  const validUnits = Number.isInteger(count) && count >= 1 && count <= maxUnits;
+  const estimate = plan && ["Daily", "Weekly", "Monthly"].includes(mode) && validUnits
+    ? Math.round(Number(plan.rates[mode as "Daily" | "Weekly" | "Monthly"]) * count * 100) / 100 : null;
+  const current = bookingPaymentBreakdown(booking);
+  const validPayment = method === "LATER" || (estimate !== null && Number(amount) >= 1 && Number(amount) <= estimate);
+  const rupees = (n: number) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
   const extend = async () => {
     if (busy) return;
@@ -52,19 +62,32 @@ export default function RentalExtensionForm({ booking, onDone, initialOpen = fal
   return <details open={initialOpen || undefined} className="rounded-lg border border-violet-200 bg-violet-50 p-2 text-xs text-slate-900">
     <summary className="cursor-pointer font-bold text-violet-950">Extend current plan on this scooter</summary>
     <div className="mt-3 grid gap-2">
+      {!result && <>
       <p>Current plan: <strong>{booking.rentalPlanName || booking.rentalPlanId || "Rental plan"}</strong> · {mode}. Scooter remains {booking.vehicleId}. The extension starts at the scheduled end; if that time has passed, it starts now.</p>
       <p className="rounded-lg border border-violet-200 bg-white p-2 text-slate-700">To switch plan tiers while keeping the scooter, use <strong>Change plan</strong> on the active booking.</p>
-      <label>Additional {mode.toLowerCase()} units (1–{maxUnits})<input type="number" min="1" max={maxUnits} value={units} onChange={event => setUnits(event.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2" /></label>
-      {plans.find(p => p.id === booking.rentalPlanId) && ["Daily", "Weekly", "Monthly"].includes(mode) ? <p className="rounded-lg bg-white p-2 font-semibold">Estimated added rent including GST · ₹{(Number(plans.find(p => p.id === booking.rentalPlanId)?.rates[mode as "Daily" | "Weekly" | "Monthly"] || 0) * (Number(units) || 0)).toLocaleString("en-IN")}</p> : null}
-      <label>Rent schedule<select value={schedule} onChange={event => setSchedule(event.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2"><option value="UPFRONT">Pay now (full or partial; can also pay later)</option><option value="DAILY">Daily</option>{mode !== "Daily" ? <option value="PERIOD_END">At each plan-period end</option> : null}<option value="TERM_END">At extension end</option></select></label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label>Duration type<input value={mode} readOnly className="mt-1 w-full rounded-lg border bg-slate-100 p-2" /></label>
+        <label>Additional {mode.toLowerCase()} units (1–{maxUnits})<input type="number" min="1" max={maxUnits} value={units} onChange={event => { setUnits(event.target.value); setAmount(""); }} className="mt-1 w-full rounded-lg border bg-white p-2" /></label>
+      </div>
+      <p className="rounded-lg bg-white p-2 font-semibold">Estimated added rent including GST · {estimate === null ? "Price unavailable" : rupees(estimate)}</p>
+      <label>Rent schedule<select value={schedule} onChange={event => setSchedule(event.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2"><option value="UPFRONT">Pay now, full or partial</option><option value="DAILY">Daily</option>{mode !== "Daily" ? <option value="PERIOD_END">At each {mode.toLowerCase()} period end</option> : null}<option value="TERM_END">At extension end</option></select></label>
+      <p className="rounded-lg bg-white p-2 text-slate-700">Existing booking rent · paid <strong>{rupees(current.rentPaid)}</strong> · remaining <strong>{rupees(current.rentPending)}</strong>.</p>
+      <details className="rounded-lg border border-violet-200 bg-white p-2">
+        <summary className="cursor-pointer font-semibold">Existing booking payments and methods</summary>
+        <BookingReceipts bookingId={booking.bookingId} />
+      </details>
+      <label>Payment now<select value={method} onChange={event => { setMethod(event.target.value as typeof method); setAmount(estimate === null ? "" : String(estimate)); }} className="mt-1 w-full rounded-lg border bg-white p-2"><option value="LATER">No payment now</option><option value="CASH">Cash at yard</option><option value="KOTAK">Kotak UPI</option></select></label>
+      {method !== "LATER" && <label>Rental amount to collect now<input type="number" min="1" max={estimate ?? undefined} step="0.01" value={amount} onChange={event => setAmount(event.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2" />
+        <span className="mt-1 block text-slate-600">Extension rent remaining after this payment · {estimate === null ? "—" : rupees(Math.max(0, estimate - Number(amount || 0)))}</span></label>}
       {needsNewDeposit ? <label>New refundable deposit (₹1,500–₹2,500)<input type="number" min="1500" max="2500" step="50" value={deposit} onChange={event => setDeposit(event.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2" /><span className="mt-1 block text-slate-600">Existing deposit was refunded or is below ₹1,500. The new deposit becomes due and gates a new pickup.</span></label> : <p className="rounded-lg bg-white p-2 text-slate-700">Deposit carries forward: <strong>₹{held.toLocaleString("en-IN")}</strong>. No second deposit is added.</p>}
-      {!result ? <button type="button" disabled={busy || !Number.isInteger(Number(units)) || Number(units) < 1 || Number(units) > maxUnits || (needsNewDeposit && (Number(deposit) < 1500 || Number(deposit) > 2500))} onClick={() => void extend()} className="rounded-lg bg-violet-700 px-3 py-2 font-bold text-white disabled:opacity-50">{busy ? "Saving extension…" : "Extend rental"}</button> : null}
+      <button type="button" disabled={busy || !validPayment || !Number.isInteger(Number(units)) || Number(units) < 1 || Number(units) > maxUnits || (needsNewDeposit && (Number(deposit) < 1500 || Number(deposit) > 2500))} onClick={() => void extend()} className="rounded-lg bg-violet-700 px-3 py-2 font-bold text-white disabled:opacity-50">{busy ? "Saving extension…" : "Extend rental"}</button>
+      </>}
       {message ? <p role="status" className="font-semibold">{message}</p> : null}
-      {result && result.pendingAmount > 0 && !paymentRecorded ? <div className="space-y-2"><p>Record a full or partial payment after confirming receipt.</p>
-        <CashCollectForm bookingId={booking.bookingId} pendingAmount={result.pendingAmount} initialAllocation={needsNewDeposit ? "AUTO" : "RENT"} onDone={() => { setPaymentRecorded(true); onDone(); }} />
-        <KotakConfirmForm bookingId={booking.bookingId} dueNow={result.pendingAmount} initialAllocation={needsNewDeposit ? "AUTO" : "RENT"} onDone={() => { setPaymentRecorded(true); onDone(); }} />
-      </div> : null}
-      {paymentRecorded ? <p>Payment recorded. View the booking to download the receipt.</p> : null}
+      {result && <div className="space-y-2">
+        <p className="font-semibold">Extension saved. Confirm any payment below to record its receipt. Scheduled payments are recorded when received.</p>
+        <ExtensionPaymentPanel bookingId={booking.bookingId} extensionId={result.extensionId} initialMethod={method} initialAmount={Number(amount)} onChanged={onDone} />
+        <p className="text-slate-600">You can reopen this extension in Booking Management → View to record or assign later receipts.</p>
+      </div>}
     </div>
   </details>;
 }

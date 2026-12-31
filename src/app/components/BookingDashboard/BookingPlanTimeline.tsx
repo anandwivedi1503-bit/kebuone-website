@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { bookingPaymentBreakdown } from "@/lib/opsRevenue";
 import { rideTiming } from "@/lib/rideTiming";
+import ExtensionPaymentPanel from "./ExtensionPaymentPanel";
 
 const money = (value: unknown) => `₹${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 function dateLabel(value: unknown) {
@@ -38,6 +39,13 @@ export function RideTimer({ booking }: { booking: any }) {
     <p>{timing.estimated ? "Estimated end" : "Scheduled end"} · {dateLabel(timing.end)}</p>
   </div>;
 }
+function ExtensionPaymentDetails({ bookingId, extensionId }: { bookingId: string; extensionId: string }) {
+  const [opened, setOpened] = useState(false);
+  return <details className="mt-2" onToggle={event => { if (event.currentTarget.open) setOpened(true); }}>
+    <summary className="cursor-pointer font-semibold text-violet-800">Payment methods, receipts and remaining rent</summary>
+    {opened && <div className="mt-2"><ExtensionPaymentPanel bookingId={bookingId} extensionId={extensionId} /></div>}
+  </details>;
+}
 export default function BookingPlanTimeline({ booking }: { booking: any }) {
   const b = bookingPaymentBreakdown(booking);
   const timing = rideTiming(booking);
@@ -65,6 +73,7 @@ export default function BookingPlanTimeline({ booking }: { booking: any }) {
       <p>Rental · {money(extension.rentalAmount)} · GST included {money(extension.gstAmount)}</p>
       <p>Payment schedule · {scheduleLabel(extension.paymentSchedule)}</p>
       <p className="text-xs text-slate-600">Recorded {dateLabel(extension.createdAt)} · {extension.createdBy || "Staff"}</p>
+      {extension.extensionId && <ExtensionPaymentDetails bookingId={booking.bookingId} extensionId={extension.extensionId} />}
     </div>)}
     {booking.renewedFromBookingId && <p className="mt-2">Previous plan booking · {booking.renewedFromBookingId}</p>}
     {booking.planTransitionToBookingId && <p className="mt-2">Continued in booking · {booking.planTransitionToBookingId} · {dateLabel(booking.planTransitionAt)}</p>}

@@ -20,8 +20,11 @@ export default function BookingReceipts({ bookingId }: { bookingId: string }) {
     {error ? <p role="status">{error}</p> : !details ? <p>Loading receipts…</p> : rows.length === 0 ? <p>No recorded payments for this booking.</p> :
       rows.map(row => <div key={row.transactionId} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2">
         <div>
-          <p className="font-semibold">{row.paymentMethod} · ₹{Number(row.amount || 0).toLocaleString("en-IN")}</p>
+          <p className="font-semibold">{row.paymentMethod === "UPI" && /kotak/i.test(String(row.remarks || "")) ? "Kotak UPI" : row.paymentMethod} · ₹{Number(row.amount || 0).toLocaleString("en-IN")}</p>
           <p className="text-xs text-slate-600">{row.transactionId} · {row.createdAt ? new Date(row.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "Date not recorded"}</p>
+          {Array.isArray(row.rentalExtensionAllocations) && row.rentalExtensionAllocations.length > 0 && <p className="text-xs text-violet-800">
+            Extension allocation · {row.rentalExtensionAllocations.map((item: any) => `₹${Number(item.amount || 0).toLocaleString("en-IN")}`).join(", ")}
+          </p>}
           {Number(row.securityDepositAmount || 0) > 0 || Number(row.rentalAmount || 0) > 0
             ? <p className="text-xs">Deposit ₹{Number(row.securityDepositAmount || 0).toLocaleString("en-IN")} · Rental ₹{Number(row.rentalAmount || 0).toLocaleString("en-IN")}</p>
             : <p className="text-xs text-slate-500">Payment split not recorded</p>}

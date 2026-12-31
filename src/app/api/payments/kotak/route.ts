@@ -30,6 +30,7 @@ export async function POST(req: Request) {
       collectedBy: gate.session.username, paymentChannel: "UPI", bankReference,
       allowUnreferencedUpi: referenceUnavailable,
       paymentAllocation: allocation,
+      rentalExtensionId: String(body.rentalExtensionId || ""),
       notes: `Kotak UPI receipt confirmed by ${gate.session.username}${referenceUnavailable ? "; bank reference unavailable" : ""}.` });
     if (!result.ok) return NextResponse.json({ success: false, message: result.message }, { status: result.status });
     return NextResponse.json({ success: true, data: result, message: result.message });

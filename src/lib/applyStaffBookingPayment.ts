@@ -48,6 +48,7 @@ async function rollback(session: mongoose.ClientSession | null) {
 export async function applyStaffBookingPayment(
   input: {
     bookingId: string;
+    rentalExtensionId?: string;
     paidAmount: number;
     collectedBy: string;
     paymentChannel?: "Cash" | "UPI";
@@ -101,6 +102,26 @@ export async function applyStaffBookingPayment(
     if (!booking) {
       await rollback(session);
       return { ok: false as const, status: 404, message: "Booking not found." };
+    }
+
+    const extensionId = String(input.rentalExtensionId || "").trim().toUpperCase();
+    if (extensionId) {
+      const extension = (booking.rentalExtensions || []).find((item: { extensionId?: string }) => String(item.extensionId || "").toUpperCase() === extensionId);
+      if (!extension || input.paymentAllocation !== "RENT") {
+        await rollback(session);
+        return { ok: false as const, status: 400, message: "Choose a valid extension and apply the payment to rent." };
+      }
+      const allocated = await Transaction.aggregate([
+        { $match: { bookingId, status: "Success", isDeleted: { $ne: true } } },
+        { $unwind: "$rentalExtensionAllocations" },
+        { $match: { "rentalExtensionAllocations.extensionId": extensionId } },
+        { $group: { _id: null, amount: { $sum: "$rentalExtensionAllocations.amount" } } },
+      ]).session(session);
+      const remaining = Number(extension.rentalAmount || 0) - Number(allocated[0]?.amount || 0);
+      if (paidAmount > remaining + 0.009) {
+        await rollback(session);
+        return { ok: false as const, status: 400, message: "Payment exceeds the remaining extension rent." };
+      }
     }
 
     const rider = await findBookingRider(booking, session);
@@ -198,6 +219,7 @@ export async function applyStaffBookingPayment(
       amount: paidAmount,
       securityDepositAmount: depositSettlement.depositPaymentAmount,
       rentalAmount: depositSettlement.rentalPaymentAmount,
+      ...(extensionId ? { rentalExtensionAllocations: [{ extensionId, amount: depositSettlement.rentalPaymentAmount }] } : {}),
       paymentAllocation: input.paymentAllocation || "AUTO",
       gstAmount: taxOnPayment.gstAmount,
       cgstAmount: taxOnPayment.cgstAmount,
@@ -209,7 +231,7 @@ export async function applyStaffBookingPayment(
       cashHandoverPhotoPublicId,
       cashHandoverPhotoVersion,
       transactionSource: "Admin Panel",
-      transactionType: "Booking Payment",
+      transactionType: extensionId ? "Extension Payment" : "Booking Payment",
       invoiceNumber,
       invoiceGenerated: true,
       status: "Success",

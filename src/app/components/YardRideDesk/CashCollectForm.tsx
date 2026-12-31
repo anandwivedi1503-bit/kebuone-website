@@ -11,6 +11,7 @@ export default function CashCollectForm({
   initialAmount,
   initialOpen = false,
   initialAllocation = "AUTO",
+  rentalExtensionId,
 }: {
   bookingId: string;
   pendingAmount: number;
@@ -19,6 +20,7 @@ export default function CashCollectForm({
   initialAmount?: number;
   initialOpen?: boolean;
   initialAllocation?: "AUTO" | "DEPOSIT" | "RENT";
+  rentalExtensionId?: string;
 }) {
   const [amount, setAmount] = useState(
     Number(initialAmount ?? pendingAmount) > 0
@@ -79,6 +81,7 @@ export default function CashCollectForm({
       form.set("notes", notes);
       form.set("yardManagerConfirmed", "true");
       form.set("paymentAllocation", paymentAllocation);
+      if (rentalExtensionId) form.set("rentalExtensionId", rentalExtensionId);
       let preparedPhoto: File | null = null;
       if (photo) {
         preparedPhoto = await optimizeCashPhoto(photo);
@@ -145,7 +148,7 @@ export default function CashCollectForm({
         placeholder={`Due now · max ₹${dueNow.toFixed(2)}`}
       />
       <label className="block text-xs font-semibold text-slate-700">Apply payment to
-        <select value={paymentAllocation} disabled={recorded} onChange={event => setPaymentAllocation(event.target.value as "AUTO" | "DEPOSIT" | "RENT")} className="mt-1 h-10 w-full rounded-xl border bg-white px-3 text-sm">
+        <select value={paymentAllocation} disabled={recorded || Boolean(rentalExtensionId)} onChange={event => setPaymentAllocation(event.target.value as "AUTO" | "DEPOSIT" | "RENT")} className="mt-1 h-10 w-full rounded-xl border bg-white px-3 text-sm">
           <option value="AUTO">Deposit until accepted, then rent</option>
           <option value="DEPOSIT">Security deposit / optional top-up</option>
           <option value="RENT">Rental amount</option>

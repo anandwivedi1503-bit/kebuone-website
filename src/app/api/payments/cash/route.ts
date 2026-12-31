@@ -110,6 +110,7 @@ export async function POST(req: Request) {
       paidAmount: amount,
       collectedBy: session.username,
       paymentAllocation,
+      rentalExtensionId: String(form.get("rentalExtensionId") || ""),
       notes: `Yard cash receipt confirmed by ${session.username}.${notes ? ` ${notes}` : ""}`,
       ...(upload ? {
         cashHandoverPhotoPublicId: upload.publicId,

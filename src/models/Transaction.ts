@@ -32,6 +32,11 @@ amount: {
   min: 0,
 },
 
+    /** Rental receipt amounts explicitly assigned to individual extensions. */
+    rentalExtensionAllocations: {
+      type: [{ extensionId: { type: String, trim: true, required: true }, amount: { type: Number, min: 0, required: true }, _id: false }],
+      default: [],
+    },
     /** Split of this receipt across the refundable hold and rental ledger. */
     securityDepositAmount: { type: Number, min: 0, default: 0 },
     rentalAmount: { type: Number, min: 0, default: 0 },
