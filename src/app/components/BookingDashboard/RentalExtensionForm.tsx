@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { renewalUnitLimit } from "@/lib/rentalSchedule";
 
-export default function RentalExtensionForm({ booking, onDone }: { booking: any; onDone: () => void }) {
+export default function RentalExtensionForm({ booking, onDone, initialOpen = false }: { booking: any; onDone: () => void; initialOpen?: boolean }) {
   const [units, setUnits] = useState("1");
   const [schedule, setSchedule] = useState(String(booking.rentalPaymentMode || "PERIOD_END"));
   const [deposit, setDeposit] = useState("2500");
@@ -35,7 +35,7 @@ export default function RentalExtensionForm({ booking, onDone }: { booking: any;
     } finally { setBusy(false); }
   };
 
-  return <details className="rounded-lg border border-violet-200 bg-violet-50 p-2 text-xs text-slate-900">
+  return <details open={initialOpen || undefined} className="rounded-lg border border-violet-200 bg-violet-50 p-2 text-xs text-slate-900">
     <summary className="cursor-pointer font-bold text-violet-950">Extend current plan on this scooter</summary>
     <div className="mt-3 grid gap-2">
       <p>Current plan: <strong>{booking.rentalPlanName || booking.rentalPlanId || "Rental plan"}</strong> · {mode}. Scooter remains {booking.vehicleId}. The extension starts at the scheduled end; if that time has passed, it starts now.</p>

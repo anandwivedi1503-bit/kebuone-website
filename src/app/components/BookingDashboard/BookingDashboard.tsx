@@ -97,6 +97,7 @@ const [paymentFilter, setPaymentFilter] = useState("ALL");
 const [modeFilter, setModeFilter] = useState("ALL");
 const [extraFilter, setExtraFilter] = useState<"NONE" | "ACTIVE" | "TODAY">("NONE");
 const [selectedBooking, setSelectedBooking] = useState<any | null>(null);
+const [planAction, setPlanAction] = useState<{ kind: "renew" | "extend"; booking: any } | null>(null);
 const [processingId, setProcessingId] = useState("");
 const [generatedPickupOTP, setGeneratedPickupOTP] =
 useState<Record<string, string>>({});
@@ -1580,7 +1581,9 @@ View
   <button type="button" onClick={() => void requestRideReturn(booking.bookingId)} className="rounded-lg bg-red-700 px-3 py-2 font-semibold text-white">Cancel / request return</button>
 )}
 
-<RentalExtensionForm booking={booking} onDone={() => void fetchBookings("poll")} />
+{["Daily", "Weekly", "Monthly"].includes(String(booking.rentalMode)) ? (
+  <button type="button" onClick={() => setPlanAction({ kind: "extend", booking })} className="rounded-lg bg-violet-700 px-3 py-2 font-semibold text-white">Extend plan</button>
+) : null}
 <ReplaceScooterForm booking={booking} onDone={() => void fetchBookings("poll")} />
 
 {Number(booking.pendingAmount || 0) > 0.009 && !["DAILY", "PERIOD_END"].includes(booking.rentalPaymentMode) ? (
@@ -1647,14 +1650,17 @@ disabled:cursor-not-allowed
 )}
 
 {booking.rideStatus === "Completed" && (
-
+<>
 <button
 onClick={() => setSelectedBooking(booking)}
 className="rounded-lg bg-indigo-600 px-3 py-2 text-white font-semibold"
 >
 View
 </button>
-
+{["Daily", "Weekly", "Monthly"].includes(String(booking.rentalMode)) ? (
+  <button type="button" onClick={() => setPlanAction({ kind: "renew", booking })} className="rounded-lg bg-emerald-700 px-3 py-2 font-semibold text-white">Renew / change plan</button>
+) : null}
+</>
 )}
 
 {booking.rideStatus === "Cancelled" && (
@@ -1698,6 +1704,23 @@ View
 
 )}
 </DashboardCard>
+
+{planAction ? (
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+    <div role="dialog" aria-modal="true" aria-label={planAction.kind === "renew" ? "Renew or change plan" : "Extend plan"} className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-5 md:p-7">
+      <div className="flex items-start justify-between gap-3">
+        <div><p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Booking Management</p>
+          <h2 className="mt-1 text-2xl font-black text-slate-950">{planAction.kind === "renew" ? "Renew or change plan" : "Extend current plan"}</h2>
+          <p className="mt-1 text-sm text-slate-600">{planAction.booking.userName} · {planAction.booking.bookingId} · {planAction.booking.vehicleId}</p>
+        </div>
+        <button type="button" onClick={() => setPlanAction(null)} className="rounded-xl border border-slate-200 px-3 py-2 font-bold text-slate-700">Close</button>
+      </div>
+      {planAction.kind === "renew"
+        ? <CompletedRentalRenewalForm booking={planAction.booking} initialOpen onDone={() => void fetchBookings("poll")} />
+        : <div className="mt-4"><RentalExtensionForm booking={planAction.booking} initialOpen onDone={() => void fetchBookings("poll")} /></div>}
+    </div>
+  </div>
+) : null}
 
 {selectedBooking && (
 

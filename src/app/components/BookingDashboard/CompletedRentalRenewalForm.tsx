@@ -10,7 +10,7 @@ const planOptions = [
   { id: "prime", name: "EVUDDY Prime" },
 ];
 
-export default function CompletedRentalRenewalForm({ booking, onDone }: { booking: any; onDone: () => void }) {
+export default function CompletedRentalRenewalForm({ booking, onDone, initialOpen = false }: { booking: any; onDone: () => void; initialOpen?: boolean }) {
   const [planId, setPlanId] = useState(String(booking.rentalPlanId || "lite").toLowerCase());
   const initialMode = (["Daily", "Weekly", "Monthly"].includes(booking.rentalMode) ? booking.rentalMode : "Daily") as "Daily" | "Weekly" | "Monthly";
   const [mode, setMode] = useState<"Daily" | "Weekly" | "Monthly">(initialMode);
@@ -51,7 +51,7 @@ export default function CompletedRentalRenewalForm({ booking, onDone }: { bookin
 
   if (booking.rideStatus !== "Completed" || !["Daily", "Weekly", "Monthly"].includes(String(booking.rentalMode))) return null;
 
-  return <details className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm">
+  return <details open={initialOpen || undefined} className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm">
     <summary className="cursor-pointer font-bold text-emerald-950">Renew or change plan after return</summary>
     <div className="mt-3 grid gap-3 sm:grid-cols-2">
       <p className="sm:col-span-2 text-slate-700">Use this after the previous ride is closed. Choose the same or a different plan and duration. A one-day gap is allowed; the new booking starts when it is created. The old booking stays in history.</p>
