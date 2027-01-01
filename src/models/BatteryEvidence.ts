@@ -28,6 +28,9 @@ const BatteryEvidenceSchema = new mongoose.Schema(
     recordedBy: { type: String, required: true, trim: true, maxlength: 100 },
     source: { type: String, enum: ["WEBSITE", "CRM", "MOBILE_APP"], default: "WEBSITE" },
     capturedAt: { type: Date, default: Date.now, index: true },
+    photosRemovedAt: Date,
+    photosRemovedBy: { type: String, trim: true, maxlength: 100 },
+    photoRemovalReason: { type: String, trim: true, maxlength: 400 },
     isDeleted: { type: Boolean, default: false, index: true },
   },
   { timestamps: true }
