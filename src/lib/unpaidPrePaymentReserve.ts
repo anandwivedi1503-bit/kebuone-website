@@ -7,7 +7,16 @@ export type UnpaidReserveBooking = {
   paymentStatus?: unknown;
   receivedAmount?: unknown;
   pickupOTPVerified?: unknown;
+  cashAtYardRequestedAt?: unknown;
 };
+
+export function hasCashAtYardRequest(booking?: UnpaidReserveBooking | null) {
+  if (!booking?.cashAtYardRequestedAt) return false;
+  const requestedAt = booking.cashAtYardRequestedAt instanceof Date
+    ? booking.cashAtYardRequestedAt.getTime()
+    : new Date(String(booking.cashAtYardRequestedAt)).getTime();
+  return Number.isFinite(requestedAt) && requestedAt > 0;
+}
 
 /** Reserved scooter but no payment yet — do not auto-open the payment step. */
 export function isUnpaidPrePaymentReserve(

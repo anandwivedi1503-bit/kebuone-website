@@ -5,9 +5,11 @@ import { pickupPaymentThreshold } from "@/lib/pickupPaymentRule";
 import { MINIMUM_SECURITY_DEPOSIT } from "@/lib/rentalPlans";
 import { isUnpaidPrePaymentReserve, type UnpaidReserveBooking } from "@/lib/unpaidPrePaymentReserve";
 
-// Keep a short, consistent hold on fleet inventory when checkout is unpaid.
-// Keep an unpaid scooter hold for four minutes from reservation creation.
+// Keep ordinary unpaid checkout holds short; an explicit cash-at-yard request
+// gets a separate window so staff can record the handover without losing the scooter.
 export const UNPAID_RESERVE_TTL_MS = 4 * 60 * 1000;
+/** Give a rider and yard manager time to complete an explicitly requested cash handover. */
+export const CASH_AT_YARD_RESERVE_TTL_MS = 30 * 60 * 1000;
 
 export type BookingPayTiming = {
   createdAt?: Date | string;
@@ -16,6 +18,7 @@ export type BookingPayTiming = {
   paymentStatus?: unknown;
   rideStatus?: unknown;
   pickupOTPVerified?: unknown;
+  cashAtYardRequestedAt?: Date | string | null;
   bookingId?: unknown;
   vehicleId?: unknown;
   _id?: unknown;
@@ -42,6 +45,12 @@ export function isUnpaidReserveTimedOut(
 ) {
   if (!booking || !isUnpaidPrePaymentReserve(booking as UnpaidReserveBooking)) {
     return false;
+  }
+  const cashRequestedAt = booking.cashAtYardRequestedAt instanceof Date
+    ? booking.cashAtYardRequestedAt.getTime()
+    : new Date(String(booking.cashAtYardRequestedAt || "")).getTime();
+  if (Number.isFinite(cashRequestedAt) && cashRequestedAt > 0) {
+    return now - cashRequestedAt >= CASH_AT_YARD_RESERVE_TTL_MS;
   }
   const created = booking.createdAt instanceof Date
     ? booking.createdAt.getTime()

@@ -23,8 +23,8 @@ export const REAL_OPS_BOOKING_FILTER = {
   ],
 };
 
-/** Booking desk hides every cancelled or unpaid attempt, but keeps live
- * deposit-secured/paid rides and completed rides operationally visible. */
+/** Keep live pre-pickup bookings visible so yard staff can collect/verify
+ * payment. Unpaid abandoned holds are cancelled by the reserve sweeper. */
 export const BOOKING_DESK_FILTER = {
   ...REAL_OPS_BOOKING_FILTER,
   $and: [
@@ -33,6 +33,7 @@ export const BOOKING_DESK_FILTER = {
     {
       $or: [
         { receivedAmount: { $gt: 0 } },
+        { rideStatus: { $in: ["Booked", "Reserved", "Payment Pending", "Ready For Pickup"] } },
         { rideStatus: "In Ride", securityDepositCarried: { $gte: 1500 } },
         { rideStatus: "Completed" },
       ],

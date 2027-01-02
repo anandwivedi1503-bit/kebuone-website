@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { bookingBelongsToRiderFilter } from "@/lib/findBookingRider";
 import { connectDB } from "@/lib/mongodb";
 import { NOT_DELETED_FILTER } from "@/lib/notDeleted";
+import { isUnpaidReserveTimedOut } from "@/lib/bookingReserveTimeout";
 import { firebaseUserOwnsRider, getVerifiedFirebaseUser } from "@/lib/requestAuth";
 import Booking from "@/models/Booking";
 import Rider from "@/models/Rider";
@@ -53,13 +54,20 @@ export async function POST(req: Request) {
       if (scheduledDue <= 0.009) {
         return NextResponse.json({ success: false, message: "There is no remaining booking balance to pay." }, { status: 409 });
       }
+      if (isUnpaidReserveTimedOut(booking.toObject())) {
+        return NextResponse.json({
+          success: false,
+          message: "This scooter hold has expired. Refresh Book EV and reserve an available scooter again before requesting yard cash.",
+        }, { status: 409 });
+      }
+      const cashAtYardRequestedAt = booking.cashAtYardRequestedAt || new Date();
       const updated = await Booking.findOneAndUpdate(
         {
           ...ownedBookingFilter,
           pendingAmount: { $gt: 0.009 },
           rideStatus: { $nin: ["Completed", "Cancelled"] },
         },
-        { $set: { cashAtYardRequestedAt: new Date() } },
+        { $set: { cashAtYardRequestedAt } },
         { new: true },
       ).select("bookingId pendingAmount cashAtYardRequestedAt").lean() as {
         bookingId?: string;
@@ -76,7 +84,7 @@ export async function POST(req: Request) {
         pendingAmount: updated.pendingAmount,
         scheduledDue,
         cashAtYardRequestedAt: updated.cashAtYardRequestedAt,
-        message: "Cash at yard selected. A yard manager can record any amount up to the remaining balance. Pickup OTP depends on the selected deposit being funded.",
+        message: "Cash at yard selected. The scooter is held for 30 minutes so a yard manager can record the actual amount received. Pickup OTP depends on the selected deposit being funded.",
       });
     }
 

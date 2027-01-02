@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import type mongoose from "mongoose";
 
 import { recordJobHeartbeat } from "@/lib/jobHeartbeat";
-import { UNPAID_RESERVE_TTL_MS } from "@/lib/bookingReserveTimeout";
+import {
+  CASH_AT_YARD_RESERVE_TTL_MS,
+  UNPAID_RESERVE_TTL_MS,
+} from "@/lib/bookingReserveTimeout";
 import {
   abortOptionalTransaction,
   commitOptionalTransaction,
@@ -37,6 +40,7 @@ async function releaseHeldBooking(
   bookingId: string,
   stalledCutoff: Date,
   unpaidCutoff: Date,
+  cashAtYardCutoff: Date,
   session: mongoose.ClientSession | null
 ): Promise<ReleaseOutcome> {
   const heldFilter = {
@@ -100,7 +104,18 @@ async function releaseHeldBooking(
           { $or: [{ receivedAmount: { $lte: 0 } }, { receivedAmount: { $exists: false } }] },
           {
             $or: [
-              { createdAt: { $lte: unpaidCutoff }, pickupOTPVerified: { $ne: true } },
+              {
+                createdAt: { $lte: unpaidCutoff },
+                pickupOTPVerified: { $ne: true },
+                $or: [
+                  { cashAtYardRequestedAt: { $exists: false } },
+                  { cashAtYardRequestedAt: null },
+                ],
+              },
+              {
+                cashAtYardRequestedAt: { $lte: cashAtYardCutoff },
+                pickupOTPVerified: { $ne: true },
+              },
               {
                 rideStatus: "Ready For Pickup",
                 pickupOTPVerified: true,
@@ -174,6 +189,7 @@ async function releaseHeldBooking(
 
 export async function releaseUnpaidBookings(limit = 50) {
   const unpaidCutoff = new Date(Date.now() - UNPAID_RESERVE_TTL_MS);
+  const cashAtYardCutoff = new Date(Date.now() - CASH_AT_YARD_RESERVE_TTL_MS);
   const partialCutoff = new Date(Date.now() - ABANDONED_PARTIAL_TTL_MS);
 
   const stalledCutoff = new Date(Date.now() - STALLED_PICKUP_TTL_MS);
@@ -208,6 +224,20 @@ export async function releaseUnpaidBookings(limit = 50) {
               { receivedAmount: { $exists: false } },
             ],
           },
+          {
+            $or: [
+              { cashAtYardRequestedAt: { $exists: false } },
+              { cashAtYardRequestedAt: null },
+            ],
+          },
+        ],
+      },
+      {
+        paymentStatus: "Pending",
+        cashAtYardRequestedAt: { $lte: cashAtYardCutoff },
+        $or: [
+          { receivedAmount: { $lte: 0 } },
+          { receivedAmount: { $exists: false } },
         ],
       },
       {
@@ -233,6 +263,7 @@ export async function releaseUnpaidBookings(limit = 50) {
         row.bookingId,
         stalledCutoff,
         unpaidCutoff,
+        cashAtYardCutoff,
         session
       );
       if (outcome === "missing") {
@@ -256,7 +287,7 @@ export async function releaseUnpaidBookings(limit = 50) {
       if (isMongoTransactionUnsupported(error)) {
         console.error("RELEASE UNPAID BOOKING STANDALONE FALLBACK:", row.bookingId);
         try {
-          const outcome = await releaseHeldBooking(row.bookingId, stalledCutoff, unpaidCutoff, null);
+          const outcome = await releaseHeldBooking(row.bookingId, stalledCutoff, unpaidCutoff, cashAtYardCutoff, null);
           if (outcome === "released") released += 1;
           if (outcome === "requires_transaction") {
             failed += 1;

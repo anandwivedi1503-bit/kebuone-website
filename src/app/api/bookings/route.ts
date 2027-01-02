@@ -44,7 +44,10 @@ import { rentalUnitLimit } from "@/lib/rentalSchedule";
 import { batterySwapDayKey } from "@/lib/batterySwapEntitlement";
 import { RENTAL_PAYMENT_MODES, rentalPaymentMode, rentalPaymentSnapshot } from "@/lib/rentalPaymentSchedule";
 import { cancelUnpaidPrePaymentReserveInSession } from "@/lib/cancelUnpaidPrePaymentReserve";
-import { isUnpaidPrePaymentReserve } from "@/lib/unpaidPrePaymentReserve";
+import {
+  hasCashAtYardRequest,
+  isUnpaidPrePaymentReserve,
+} from "@/lib/unpaidPrePaymentReserve";
 import {
   hasPickupPaymentMinimum,
   isPickupOtpTestRider,
@@ -779,6 +782,7 @@ null,
 if (existingRide) {
   if (
     isUnpaidPrePaymentReserve(existingRide.toObject()) &&
+    !hasCashAtYardRequest(existingRide.toObject()) &&
     (await cancelUnpaidPrePaymentReserveInSession(
       existingRide,
       session,
@@ -817,6 +821,7 @@ null,
 if (existingPendingBooking) {
   if (
     isUnpaidPrePaymentReserve(existingPendingBooking.toObject()) &&
+    !hasCashAtYardRequest(existingPendingBooking.toObject()) &&
     (await cancelUnpaidPrePaymentReserveInSession(
       existingPendingBooking,
       session,
