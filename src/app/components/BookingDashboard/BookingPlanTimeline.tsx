@@ -13,6 +13,13 @@ function dateLabel(value: unknown) {
     ? date.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) + " IST"
     : "Not recorded";
 }
+function periodDateLabel(value: unknown, inclusiveEnd = false) {
+  if (!value) return "Not recorded";
+  const date = new Date(String(value));
+  if (!Number.isFinite(date.getTime())) return "Not recorded";
+  if (inclusiveEnd) date.setTime(date.getTime() - 1);
+  return date.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium" });
+}
 function scheduleLabel(value: unknown) {
   return ({ UPFRONT: "Pay now", DAILY: "Daily", PERIOD_END: "At period end", TERM_END: "At plan end" } as Record<string, string>)[String(value || "")] || "Not recorded";
 }
@@ -68,8 +75,8 @@ export default function BookingPlanTimeline({ booking }: { booking: any }) {
       </div>
     </div>
     {extensions.map((extension: any, index: number) => <div key={extension.extensionId || index} className="mt-3 rounded-xl border border-violet-100 bg-white p-3">
-      <p className="font-bold">{extension.kind === "PLAN_CHANGE" ? `Plan change · ${extension.planName || "Rental"}` : `Extension ${index + 1}`} · {extension.units} {extension.mode}</p>
-      <p>From · {dateLabel(extension.startsAt)}</p><p>Until · {dateLabel(extension.endsAt)}</p>
+      <p className="font-bold">{extension.kind === "PLAN_CHANGE" ? `Plan change · ${extension.planName || "Rental"}` : `Extension ${index + 1}`} · {extension.units} {extension.mode}{extension.recordSource === "HISTORICAL" ? " · Backfilled record" : ""}</p>
+      <p>From · {extension.recordSource === "HISTORICAL" ? periodDateLabel(extension.startsAt) : dateLabel(extension.startsAt)}</p><p>Until · {extension.recordSource === "HISTORICAL" ? periodDateLabel(extension.endsAt, true) : dateLabel(extension.endsAt)}</p>
       <p>Rental · {money(extension.rentalAmount)} · GST included {money(extension.gstAmount)}</p>
       <p>Payment schedule · {scheduleLabel(extension.paymentSchedule)}</p>
       {extension.reason && <p>Reason · {extension.reason}</p>}

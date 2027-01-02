@@ -6,6 +6,7 @@ import type { HomeCatalogRentalPlan } from "@/lib/homeCatalog";
 import ExtensionPaymentPanel from "./ExtensionPaymentPanel";
 import BookingReceipts from "./BookingReceipts";
 import { bookingPaymentBreakdown } from "@/lib/opsRevenue";
+import HistoricalPlanRecordForm from "./HistoricalPlanRecordForm";
 
 export default function RentalExtensionForm({ booking, onDone, initialOpen = false }: { booking: any; onDone: () => void; initialOpen?: boolean }) {
   const [mode, setMode] = useState<"Daily" | "Weekly" | "Monthly">(
@@ -96,6 +97,7 @@ export default function RentalExtensionForm({ booking, onDone, initialOpen = fal
         <ExtensionPaymentPanel bookingId={booking.bookingId} extensionId={result.extensionId} initialMethod={method} initialAmount={Number(amount)} onChanged={onDone} />
         <p className="text-slate-600">You can reopen this extension in Booking Management → View to record or assign later receipts.</p>
       </div>}
+      <HistoricalPlanRecordForm booking={booking} defaultKind="EXTENSION" onDone={onDone} />
     </div>
   </details>;
 }

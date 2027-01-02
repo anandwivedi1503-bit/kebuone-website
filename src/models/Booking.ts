@@ -190,6 +190,7 @@ chassisNumber: {
       type: [{
         extensionId: { type: String, trim: true, maxlength: 80 },
         kind: { type: String, enum: ["EXTENSION", "PLAN_CHANGE"], default: "EXTENSION" },
+        recordSource: { type: String, enum: ["LIVE", "HISTORICAL"], default: "LIVE" },
         planId: { type: String, trim: true, maxlength: 40 },
         planName: { type: String, trim: true, maxlength: 80 },
         previousPlanId: { type: String, trim: true, maxlength: 40 },

@@ -7,6 +7,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "test:swap-reports": "tsx scripts/swap-report-selftest.ts",
     "lint": "eslint",
     "api-compat-smoke": "node scripts/api-compat-smoke.mjs",
     "icons": "python3 scripts/generate-site-icons.py",

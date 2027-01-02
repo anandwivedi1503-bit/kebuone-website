@@ -3,10 +3,9 @@ import { NextResponse } from "next/server";
 
 import {
   batterySwapDayRange,
-  batterySwapDayRecordFilter,
   batterySwapEntitlement,
-  batterySwapUsageCount,
 } from "@/lib/batterySwapEntitlement";
+import { riderSwapReportSummary } from "@/lib/riderSwapReportSummary";
 import { hashSwapAuthorizationCode, validSwapAuthorizationCode } from "@/lib/batterySwapAuthorization";
 import { connectDB } from "@/lib/mongodb";
 import {
@@ -81,13 +80,12 @@ export async function POST(req: Request) {
       }
       const duplicateAt = new Date();
       const { dayKey } = batterySwapDayRange(duplicateAt);
-      const recordedToday = await BatterySwap.countDocuments(batterySwapDayRecordFilter(bookingId, duplicateAt));
-      const usedToday = batterySwapUsageCount(booking, recordedToday, dayKey);
+      const usage = await riderSwapReportSummary(booking, String(rider.riderId || "").toUpperCase(), duplicateAt);
       return NextResponse.json({
         success: true,
         duplicate: true,
         message: "This swap was already saved.",
-        usage: batterySwapEntitlement(booking, usedToday, dayKey),
+        usage,
         data: existingSwap,
       });
     }
@@ -159,11 +157,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, message: "This ride is no longer active. Refresh your booking before recording a swap." }, { status: 409 });
     }
 
-    const countQuery = BatterySwap.countDocuments(batterySwapDayRecordFilter(bookingId, now));
-    if (session) countQuery.session(session);
-    const recordedCount = await countQuery;
-    const used = batterySwapUsageCount(freshBooking, recordedCount, dayKey);
-    const entitlement = batterySwapEntitlement(freshBooking, used, dayKey);
+    const entitlement = await riderSwapReportSummary(freshBooking, String(rider.riderId || "").toUpperCase(), now);
+    const used = entitlement.used;
     const reserved = freshBooking;
 
     const swapDocs = await BatterySwap.create([{

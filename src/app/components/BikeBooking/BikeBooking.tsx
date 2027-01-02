@@ -33,6 +33,7 @@ import RideSwipeControl from "./RideSwipeControl";
 import YellowScooterImg from "../Brand/YellowScooterImg";
 import BatteryEvidenceCapture from "./BatteryEvidenceCapture";
 import BatterySwapCapture from "./BatterySwapCapture";
+import RiderSwapReportCard from "./RiderSwapReportCard";
 import RiderComplaintTicket from "./RiderComplaintTicket";
 import RideReviewCard from "../RideReview/RideReviewCard";
 import { isRecentCompletedRide } from "@/lib/riderCompletion";
@@ -3415,6 +3416,7 @@ text-[#0F172A]
                 ) : null}
                 {bookingDone && rideStatus === "In Ride" && !isRentToOwn && firebaseIdToken ? (
                   <div className="mb-5">
+                    {rentalMode !== "Hourly" && <RiderSwapReportCard bookingId={bookingId} token={firebaseIdToken} />}
                     <BatteryEvidenceCapture
                       key={`${bookingId}-start`}
                       bookingId={bookingId}

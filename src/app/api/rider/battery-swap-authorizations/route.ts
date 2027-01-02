@@ -3,16 +3,13 @@ import { NextResponse } from "next/server";
 
 import {
   batterySwapDayRange,
-  batterySwapDayRecordFilter,
-  batterySwapEntitlement,
-  batterySwapUsageCount,
 } from "@/lib/batterySwapEntitlement";
+import { riderSwapReportSummary } from "@/lib/riderSwapReportSummary";
 import { connectDB } from "@/lib/mongodb";
 import { getOwnedActiveBooking } from "@/lib/ownedActiveBooking";
 import { clientIp, rateLimitAllowed } from "@/lib/rateLimit";
 import { getVehicleStickerCode } from "@/lib/vehicleStickerCode";
 import { writeAudit } from "@/lib/writeAudit";
-import BatterySwap from "@/models/BatterySwap";
 import BatterySwapAuthorization from "@/models/BatterySwapAuthorization";
 
 export const runtime = "nodejs";
@@ -57,9 +54,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const recorded = await BatterySwap.countDocuments(batterySwapDayRecordFilter(bookingId, now));
-    const used = batterySwapUsageCount(booking, recorded, dayKey);
-    const entitlement = batterySwapEntitlement(booking, used, dayKey);
+    const entitlement = await riderSwapReportSummary(booking, String(rider.riderId || "").toUpperCase(), now);
+    const used = entitlement.used;
     if (entitlement.payPerUse) {
       return NextResponse.json({
         success: false,

@@ -32,6 +32,7 @@ import ActivePlanChangeForm from "./ActivePlanChangeForm";
 import BookingDialog from "./BookingDialog";
 import BookingReceipts from "./BookingReceipts";
 import BookingPlanTimeline, { RideTimer } from "./BookingPlanTimeline";
+import HistoricalPlanRecordForm from "./HistoricalPlanRecordForm";
 import CashHandoverPanel from "../TransactionDashboard/CashHandoverPanel";
 import OpsContactRail from "../DashboardUI/OpsContactRail";
 import { maskOtpDigits } from "@/lib/maskOtp";
@@ -1976,6 +1977,7 @@ Booking Details
 <p><b>Ride Status :</b> {selectedBooking.rideStatus}</p>
 {selectedBooking.rideEndVehicleStatus ? <p><b>Yard scooter status :</b> {selectedBooking.rideEndVehicleStatus}{selectedBooking.rideEndVehicleStatusNote ? ` · ${selectedBooking.rideEndVehicleStatusNote}` : ""}</p> : null}
 <BookingPlanTimeline booking={selectedBooking} />
+<HistoricalPlanRecordForm booking={selectedBooking} onDone={() => void fetchBookings("poll")} />
 {Array.isArray(selectedBooking.vehicleAssignmentHistory) && selectedBooking.vehicleAssignmentHistory.length > 0 ? <div className="mt-3 rounded-xl bg-rose-50 p-3 text-sm">
   <b>Scooter changes</b>
   {selectedBooking.vehicleAssignmentHistory.map((change: any, index: number) => <p key={`${change.fromVehicleId}-${change.toVehicleId}-${index}`} className="mt-2 border-t border-rose-100 pt-2">

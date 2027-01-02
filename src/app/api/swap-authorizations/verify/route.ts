@@ -2,18 +2,14 @@ import { NextResponse } from "next/server";
 
 import {
   batterySwapDayRange,
-  batterySwapDayRecordFilter,
-  batterySwapEntitlement,
-  batterySwapUsageCount,
 } from "@/lib/batterySwapEntitlement";
-import type { BatterySwapPlanRecord } from "@/lib/batterySwapEntitlement";
+import { riderSwapReportSummary } from "@/lib/riderSwapReportSummary";
 import { hashSwapAuthorizationCode, validSwapAuthorizationCode } from "@/lib/batterySwapAuthorization";
 import { requireAdminDashboards } from "@/lib/adminAuth";
 import { API_DASHBOARDS } from "@/lib/adminCan";
 import { connectDB } from "@/lib/mongodb";
 import { clientIp, rateLimitAllowed } from "@/lib/rateLimit";
 import { writeAudit } from "@/lib/writeAudit";
-import BatterySwap from "@/models/BatterySwap";
 import BatterySwapAuthorization from "@/models/BatterySwapAuthorization";
 import Booking from "@/models/Booking";
 
@@ -67,10 +63,8 @@ export async function GET(req: Request) {
       const now = new Date();
       const { dayKey } = batterySwapDayRange(now);
       if (authorization.dayKey !== dayKey) return NextResponse.json({ success: false, message: "This code was issued on an earlier day. Ask the rider to generate a current code." }, { status: 410 });
-      const recorded = await BatterySwap.countDocuments(batterySwapDayRecordFilter(String(authorization.bookingId), now));
-      const planRecord = booking as unknown as BatterySwapPlanRecord;
-      const used = batterySwapUsageCount(planRecord, recorded, dayKey);
-      const entitlement = batterySwapEntitlement(planRecord, used, dayKey);
+      const entitlement = await riderSwapReportSummary(booking as unknown as { bookingId: string }, String(authorization.riderId || "").toUpperCase(), now);
+      const used = entitlement.used;
       if (entitlement.payPerUse || !entitlement.allowed) {
         return NextResponse.json({ success: false, message: "The rider has no available included swap on this plan. Do not perform this swap under the EVUDDY allowance." }, { status: 409 });
       }
@@ -141,10 +135,8 @@ export async function POST(req: Request) {
       await BatterySwapAuthorization.updateOne({ authorizationId: claim.authorizationId, status: "REDEEMING" }, { $set: { status: "EXPIRED" }, $unset: { activeSlot: "" } });
       return NextResponse.json({ success: false, message: "This code is from an earlier day. Ask the rider to generate a new code." }, { status: 410 });
     }
-    const recorded = await BatterySwap.countDocuments(batterySwapDayRecordFilter(String(claim.bookingId), now));
-    const planRecord = booking as unknown as BatterySwapPlanRecord;
-    const used = batterySwapUsageCount(planRecord, recorded, dayKey);
-    const entitlement = batterySwapEntitlement(planRecord, used, dayKey);
+    const entitlement = await riderSwapReportSummary(booking as unknown as { bookingId: string }, String(claim.riderId || "").toUpperCase(), now);
+    const used = entitlement.used;
     if (entitlement.payPerUse || !entitlement.allowed) {
       await BatterySwapAuthorization.updateOne({ authorizationId: claim.authorizationId, status: "REDEEMING" }, { $set: { status: "CANCELLED" }, $unset: { activeSlot: "" } });
       await writeAudit({ actor: "Station", action: "BATTERY_SWAP_AUTHORIZATION_DENIED", entity: "BatterySwapAuthorization", entityId: String(claim.authorizationId), riderId: String(claim.riderId), bookingId: String(claim.bookingId), detail: `${entitlement.planName || "Rental plan"} allowance exhausted at ${stationName}.` });

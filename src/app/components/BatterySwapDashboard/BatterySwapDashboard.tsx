@@ -11,6 +11,7 @@ import KPICard from "../DashboardUI/KPICard";
 import DashboardCard from "../DashboardUI/DashboardCard";
 import DashboardActions from "../DashboardUI/DashboardActions";
 import StatusBadge from "../DashboardUI/StatusBadge";
+import RiderSwapReportsPanel from "./RiderSwapReportsPanel";
 
 type Battery = {
   _id: string;
@@ -362,6 +363,8 @@ export default function BatterySwapDashboard() {
         title="Battery swap"
         subtitle="Review rider photo reports or record a staff swap. Rider reports stay pending until pack IDs are verified against inventory."
       />
+
+      <RiderSwapReportsPanel />
 
       <KPIGrid>
         <KPICard title="Swaps" value={String(stats.total)} subtitle="Logged" icon={<Repeat2 size={22} />} color="blue" />

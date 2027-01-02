@@ -5,6 +5,7 @@ import type { HomeCatalogRentalPlan } from "@/lib/homeCatalog";
 import { renewalUnitLimit } from "@/lib/rentalSchedule";
 import ExtensionPaymentPanel from "./ExtensionPaymentPanel";
 import ReplaceScooterForm from "./ReplaceScooterForm";
+import HistoricalPlanRecordForm from "./HistoricalPlanRecordForm";
 
 const rupees = (value: number) => `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
@@ -51,6 +52,7 @@ export default function ActivePlanChangeForm({ booking, onDone, onExchange }: { 
     <div className="rounded-xl bg-emerald-50 p-4"><b>Plan changed · {created.bookingId}</b><p>Scooter {created.vehicleId} remains assigned. New plan rental {rupees(created.rentalAmount)}.</p></div>
     <p>Confirm any payment received below. The deposit and previous receipts remain on the same booking.</p>
     <ExtensionPaymentPanel bookingId={created.bookingId} extensionId={created.extensionId} initialMethod={method} initialAmount={Number(amount)} onChanged={onDone} />
+    <HistoricalPlanRecordForm booking={booking} defaultKind="PLAN_CHANGE" onDone={onDone} />
   </div>;
   return <div className="mt-4 space-y-3 text-sm text-slate-800">
     <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
@@ -72,5 +74,6 @@ export default function ActivePlanChangeForm({ booking, onDone, onExchange }: { 
     <label className="flex items-start gap-2"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} /> Rider agreed to the new plan and its charges.</label>
     <button type="button" disabled={busy || !plan || !validUnits || !validPayment || !confirmed || reason.trim().length < 5 || Number(booking.pendingAmount || 0) > 0.009} onClick={() => void submit()} className="w-full rounded-xl bg-emerald-700 px-4 py-3 font-bold text-white disabled:opacity-50">{busy ? "Changing plan…" : "Confirm plan change"}</button>
     {message ? <p role="status" className="text-red-700">{message}</p> : null}
+    <HistoricalPlanRecordForm booking={booking} defaultKind="PLAN_CHANGE" onDone={onDone} />
   </div>;
 }
