@@ -1465,6 +1465,8 @@ booking.actualRideEnd
     bookingId={booking.bookingId}
     pendingAmount={Number(booking.pendingAmount || 0)}
     dueNowAmount={Number(booking.scheduledDue ?? booking.pendingAmount ?? 0)}
+    cashRequested={Boolean(booking.cashAtYardRequestedAt)}
+    initialOpen={Boolean(booking.cashAtYardRequestedAt)}
     onDone={() => void fetchBookings("poll")}
   /><KotakConfirmForm bookingId={booking.bookingId} dueNow={Number(booking.pendingAmount || 0)} onDone={() => void fetchBookings("poll")} /></>
 ) : null}

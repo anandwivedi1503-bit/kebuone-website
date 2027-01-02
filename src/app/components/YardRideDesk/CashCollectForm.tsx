@@ -7,10 +7,12 @@ import { optimizeCashPhoto } from "@/lib/optimizeCashPhoto";
 export default function CashCollectForm({
   bookingId,
   pendingAmount,
+  dueNowAmount,
   onDone,
   initialAmount,
   initialOpen = false,
   initialAllocation = "AUTO",
+  cashRequested = false,
   rentalExtensionId,
 }: {
   bookingId: string;
@@ -20,6 +22,7 @@ export default function CashCollectForm({
   initialAmount?: number;
   initialOpen?: boolean;
   initialAllocation?: "AUTO" | "DEPOSIT" | "RENT";
+  cashRequested?: boolean;
   rentalExtensionId?: string;
 }) {
   const [amount, setAmount] = useState(
@@ -53,9 +56,11 @@ export default function CashCollectForm({
     };
   }, [photo]);
 
-  const pending = Number(pendingAmount || 0);
-  const dueNow = pending;
-  const recorded = Boolean(receipt && Math.abs(pending - receipt.pendingAmount) < 0.01);
+  const pending = Math.max(0, Number(pendingAmount || 0));
+  const dueNow = Math.min(
+    pending,
+    Math.max(0, Number(dueNowAmount ?? pending))
+  );
   if (!bookingId || pending <= 0.009 || dueNow <= 0.009) return null;
 
   const submit = async () => {
@@ -113,6 +118,7 @@ export default function CashCollectForm({
         pickupOTP: String(payment.pickupOTP || "").trim(),
         paymentStatus: String(payment.paymentStatus || "Partial"),
       });
+      setAmount("");
       setPhoto(null);
       setYardConfirmed(false);
       const compressionNote = photo && preparedPhoto && preparedPhoto.size < photo.size
@@ -131,7 +137,7 @@ export default function CashCollectForm({
     <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5">
       <details open={initialOpen || undefined} className="group">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-1 py-1 text-xs font-bold text-amber-950 marker:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
-          <span>{recorded ? "Cash recorded · receipt saved" : "Yard manager · confirm cash at yard"}</span>
+          <span>{receipt ? "Cash receipt saved · record another payment if needed" : cashRequested ? "Cash at yard selected · record received amount" : "Yard manager · confirm cash at yard"}</span>
           <span className="shrink-0 rounded-full bg-white/80 px-2 py-1 tabular-nums">₹{pending.toFixed(2)}</span>
           <ChevronDown size={15} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
         </summary>
@@ -142,13 +148,13 @@ export default function CashCollectForm({
         step="0.01"
         max={dueNow}
         value={amount}
-        disabled={recorded}
+        disabled={busy}
         onChange={(e) => setAmount(e.target.value)}
         className="h-10 w-full rounded-xl border bg-white px-3 text-sm"
         placeholder={`Due now · max ₹${dueNow.toFixed(2)}`}
       />
       <label className="block text-xs font-semibold text-slate-700">Apply payment to
-        <select value={paymentAllocation} disabled={recorded || Boolean(rentalExtensionId)} onChange={event => setPaymentAllocation(event.target.value as "AUTO" | "DEPOSIT" | "RENT")} className="mt-1 h-10 w-full rounded-xl border bg-white px-3 text-sm">
+        <select value={paymentAllocation} disabled={busy || Boolean(rentalExtensionId)} onChange={event => setPaymentAllocation(event.target.value as "AUTO" | "DEPOSIT" | "RENT")} className="mt-1 h-10 w-full rounded-xl border bg-white px-3 text-sm">
           <option value="AUTO">Deposit until accepted, then rent</option>
           <option value="DEPOSIT">Security deposit / optional top-up</option>
           <option value="RENT">Rental amount</option>
@@ -156,7 +162,7 @@ export default function CashCollectForm({
       </label>
       <input
         value={notes}
-        disabled={recorded}
+        disabled={busy}
         onChange={(e) => setNotes(e.target.value)}
         className="h-10 w-full rounded-xl border bg-white px-3 text-sm"
         placeholder="Optional note"
@@ -198,7 +204,7 @@ export default function CashCollectForm({
         <input
           type="checkbox"
           checked={yardConfirmed}
-          disabled={recorded}
+          disabled={busy}
           onChange={(event) => setYardConfirmed(event.currentTarget.checked)}
           className="mt-0.5 h-4 w-4 shrink-0 accent-amber-700"
         />
@@ -211,7 +217,7 @@ export default function CashCollectForm({
       ) : null}
       <button
         type="button"
-        disabled={busy || recorded}
+        disabled={busy}
         onClick={() => photoInput.current?.click()}
         className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-amber-300 bg-white text-sm font-bold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
       >
@@ -220,11 +226,11 @@ export default function CashCollectForm({
       </button>
       <button
         type="button"
-        disabled={busy || !yardConfirmed || recorded}
+        disabled={busy || !yardConfirmed}
         onClick={() => void submit()}
         className="h-10 w-full rounded-xl bg-[#0A1134] text-sm font-bold text-white disabled:opacity-60"
       >
-        {busy ? "Saving..." : recorded ? "Cash recorded" : "Confirm & record cash"}
+        {busy ? "Saving..." : "Confirm & record cash"}
       </button>
       {receipt ? (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-900">
