@@ -25,11 +25,18 @@ export default function CashCollectForm({
   cashRequested?: boolean;
   rentalExtensionId?: string;
 }) {
-  const [amount, setAmount] = useState(
-    Number(initialAmount ?? pendingAmount) > 0
-      ? String(Number(Number(initialAmount ?? pendingAmount).toFixed(2)))
-      : ""
+  const pending = Math.max(0, Number(pendingAmount || 0));
+  const dueNow = Math.min(
+    pending,
+    Math.max(0, Number(dueNowAmount ?? pending))
   );
+  const [amount, setAmount] = useState(() => {
+    const requested = Number(initialAmount ?? dueNow);
+    const safeAmount = Number.isFinite(requested)
+      ? Math.min(dueNow, Math.max(0, requested))
+      : dueNow;
+    return safeAmount > 0 ? String(Number(safeAmount.toFixed(2))) : "";
+  });
   const [notes, setNotes] = useState("");
   const [paymentAllocation, setPaymentAllocation] = useState<"AUTO" | "DEPOSIT" | "RENT">(initialAllocation);
   const [photo, setPhoto] = useState<File | null>(null);
@@ -56,11 +63,6 @@ export default function CashCollectForm({
     };
   }, [photo]);
 
-  const pending = Math.max(0, Number(pendingAmount || 0));
-  const dueNow = Math.min(
-    pending,
-    Math.max(0, Number(dueNowAmount ?? pending))
-  );
   if (!bookingId || pending <= 0.009 || dueNow <= 0.009) return null;
 
   const submit = async () => {
