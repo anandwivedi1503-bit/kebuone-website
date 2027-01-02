@@ -44,9 +44,25 @@ export default function HistoricalPlanRecordForm({ booking, defaultKind = "EXTEN
   }, [estimate]);
   const paid = payments.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
   const total = Number(rentalAmount);
-  const valid = !!plan && !!startDate && !!endDate && endDate >= startDate && Number.isFinite(total) && total >= 1 &&
-    Number.isSafeInteger(count) && count >= 1 && paid <= total + 0.009 && reason.trim().length >= 5 && confirmed &&
-    payments.every(row => !Number(row.amount) || (!!row.paidAt && Number(row.amount) >= 1));
+  const today = dayToday();
+  const invalidPaymentAmount = payments.some(row => row.amount.trim() !== "" &&
+    (!Number.isFinite(Number(row.amount)) || Number(row.amount) < 1));
+  const valid = !!plan && !!startDate && startDate <= today && !!endDate && endDate >= startDate && Number.isFinite(total) && total >= 1 &&
+    Number.isSafeInteger(count) && count >= 1 && count <= 300 && !invalidPaymentAmount && paid <= total + 0.009 && reason.trim().length >= 5 && confirmed &&
+    payments.every(row => !Number(row.amount) || (!!row.paidAt && row.paidAt <= today && Number(row.amount) >= 1));
+  const validationMessage = !plan ? "Choose the rental plan for this period."
+    : !Number.isSafeInteger(count) || count < 1 || count > 300 ? "Enter a whole number of periods from 1 to 300."
+    : !startDate ? "Enter the actual period start date."
+    : startDate > today ? "The period start date cannot be in the future. Check the month and year."
+    : !endDate ? "Enter the actual or agreed period end date."
+    : endDate < startDate ? "The end date must be on or after the start date."
+    : !Number.isFinite(total) || total < 1 ? "Enter the actual rental total, including GST."
+    : invalidPaymentAmount ? "Each payment must be a positive amount, or leave the amount blank if no payment has been received yet."
+    : paid > total + 0.009 ? `Recorded rent payments (${money(paid)}) exceed this period total (${money(total)}). Correct the payment or enter the actual agreed total.`
+    : payments.some(row => Number(row.amount) > 0 && (!row.paidAt || row.paidAt > today)) ? "Every payment amount needs an actual payment date no later than today."
+    : reason.trim().length < 5 ? "Add a short note about the rider request or historical record."
+    : !confirmed ? "Confirm the listed payments were actually received."
+    : "";
 
   function updatePayment(index: number, patch: Partial<PaymentRow>) {
     setPayments(rows => rows.map((row, current) => current === index ? { ...row, ...patch } : row));
@@ -78,17 +94,17 @@ export default function HistoricalPlanRecordForm({ booking, defaultKind = "EXTEN
       <label>Plan<select value={planId} onChange={e => { setPlanId(e.target.value); setRentalAmount(""); }} className="mt-1 w-full rounded-lg border bg-white p-2"><option value="">Choose plan</option>{plans.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label>Duration type<select value={mode} onChange={e => { setMode(e.target.value as typeof mode); setRentalAmount(""); }} className="mt-1 w-full rounded-lg border bg-white p-2"><option>Daily</option><option>Weekly</option><option>Monthly</option></select></label>
       <label>Number of {mode.toLowerCase()} periods<input type="number" min="1" max="300" step="1" value={units} onChange={e => { setUnits(e.target.value); setRentalAmount(""); }} className="mt-1 w-full rounded-lg border bg-white p-2" /></label>
-      <label>Actual start date<input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2" /></label>
+      <label>Actual start date<input type="date" max={today} value={startDate} onChange={e => setStartDate(e.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2" /></label>
       <label>Actual end date<input type="date" value={endDate} min={startDate || undefined} onChange={e => setEndDate(e.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2" /></label>
       <label>Total rent for this period, GST included<input type="number" min="1" step="0.01" value={rentalAmount} placeholder={estimate ? String(estimate) : "Enter actual total"} onChange={e => setRentalAmount(e.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2" /><span className="text-xs text-slate-500">Current catalogue estimate {money(estimate)}. Change it if the rider had a different agreed price.</span></label>
       <label>Payment schedule<select value={schedule} onChange={e => setSchedule(e.target.value as typeof schedule)} className="mt-1 w-full rounded-lg border bg-white p-2"><option value="UPFRONT">Paid upfront / planned upfront</option><option value="DAILY">Daily</option><option value="PERIOD_END">At each daily, weekly or monthly period end</option><option value="TERM_END">At the end of the full plan</option></select></label>
     </div>
     <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><b>Payments already received</b><button type="button" onClick={() => setPayments(rows => [...rows, { amount: "", paidAt: "", method: "UPI" }])} className="rounded-lg border px-3 py-1.5 text-xs font-bold">Add payment date</button></div>
-      <p className="mt-1 text-xs text-slate-600">Enter each actual payment separately. Cash and Kotak UPI are recorded as Cash and UPI receipts.</p>
+      <p className="mt-1 text-xs text-slate-600">Enter rental money already received, one date per row. Record security deposits separately in the booking deposit fields. Cash and Kotak UPI are recorded as Cash and UPI receipts.</p>
       <div className="mt-2 space-y-2">{payments.map((row, index) => <div key={index} className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
-        <input aria-label="Amount received" type="number" min="0" step="0.01" value={row.amount} onChange={e => updatePayment(index, { amount: e.target.value })} placeholder="Amount received" className="min-w-0 rounded-lg border p-2" />
-        <input aria-label="Payment date" type="date" max={dayToday()} value={row.paidAt} onChange={e => updatePayment(index, { paidAt: e.target.value })} className="min-w-0 rounded-lg border p-2" />
+        <input aria-label="Rental amount received" type="number" min="0" max={total || undefined} step="0.01" value={row.amount} onChange={e => updatePayment(index, { amount: e.target.value })} placeholder="Rental amount received" className="min-w-0 rounded-lg border p-2" />
+        <input aria-label="Payment date" type="date" max={today} value={row.paidAt} onChange={e => updatePayment(index, { paidAt: e.target.value })} className="min-w-0 rounded-lg border p-2" />
         <select aria-label="Payment method" value={row.method} onChange={e => updatePayment(index, { method: e.target.value as PaymentRow["method"] })} className="rounded-lg border bg-white p-2"><option value="UPI">UPI / Kotak QR</option><option value="Cash">Cash at yard</option></select>
         {payments.length > 1 && <button type="button" onClick={() => setPayments(rows => rows.filter((_, current) => current !== index))} className="px-2 text-xs text-red-700">Remove</button>}
       </div>)}</div>
@@ -96,6 +112,7 @@ export default function HistoricalPlanRecordForm({ booking, defaultKind = "EXTEN
     </div>
     <label className="mt-3 block">Rider request / record note<textarea maxLength={400} rows={2} value={reason} onChange={e => setReason(e.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2" placeholder="Example: rider requested one weekly extension" /></label>
     <label className="mt-3 flex items-start gap-2 text-xs"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />I checked the dates and confirm every payment listed above was actually received.</label>
+    {!valid && <p role="status" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs font-semibold text-amber-950">{validationMessage}</p>}
     <button type="button" disabled={busy || !valid} onClick={() => void save()} className="mt-3 rounded-lg bg-sky-800 px-4 py-2 font-bold text-white disabled:opacity-50">{busy ? "Saving record…" : "Save plan period and payments"}</button>
     {message && <p role="status" className="mt-2 text-xs font-semibold">{message}</p>}
   </details>;

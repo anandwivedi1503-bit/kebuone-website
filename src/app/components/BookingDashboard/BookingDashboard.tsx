@@ -108,6 +108,33 @@ const updatePlanScooter = (vehicleId: string, stickerCode?: string) => {
   setPlanAction(current => current ? { ...current, booking: { ...current.booking, vehicleId, vehicleStickerCode: stickerCode || "" } } : current);
   void fetchBookings("poll");
 };
+const openRelatedBooking = async (bookingId: string) => {
+  const id = bookingId.trim().toUpperCase();
+  if (!id) return;
+  const loaded = bookings.find(row => String(row.bookingId || "").toUpperCase() === id);
+  if (loaded) {
+    setPlanAction(null);
+    setSelectedBooking(loaded);
+    return;
+  }
+  try {
+    const response = await fetch(`/api/bookings?limit=80&page=1&q=${encodeURIComponent(id)}`, { cache: "no-store" });
+    const payload = await response.json();
+    const match = Array.isArray(payload.data)
+      ? payload.data.find((row: any) => String(row.bookingId || "").toUpperCase() === id)
+      : null;
+    if (response.ok && payload.success && match) {
+      setPlanAction(null);
+      setSelectedBooking(match);
+      return;
+    }
+  } catch {
+    // Fall back to the dashboard search so the manager can locate the record.
+  }
+  setPlanAction(null);
+  setSelectedBooking(null);
+  setSearch(id);
+};
 const continueFromStaffReturn = (kind: "extend" | "change") => {
   if (!selectedEndRideBooking || !staffCloseConfirmed || staffCloseReason.trim().length < 5) return;
   setPlanAction({ kind, booking: selectedEndRideBooking });
@@ -1737,7 +1764,7 @@ View
   <BookingDialog wide title={planAction.kind === "extend" ? "Extend current plan" : planAction.kind === "change" ? "Change current plan" : "Renew or change plan"} onClose={() => setPlanAction(null)}>
       <p className="text-sm font-semibold text-slate-600">{planAction.booking.userName} · {planAction.booking.bookingId} · {planAction.booking.vehicleId}</p>
       {planAction.kind === "change" ? <ActivePlanChangeForm booking={planAction.booking} onDone={() => void fetchBookings("poll")} onExchange={updatePlanScooter} /> : planAction.kind === "renew"
-        ? <CompletedRentalRenewalForm booking={planAction.booking} initialOpen onDone={() => void fetchBookings("poll")} />
+        ? <CompletedRentalRenewalForm booking={planAction.booking} initialOpen onDone={() => void fetchBookings("poll")} onOpenBooking={openRelatedBooking} />
         : <div className="mt-4 space-y-3"><ReplaceScooterForm booking={planAction.booking} onDone={updatePlanScooter} /><RentalExtensionForm booking={planAction.booking} initialOpen onDone={() => void fetchBookings("poll")} /></div>}
   </BookingDialog>
 ) : null}
@@ -1985,7 +2012,7 @@ Booking Details
   </p>)}
 </div> : null}
 {selectedBooking.rideEndCloseMethod === "STAFF_CONFIRMED" ? <p className="mt-3 rounded-xl bg-orange-50 p-3 text-sm"><b>Return recorded by staff:</b> {selectedBooking.rideEndClosedBy || "yard staff"} · {selectedBooking.rideEndCloseReason || "No note"} · {selectedBooking.rideEndStaffClosedAt ? new Date(selectedBooking.rideEndStaffClosedAt).toLocaleString("en-IN") : ""}</p> : null}
-<CompletedRentalRenewalForm booking={selectedBooking} onDone={() => void fetchBookings("poll")} />
+<CompletedRentalRenewalForm booking={selectedBooking} onDone={() => void fetchBookings("poll")} onOpenBooking={openRelatedBooking} />
 {selectedBooking.planTransitionToBookingId ? <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm">Plan continued in {selectedBooking.planTransitionToBookingId} · {selectedBooking.planTransitionBy} · {selectedBooking.planTransitionReason}</p> : null}
 {selectedBooking.renewedFromBookingId ? <p className="mt-3 text-sm text-slate-600">Previous booking · {selectedBooking.renewedFromBookingId}</p> : null}
 

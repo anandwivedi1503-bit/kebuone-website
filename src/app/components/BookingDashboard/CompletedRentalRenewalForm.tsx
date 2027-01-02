@@ -10,7 +10,7 @@ const planOptions = [
   { id: "prime", name: "EVUDDY Prime" },
 ];
 
-export default function CompletedRentalRenewalForm({ booking, onDone, initialOpen = false }: { booking: any; onDone: () => void; initialOpen?: boolean }) {
+export default function CompletedRentalRenewalForm({ booking, onDone, onOpenBooking, initialOpen = false }: { booking: any; onDone: () => void; onOpenBooking?: (bookingId: string) => void; initialOpen?: boolean }) {
   const [planId, setPlanId] = useState(String(booking.rentalPlanId || "lite").toLowerCase());
   const initialMode = (["Daily", "Weekly", "Monthly"].includes(booking.rentalMode) ? booking.rentalMode : "Daily") as "Daily" | "Weekly" | "Monthly";
   const [mode, setMode] = useState<"Daily" | "Weekly" | "Monthly">(initialMode);
@@ -28,6 +28,7 @@ export default function CompletedRentalRenewalForm({ booking, onDone, initialOpe
   }, [booking]);
   const maxUnits = renewalUnitLimit(mode);
   const needsNewDeposit = carriedDeposit < 1500;
+  const transferredTo = String(booking.depositTransferredToBookingId || "").trim();
 
   const createRenewal = async () => {
     if (busy) return;
@@ -50,6 +51,12 @@ export default function CompletedRentalRenewalForm({ booking, onDone, initialOpe
   };
 
   if (booking.rideStatus !== "Completed" || !["Daily", "Weekly", "Monthly"].includes(String(booking.rentalMode))) return null;
+
+  if (transferredTo) return <div className="mt-4 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950">
+    <p className="font-bold">This booking already continued as {transferredTo}.</p>
+    <p className="mt-1">Its refundable deposit was carried forward, so this older booking cannot start another renewal. Open the linked booking. If it also continued, follow its next booking link until you reach the latest one. Use Extend or Change plan while that booking is active, or Renew / change plan after its ride is closed.</p>
+    {onOpenBooking && <button type="button" onClick={() => onOpenBooking(transferredTo)} className="mt-3 rounded-xl bg-sky-800 px-4 py-2 font-bold text-white">Open linked booking {transferredTo}</button>}
+  </div>;
 
   return <details open={initialOpen || undefined} className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm">
     <summary className="cursor-pointer font-bold text-emerald-950">Renew or change plan after return</summary>

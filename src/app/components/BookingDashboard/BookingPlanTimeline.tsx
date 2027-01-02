@@ -84,6 +84,7 @@ export default function BookingPlanTimeline({ booking }: { booking: any }) {
       {extension.extensionId && <ExtensionPaymentDetails bookingId={booking.bookingId} extensionId={extension.extensionId} />}
     </div>)}
     {booking.renewedFromBookingId && <p className="mt-2">Previous plan booking · {booking.renewedFromBookingId}</p>}
+    {booking.depositTransferredToBookingId && <p className="mt-2 font-semibold text-sky-900">Deposit carried to renewal · {booking.depositTransferredToBookingId}</p>}
     {booking.planTransitionToBookingId && <p className="mt-2">Continued in booking · {booking.planTransitionToBookingId} · {dateLabel(booking.planTransitionAt)}</p>}
     <p className="mt-2 text-xs text-slate-600">Individual receipts below show recorded payments. Earlier records may not identify which extension a payment covered.</p>
   </section>;
